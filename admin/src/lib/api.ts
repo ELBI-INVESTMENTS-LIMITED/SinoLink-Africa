@@ -67,7 +67,7 @@ export async function api<T>(path: string, init: RequestInit = {}, retry = true)
   if (res.status === 401) tokenStore.set(null)
   if (!res.ok) {
     const body = await res.json().catch(() => ({}))
-    throw new ApiError(res.status, body.message ?? 'Request failed')
+    throw new ApiError(res.status, body.error?.message ?? body.message ?? 'Request failed')
   }
   return res.status === 204 ? (undefined as T) : res.json()
 }

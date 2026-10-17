@@ -47,7 +47,16 @@ jobs:
       - run: npx prisma generate
       - run: npx tsc --noEmit
       - run: npm run build
-      - run: npx jest --passWithNoTests --ci
+      - run: npx prisma migrate deploy
+      - name: Audit table is append-only
+        env:
+          PGPASSWORD: sinolink
+        run: |
+          q() { psql -h localhost -U sinolink -d sinolink -v ON_ERROR_STOP=1 -c "$1"; }
+          q "INSERT INTO \"AuditLog\" (id, action, \"entityType\", payload, \"prevHash\", hash) VALUES ('t','x','x','{}','0','h')"
+          if q "DELETE FROM \"AuditLog\""; then echo 'DELETE should have been blocked'; exit 1; fi
+          if q "UPDATE \"AuditLog\" SET action='y'"; then echo 'UPDATE should have been blocked'; exit 1; fi
+      - run: npm test -- --ci --passWithNoTests
       - run: npm audit --audit-level=high --omit=dev
 
   admin:
