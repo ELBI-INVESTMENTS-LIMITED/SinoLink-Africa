@@ -6,7 +6,7 @@
     "build": "nest build",
     "start": "nest start",
     "start:dev": "nest start --watch",
-    "test": "jest",
+    "test": "node --experimental-vm-modules node_modules/jest/bin/jest.js",
     "prisma:generate": "prisma generate",
     "prisma:migrate": "prisma migrate dev"
   },
@@ -19,9 +19,28 @@
     "rootDir": "src",
     "testRegex": ".*[.]spec[.]ts$",
     "transform": {
-      "^.+[.]ts$": "ts-jest"
+      "^.+[.]ts$": [
+        "ts-jest",
+        {
+          "useESM": true,
+          "tsconfig": {
+            "module": "esnext",
+            "moduleResolution": "bundler",
+            "target": "ES2022",
+            "experimentalDecorators": true,
+            "emitDecoratorMetadata": true,
+            "esModuleInterop": true,
+            "skipLibCheck": true,
+            "strict": true,
+            "strictPropertyInitialization": false
+          }
+        }
+      ]
     },
-    "testEnvironment": "node"
+    "testEnvironment": "node",
+    "extensionsToTreatAsEsm": [
+      ".ts"
+    ]
   },
   "dependencies": {
     "@nestjs/common": "^12.1.2",
