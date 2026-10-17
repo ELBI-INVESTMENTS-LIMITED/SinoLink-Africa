@@ -1,0 +1,59 @@
+import 'package:dio/dio.dart';
+import 'token_store.dart';
+
+/// 10.0.2.2 is the host machine from the Android emulator.
+/// Override with: flutter run --dart-define=API_BASE_URL=https://api.example.com/api/v1
+const apiBaseUrl = String.fromEnvironment('API_BASE_URL', defaultValue: 'http://10.0.2.2:3000/api/v1');
+
+/// Dio client that attaches the access token and transparently rotates the refresh token on 401.
+Dio buildDio(TokenStore store, {void Function()? onSessionExpired}) {
+  final dio = Dio(BaseOptions(
+    baseUrl: apiBaseUrl,
+    connectTimeout: const Duration(seconds: 15),
+    receiveTimeout: const Duration(seconds: 30),
+  ));
+  final refreshDio = Dio(BaseOptions(baseUrl: apiBaseUrl));
+  Future<bool>? refreshing;
+
+  Future<bool> refresh() async {
+    final t = await store.read();
+    if (t == null) return false;
+    try {
+      final r = await refreshDio.post('/auth/refresh', data: {'refreshToken': t.refresh});
+      await store.write(Tokens(
+        access: r.data['accessToken'] as String,
+        refresh: r.data['refreshToken'] as String,
+        role: r.data['role'] as String,
+      ));
+      return true;
+    } on DioException {
+      return false;
+    }
+  }
+
+  dio.interceptors.add(InterceptorsWrapper(
+    onRequest: (o, h) async {
+      final t = await store.read();
+      if (t != null) o.headers['Authorization'] = 'Bearer ${t.access}';
+      h.next(o);
+    },
+    onError: (e, h) async {
+      final req = e.requestOptions;
+      if (e.response?.statusCode == 401 && req.extra['retried'] != true && !req.path.startsWith('/auth/')) {
+        refreshing ??= refresh().whenComplete(() => refreshing = null);
+        if (await refreshing!) {
+          req.extra['retried'] = true;
+          try {
+            return h.resolve(await dio.fetch(req));
+          } on DioException catch (e2) {
+            return h.next(e2);
+          }
+        }
+        await store.clear();
+        onSessionExpired?.call();
+      }
+      h.next(e);
+    },
+  ));
+  return dio;
+}

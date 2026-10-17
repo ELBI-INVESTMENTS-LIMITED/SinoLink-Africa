@@ -1,0 +1,17 @@
+{
+  "@@locale": "en",
+  "appName": "SinoLinkAfrica",
+  "signIn": "Sign in",
+  "signOut": "Sign out",
+  "emailOrPhone": "Email or phone",
+  "password": "Password",
+  "signInFailed": "Sign-in failed. Check your details and try again.",
+  "tabRequests": "Requests",
+  "tabOrders": "Orders",
+  "tabMessages": "Messages",
+  "tabAccount": "Account",
+  "tabInbox": "Inbox",
+  "tabQuotes": "Quotes",
+  "tabEarnings": "Earnings",
+  "comingSoon": "Coming soon"
+}

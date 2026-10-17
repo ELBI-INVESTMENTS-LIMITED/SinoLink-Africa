@@ -1,0 +1,36 @@
+import { IsEmail, IsIn, IsOptional, IsString, Length, Matches, MinLength, ValidateIf } from 'class-validator';
+
+// Admin roles are intentionally absent: admins are created only by a Super Administrator (FR-AUTH-08).
+export const PUBLIC_ROLES = ['BUYER_INDIVIDUAL', 'BUYER_BUSINESS', 'AGENT', 'SUPPLIER', 'LOGISTICS'] as const;
+
+export class RegisterDto {
+  @ValidateIf((o) => !o.phone)
+  @IsEmail()
+  email?: string;
+
+  @ValidateIf((o) => !o.email)
+  @Matches(/^\+[1-9]\d{7,14}$/, { message: 'phone must be in E.164 format' })
+  phone?: string;
+
+  @IsString()
+  @MinLength(10)
+  password: string;
+
+  @IsIn(PUBLIC_ROLES)
+  role: (typeof PUBLIC_ROLES)[number];
+}
+
+export class VerifyOtpDto {
+  @IsString() identifier: string; // email or phone
+  @Length(6, 6) code: string;
+}
+
+export class LoginDto {
+  @IsString() identifier: string;
+  @IsString() password: string;
+  @IsOptional() @IsString() device?: string;
+}
+
+export class RefreshDto {
+  @IsString() refreshToken: string;
+}

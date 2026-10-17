@@ -1,0 +1,33 @@
+import { NavLink, Navigate, Outlet } from 'react-router-dom'
+import { useAuth } from '../lib/auth'
+
+// Nav entries per FR-ADM / SRS §4.1. `roles` limits visibility; the server still enforces access.
+const NAV = [
+  { to: '/', label: 'Dashboard', end: true },
+  { to: '/kyc', label: 'KYC queue', roles: ['ADMIN_SUPER', 'ADMIN_COMPLIANCE'] },
+  { to: '/users', label: 'Users', roles: ['ADMIN_SUPER', 'ADMIN_SUPPORT'] },
+  { to: '/orders', label: 'Orders' },
+  { to: '/payments', label: 'Payments', roles: ['ADMIN_SUPER', 'ADMIN_FINANCE'] },
+  { to: '/disputes', label: 'Disputes', roles: ['ADMIN_SUPER', 'ADMIN_SUPPORT'] },
+  { to: '/config', label: 'Configuration', roles: ['ADMIN_SUPER'] },
+  { to: '/reports', label: 'Reports' },
+  { to: '/audit', label: 'Audit trail', roles: ['ADMIN_SUPER', 'ADMIN_COMPLIANCE'] },
+]
+
+export default function Shell() {
+  const { role, logout } = useAuth()
+  if (!role) return <Navigate to="/login" replace />
+  return (
+    <div className="shell">
+      <nav className="sidebar" aria-label="Main">
+        <h1>SinoLinkAfrica</h1>
+        {NAV.filter((n) => !n.roles || n.roles.includes(role)).map((n) => (
+          <NavLink key={n.to} to={n.to} end={n.end}>{n.label}</NavLink>
+        ))}
+        <span className="spacer" />
+        <button className="btn ghost" onClick={logout}>Sign out</button>
+      </nav>
+      <main className="main"><Outlet /></main>
+    </div>
+  )
+}

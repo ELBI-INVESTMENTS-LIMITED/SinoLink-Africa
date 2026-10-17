@@ -1,0 +1,68 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// Roles are modelled generically so Phase 2 roles (RUNNER, SERVICE_PROVIDER) need no table changes (FR-EXT-01).
+enum Role {
+  BUYER_INDIVIDUAL
+  BUYER_BUSINESS
+  AGENT
+  SUPPLIER
+  LOGISTICS
+  ADMIN_SUPER
+  ADMIN_SUPPORT
+  ADMIN_FINANCE
+  ADMIN_COMPLIANCE
+  ADMIN_ANALYST
+}
+
+enum AccountStatus {
+  PENDING_VERIFICATION
+  ACTIVE
+  SUSPENDED
+  DEACTIVATED
+}
+
+model User {
+  id           String        @id @default(uuid())
+  email        String?       @unique
+  phone        String?       @unique
+  passwordHash String
+  role         Role
+  status       AccountStatus @default(PENDING_VERIFICATION)
+  createdAt    DateTime      @default(now())
+  updatedAt    DateTime      @updatedAt
+  otps         OtpCode[]
+  sessions     Session[]
+}
+
+model OtpCode {
+  id         String    @id @default(uuid())
+  userId     String
+  user       User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  codeHash   String
+  purpose    String // VERIFY | PASSWORD_RESET
+  expiresAt  DateTime
+  consumedAt DateTime?
+  createdAt  DateTime  @default(now())
+
+  @@index([userId, purpose])
+}
+
+model Session {
+  id          String    @id @default(uuid())
+  userId      String
+  user        User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  refreshHash String
+  device      String?
+  createdAt   DateTime  @default(now())
+  expiresAt   DateTime
+  revokedAt   DateTime?
+
+  @@index([userId])
+}

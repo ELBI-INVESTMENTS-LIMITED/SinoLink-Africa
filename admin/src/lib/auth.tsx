@@ -1,0 +1,45 @@
+import { createContext, useContext, useState, type ReactNode } from 'react'
+import { api, tokenStore, type Tokens } from './api'
+
+export const ADMIN_ROLES = ['ADMIN_SUPER', 'ADMIN_SUPPORT', 'ADMIN_FINANCE', 'ADMIN_COMPLIANCE', 'ADMIN_ANALYST']
+
+interface AuthState {
+  role: string | null
+  login(identifier: string, password: string): Promise<void>
+  logout(): Promise<void>
+}
+
+const Ctx = createContext<AuthState | null>(null)
+
+export function AuthProvider({ children }: { children: ReactNode }) {
+  const [role, setRole] = useState<string | null>(tokenStore.get()?.role ?? null)
+
+  const value: AuthState = {
+    role,
+    async login(identifier, password) {
+      const t = await api<Tokens>('/auth/login', {
+        method: 'POST',
+        body: JSON.stringify({ identifier, password, device: 'admin-web' }),
+      })
+      // Non-admin accounts must never get a dashboard session (FR-AUTH-08).
+      if (!ADMIN_ROLES.includes(t.role)) {
+        await api('/auth/logout', { method: 'POST', headers: { Authorization: `Bearer ${t.accessToken}` } }).catch(() => {})
+        throw new Error('This account does not have administrator access')
+      }
+      tokenStore.set(t)
+      setRole(t.role)
+    },
+    async logout() {
+      await api('/auth/logout', { method: 'POST' }).catch(() => {})
+      tokenStore.set(null)
+      setRole(null)
+    },
+  }
+  return <Ctx.Provider value={value}>{children}</Ctx.Provider>
+}
+
+export function useAuth() {
+  const c = useContext(Ctx)
+  if (!c) throw new Error('useAuth outside AuthProvider')
+  return c
+}

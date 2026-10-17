@@ -1,0 +1,17 @@
+{
+  "@@locale": "zh",
+  "appName": "SinoLinkAfrica",
+  "signIn": "登录",
+  "signOut": "退出登录",
+  "emailOrPhone": "邮箱或手机号",
+  "password": "密码",
+  "signInFailed": "登录失败，请检查信息后重试。",
+  "tabRequests": "需求",
+  "tabOrders": "订单",
+  "tabMessages": "消息",
+  "tabAccount": "账户",
+  "tabInbox": "收件箱",
+  "tabQuotes": "报价",
+  "tabEarnings": "收入",
+  "comingSoon": "即将推出"
+}
