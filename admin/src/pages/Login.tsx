@@ -3,7 +3,7 @@ import { Navigate, useNavigate } from 'react-router-dom'
 import { useAuth } from '../lib/auth'
 
 export default function Login() {
-  const { role, login } = useAuth()
+  const { role, login, enterDemo } = useAuth()
   const nav = useNavigate()
   const [identifier, setIdentifier] = useState('')
   const [password, setPassword] = useState('')
@@ -40,6 +40,9 @@ export default function Login() {
         </div>
         {error && <p className="error" role="alert">{error}</p>}
         <button className="btn" disabled={busy}>{busy ? 'Signing in…' : 'Sign in'}</button>
+        {import.meta.env.DEV && (
+          <button type="button" className="btn ghost demo" onClick={enterDemo}>Preview with demo data</button>
+        )}
       </form>
     </main>
   )

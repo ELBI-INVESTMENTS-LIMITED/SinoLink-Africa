@@ -1,5 +1,6 @@
 import { createContext, useContext, useState, type ReactNode } from 'react'
 import { api, tokenStore, type Tokens } from './api'
+import { DEMO_TOKEN } from './demo'
 
 export const ADMIN_ROLES = ['ADMIN_SUPER', 'ADMIN_SUPPORT', 'ADMIN_FINANCE', 'ADMIN_COMPLIANCE', 'ADMIN_ANALYST']
 
@@ -7,6 +8,7 @@ interface AuthState {
   role: string | null
   login(identifier: string, password: string): Promise<void>
   logout(): Promise<void>
+  enterDemo(): void
 }
 
 const Ctx = createContext<AuthState | null>(null)
@@ -28,6 +30,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       }
       tokenStore.set(t)
       setRole(t.role)
+    },
+    enterDemo() {
+      tokenStore.set({ accessToken: DEMO_TOKEN, refreshToken: DEMO_TOKEN, role: 'ADMIN_SUPER' })
+      setRole('ADMIN_SUPER')
     },
     async logout() {
       await api('/auth/logout', { method: 'POST' }).catch(() => {})

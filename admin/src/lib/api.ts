@@ -1,5 +1,7 @@
 // Thin fetch client for /api/v1 with automatic refresh-token rotation.
 // Tokens live in sessionStorage for now; move to httpOnly cookies when the backend supports it.
+import { DEMO_TOKEN, demoResponse } from './demo'
+
 const BASE = '/api/v1'
 const KEY = 'sla_admin_tokens'
 
@@ -55,6 +57,7 @@ async function refresh(): Promise<boolean> {
 
 export async function api<T>(path: string, init: RequestInit = {}, retry = true): Promise<T> {
   const t = tokenStore.get()
+  if (import.meta.env.DEV && t?.accessToken === DEMO_TOKEN) return demoResponse(path) as T
   const res = await fetch(BASE + path, {
     ...init,
     headers: {
