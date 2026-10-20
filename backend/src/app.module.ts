@@ -1,4 +1,5 @@
 import { Module } from '@nestjs/common';
+import { APP_INTERCEPTOR } from '@nestjs/core';
 import { ConfigModule } from '@nestjs/config';
 import { ThrottlerModule } from '@nestjs/throttler';
 import { PrismaModule } from './prisma/prisma.module';
@@ -7,6 +8,8 @@ import { HealthModule } from './health/health.module';
 import { AuthModule } from './auth/auth.module';
 import { KycModule } from './kyc/kyc.module';
 import { StorageModule } from './storage/storage.module';
+import { ConfigStoreModule } from './config/config-store.module';
+import { IdempotencyInterceptor } from './common/idempotency.interceptor';
 import { AdminModule } from './admin/admin.module';
 import { AuditModule } from './audit/audit.module';
 import { EventsModule } from './events/events.module';
@@ -18,6 +21,7 @@ import { NotificationsModule } from './notifications/notifications.module';
     ThrottlerModule.forRoot([{ ttl: 60_000, limit: 120 }]),
     PrismaModule,
     RedisModule,
+    ConfigStoreModule,
     AuditModule,
     EventsModule,
     NotificationsModule,
@@ -27,5 +31,6 @@ import { NotificationsModule } from './notifications/notifications.module';
     KycModule,
     AdminModule,
   ],
+  providers: [{ provide: APP_INTERCEPTOR, useClass: IdempotencyInterceptor }],
 })
 export class AppModule {}

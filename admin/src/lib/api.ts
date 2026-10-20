@@ -62,6 +62,8 @@ export async function api<T>(path: string, init: RequestInit = {}, retry = true)
     ...init,
     headers: {
       'Content-Type': 'application/json',
+      // Every mutating call carries a key so a network retry can never run twice (SDD 6.1).
+      ...(init.method && init.method !== 'GET' ? { 'Idempotency-Key': crypto.randomUUID() } : {}),
       ...(t ? { Authorization: `Bearer ${t.accessToken}` } : {}),
       ...init.headers,
     },
