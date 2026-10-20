@@ -2,9 +2,9 @@ import { jest } from '@jest/globals';
 import { AdminService } from './admin.service';
 
 const mk = (target: { role: string; status: string } | null) => {
-  const tx = { user: { update: jest.fn().mockResolvedValue({}) }, session: { updateMany: jest.fn() } };
+  const tx = { user: { update: jest.fn<(...a: any[]) => Promise<any>>().mockResolvedValue({}) }, session: { updateMany: jest.fn() } };
   const prisma: any = {
-    user: { findUnique: jest.fn().mockResolvedValue(target && { id: 't', ...target }) },
+    user: { findUnique: jest.fn<(...a: any[]) => Promise<any>>().mockResolvedValue(target && { id: 't', ...target }) },
     $transaction: (fn: (t: unknown) => unknown) => fn(tx),
   };
   const audit: any = { record: jest.fn() };

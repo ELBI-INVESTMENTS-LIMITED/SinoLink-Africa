@@ -22,12 +22,23 @@ export class AdminService {
 
   // FR-ADM-01. Only figures backed by existing tables are real; the rest are 0 until their modules land.
   async metrics() {
-    const [byRole, pending, outboxBacklog, failedOutbox] = await Promise.all([
+    const [byRole, pending, outboxBacklog, failedOutbox, kycCases, pendingKyc] = await Promise.all([
       this.prisma.user.groupBy({ by: ['role'], _count: { _all: true } }),
       this.prisma.user.count({ where: { status: 'PENDING_VERIFICATION' } }),
       this.prisma.outboxEvent.count({ where: { publishedAt: null } }),
       this.prisma.outboxEvent.count({ where: { publishedAt: null, attempts: { gte: 5 } } }),
+      this.prisma.kycCase.findMany({
+        where: { status: { in: ['SUBMITTED', 'UNDER_REVIEW'] } },
+        orderBy: { submittedAt: 'asc' },
+        take: 5,
+      }),
+      this.prisma.kycCase.count({ where: { status: { in: ['SUBMITTED', 'UNDER_REVIEW'] } } }),
     ]);
+    const applicants = await this.prisma.user.findMany({
+      where: { id: { in: kycCases.map((c) => c.userId) } },
+      select: { id: true, email: true, phone: true, role: true },
+    });
+    const who = new Map(applicants.map((u) => [u.id, u]));
     const usersByRole = Object.fromEntries(byRole.map((r) => [r.role, r._count._all]));
     const alerts: { id: string; level: 'warn' | 'error' | 'info'; text: string; at: string }[] = [];
     const now = new Date().toISOString();
@@ -36,7 +47,7 @@ export class AdminService {
     return {
       kpis: {
         registeredUsers: byRole.reduce((n, r) => n + r._count._all, 0),
-        pendingKyc: 0,
+        pendingKyc,
         activeRequests: 0,
         activeOrders: 0,
         paymentsToday: 0,
@@ -45,7 +56,13 @@ export class AdminService {
       usersByRole,
       unverifiedUsers: pending,
       daily: [] as { day: string; orders: number; gmv: number }[],
-      kyc: [] as unknown[],
+      kyc: kycCases.map((c) => ({
+        id: c.id,
+        name: who.get(c.userId)?.email ?? who.get(c.userId)?.phone ?? 'Unknown',
+        role: who.get(c.userId)?.role ?? '',
+        submitted: c.submittedAt?.toISOString() ?? '',
+        waitingHours: c.submittedAt ? Math.floor((Date.now() - c.submittedAt.getTime()) / 3_600_000) : 0,
+      })),
       alerts,
     };
   }

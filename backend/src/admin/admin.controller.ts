@@ -1,7 +1,10 @@
-import { Body, Controller, Get, HttpCode, Param, Post, Put, Query, Req, UseGuards } from '@nestjs/common';
+import { Body, Controller, Get, HttpCode, NotFoundException, Param, Post, Put, Query, Req, UseGuards } from '@nestjs/common';
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 import { JwtGuard, Roles } from '../auth/jwt.guard';
 import { Actor, AdminService } from './admin.service';
+import { KycAdminService } from './kyc-admin.service';
+import { isResource, MasterDataService } from './master-data.service';
+import { KycDecisionDto, KycListQuery } from './kyc.dto';
 import { ALL_ADMIN_ROLES, AuditQuery, CreateAdminDto, SetConfigDto, SetStatusDto, UserListQuery } from './admin.dto';
 
 const actor = (req: any): Actor => ({
@@ -17,7 +20,7 @@ const actor = (req: any): Actor => ({
 @UseGuards(JwtGuard)
 @Controller('admin')
 export class AdminController {
-  constructor(private admin: AdminService) {}
+  constructor(private admin: AdminService, private kyc: KycAdminService, private master: MasterDataService) {}
 
   @Get('metrics')
   @Roles(...ALL_ADMIN_ROLES)
@@ -72,5 +75,60 @@ export class AdminController {
   @Roles('ADMIN_SUPER')
   setConfig(@Req() req: any, @Param('key') key: string, @Body() dto: SetConfigDto) {
     return this.admin.setConfig(actor(req), key, dto.value);
+  }
+
+  // ---- KYC review (FR-KYC-04) ----
+  @Get('kyc/cases')
+  @Roles('ADMIN_SUPER', 'ADMIN_COMPLIANCE')
+  kycCases(@Query() q: KycListQuery) {
+    return this.kyc.list(q);
+  }
+
+  @Get('kyc/cases/:id')
+  @Roles('ADMIN_SUPER', 'ADMIN_COMPLIANCE')
+  kycCase(@Param('id') id: string) {
+    return this.kyc.get(id);
+  }
+
+  @Get('kyc/cases/:id/documents/:docId')
+  @Roles('ADMIN_SUPER', 'ADMIN_COMPLIANCE')
+  kycDocument(@Req() req: any, @Param('id') id: string, @Param('docId') docId: string) {
+    return this.kyc.viewDocument(actor(req), id, docId);
+  }
+
+  @Post('kyc/cases/:id/claim')
+  @HttpCode(200)
+  @Roles('ADMIN_SUPER', 'ADMIN_COMPLIANCE')
+  kycClaim(@Req() req: any, @Param('id') id: string) {
+    return this.kyc.claim(actor(req), id);
+  }
+
+  @Post('kyc/cases/:id/decision')
+  @HttpCode(200)
+  @Roles('ADMIN_SUPER', 'ADMIN_COMPLIANCE')
+  kycDecision(@Req() req: any, @Param('id') id: string, @Body() dto: KycDecisionDto) {
+    return this.kyc.decide(actor(req), id, dto);
+  }
+
+  // ---- Master data (FR-ADM-06) ----
+  @Get('master/:resource')
+  @Roles(...ALL_ADMIN_ROLES)
+  masterList(@Param('resource') r: string) {
+    if (!isResource(r)) throw new NotFoundException();
+    return this.master.list(r);
+  }
+
+  @Post('master/:resource')
+  @Roles('ADMIN_SUPER')
+  masterCreate(@Req() req: any, @Param('resource') r: string, @Body() body: Record<string, unknown>) {
+    if (!isResource(r)) throw new NotFoundException();
+    return this.master.create(actor(req), r, body);
+  }
+
+  @Put('master/:resource/:id')
+  @Roles('ADMIN_SUPER')
+  masterUpdate(@Req() req: any, @Param('resource') r: string, @Param('id') id: string, @Body() body: Record<string, unknown>) {
+    if (!isResource(r)) throw new NotFoundException();
+    return this.master.update(actor(req), r, id, body);
   }
 }

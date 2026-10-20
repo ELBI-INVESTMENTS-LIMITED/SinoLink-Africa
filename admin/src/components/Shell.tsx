@@ -9,6 +9,7 @@ const NAV = [
   { to: '/orders', label: 'Orders' },
   { to: '/payments', label: 'Payments', roles: ['ADMIN_SUPER', 'ADMIN_FINANCE'] },
   { to: '/disputes', label: 'Disputes', roles: ['ADMIN_SUPER', 'ADMIN_SUPPORT'] },
+  { to: '/master', label: 'Master data' },
   { to: '/config', label: 'Configuration', roles: ['ADMIN_SUPER'] },
   { to: '/reports', label: 'Reports' },
   { to: '/audit', label: 'Audit trail', roles: ['ADMIN_SUPER', 'ADMIN_COMPLIANCE'] },

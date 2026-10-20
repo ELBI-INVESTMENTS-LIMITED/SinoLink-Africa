@@ -71,18 +71,18 @@ model Session {
 
 // Append-only, hash-chained audit trail (FR-AUD-01..04). UPDATE/DELETE are revoked in the migration.
 model AuditLog {
-  seq        BigInt   @id @default(autoincrement())
-  id         String   @unique @default(uuid())
-  ts         DateTime @default(now())
-  actorId    String?
-  actorRole  String?
-  action     String
-  entityType String
-  entityId   String?
+  seq           BigInt   @id @default(autoincrement())
+  id            String   @unique @default(uuid())
+  ts            DateTime @default(now())
+  actorId       String?
+  actorRole     String?
+  action        String
+  entityType    String
+  entityId      String?
   correlationId String?
-  payload    Json // full AuditPayload; the hash covers exactly this
-  prevHash   String
-  hash       String   @unique
+  payload       Json // full AuditPayload; the hash covers exactly this
+  prevHash      String
+  hash          String   @unique
 
   @@index([actorId])
   @@index([entityType, entityId])
@@ -124,4 +124,95 @@ model ConfigSetting {
   effectiveFrom DateTime @default(now())
   changedBy     String?
   updatedAt     DateTime @updatedAt
+}
+
+// ---- KYC and master data (SDD 3.3, 5.1.4; FR-KYC, FR-ADM-06) ----
+
+enum KycStatus {
+  NOT_STARTED
+  SUBMITTED
+  UNDER_REVIEW
+  MORE_INFO_REQUESTED
+  APPROVED
+  REJECTED
+  EXPIRED
+}
+
+model KycCase {
+  id             String        @id @default(uuid())
+  userId         String
+  version        Int           @default(1)
+  status         KycStatus     @default(NOT_STARTED)
+  submittedAt    DateTime?
+  reviewerId     String?
+  decisionReason String?
+  decidedAt      DateTime?
+  createdAt      DateTime      @default(now())
+  updatedAt      DateTime      @updatedAt
+  documents      KycDocument[]
+
+  @@unique([userId, version])
+  @@index([status, submittedAt])
+}
+
+model KycDocument {
+  id         String    @id @default(uuid())
+  caseId     String
+  case       KycCase   @relation(fields: [caseId], references: [id], onDelete: Cascade)
+  docType    String
+  storageKey String
+  checksum   String
+  scanStatus String    @default("PENDING") // PENDING | CLEAN | INFECTED
+  expiryDate DateTime?
+  uploadedAt DateTime  @default(now())
+
+  @@index([caseId])
+}
+
+model KycChecklistItem {
+  id        String  @id @default(uuid())
+  role      Role
+  country   String  @default("*") // ISO country code, or * for all
+  docType   String
+  required  Boolean @default(true)
+  sortOrder Int     @default(0)
+  active    Boolean @default(true)
+
+  @@unique([role, country, docType])
+}
+
+model Category {
+  id        String  @id @default(uuid())
+  parentId  String?
+  nameEn    String
+  nameZh    String
+  active    Boolean @default(true)
+  sortOrder Int     @default(0)
+
+  @@index([parentId])
+}
+
+model Country {
+  code     String  @id // ISO 3166-1 alpha-2
+  name     String
+  dialCode String?
+  active   Boolean @default(true)
+}
+
+model Currency {
+  code      String  @id // ISO 4217
+  name      String
+  minorUnit Int     @default(2)
+  active    Boolean @default(true)
+}
+
+model FxRate {
+  id     String   @id @default(uuid())
+  base   String
+  quote  String
+  rate   Decimal  @db.Decimal(20, 10)
+  asOf   DateTime
+  source String
+
+  @@unique([base, quote, asOf])
 }
