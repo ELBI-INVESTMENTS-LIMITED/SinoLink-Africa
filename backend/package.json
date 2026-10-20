@@ -9,7 +9,8 @@
     "test": "node --experimental-vm-modules node_modules/jest/bin/jest.js",
     "seed:admin": "node dist/seed-admin.js",
     "prisma:generate": "prisma generate",
-    "prisma:migrate": "prisma migrate dev"
+    "prisma:migrate": "prisma migrate dev",
+    "email:test": "node dist/email-test.js"
   },
   "jest": {
     "moduleFileExtensions": [
@@ -58,8 +59,10 @@
     "argon2": "^0.45.1",
     "class-transformer": "^0.5.1",
     "class-validator": "^0.15.1",
+    "dotenv": "^18.0.8",
     "helmet": "^8.3.0",
     "ioredis": "^6.0.0",
+    "nodemailer": "^10.1.7",
     "reflect-metadata": "^0.2.2",
     "rxjs": "^7.8.2"
   },
@@ -69,6 +72,7 @@
     "@types/express": "^5.0.6",
     "@types/jest": "^30.0.0",
     "@types/node": "^26.6.5",
+    "@types/nodemailer": "^8.0.2",
     "jest": "^30.5.2",
     "prisma": "^6.19.3",
     "ts-jest": "^29.4.14",

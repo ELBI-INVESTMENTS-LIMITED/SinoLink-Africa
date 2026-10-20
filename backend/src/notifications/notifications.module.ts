@@ -1,23 +1,16 @@
 import { Global, Injectable, Logger, Module } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { Locale, OtpPurpose, renderOtp } from './templates';
+import { SmtpEmailAdapter } from './smtp-email.adapter';
+import { EmailAdapter, PushAdapter, SmsAdapter } from './adapters';
 
-// Channel adapters (FR-EXT-02). Providers are chosen later (OI-06); each plugs in behind one of these.
-export abstract class EmailAdapter {
-  abstract send(msg: { to: string; subject: string; text: string }): Promise<void>;
-}
-export abstract class SmsAdapter {
-  abstract send(msg: { to: string; text: string }): Promise<void>;
-}
-export abstract class PushAdapter {
-  abstract send(msg: { token: string; title: string; body: string; data?: Record<string, string> }): Promise<void>;
-}
+export { EmailAdapter, PushAdapter, SmsAdapter };
 
 // Dev stubs log instead of sending. Message bodies can contain codes, so they are never used in production.
 @Injectable()
 export class ConsoleEmailAdapter extends EmailAdapter {
   private readonly log = new Logger('Email');
-  async send(m: { to: string; subject: string; text: string }) {
+  async send(m: { to: string; subject: string; text: string; html?: string }) {
     this.log.warn(`[DEV ONLY] to=${m.to} subject="${m.subject}" body="${m.text}"`);
   }
 }
@@ -45,7 +38,7 @@ export class NotificationService {
     const minutes = Number(this.config.get('OTP_TTL_MINUTES') ?? 10);
     const msg = renderOtp(purpose, locale, code, minutes);
     return channel === 'email'
-      ? this.email.send({ to: destination, subject: msg.subject, text: msg.text })
+      ? this.email.send({ to: destination, subject: msg.subject, text: msg.text, html: msg.html })
       : this.sms.send({ to: destination, text: msg.text });
   }
 }
@@ -57,18 +50,34 @@ export abstract class OtpSender {
 
 @Injectable()
 export class NotificationOtpSender extends OtpSender {
+  private readonly log = new Logger('OtpSender');
+
   constructor(private notifications: NotificationService) {
     super();
   }
-  send(channel: 'email' | 'phone', destination: string, code: string, purpose: OtpPurpose = 'VERIFY') {
-    return this.notifications.sendOtp(channel, destination, code, purpose);
+  // The code is already stored, so a delivery failure must not fail the request (or reveal whether an account exists).
+  async send(channel: 'email' | 'phone', destination: string, code: string, purpose: OtpPurpose = 'VERIFY') {
+    try {
+      await this.notifications.sendOtp(channel, destination, code, purpose);
+    } catch (e) {
+      this.log.error(`${channel} delivery to ${destination} failed: ${(e as Error).message}`);
+    }
   }
 }
 
 @Global()
 @Module({
   providers: [
-    { provide: EmailAdapter, useClass: ConsoleEmailAdapter },
+    {
+      provide: EmailAdapter,
+      inject: [ConfigService],
+      // SMTP is used only when credentials are configured; otherwise emails are logged to the console (dev).
+      useFactory: (c: ConfigService): EmailAdapter => {
+        const smtp = !!c.get('SMTP_USER') && !!c.get('SMTP_PASS');
+        new Logger('Email').log(smtp ? `using SMTP (${c.get('SMTP_HOST') ?? 'smtp.gmail.com'})` : 'no SMTP settings: using console stub');
+        return smtp ? new SmtpEmailAdapter(c) : new ConsoleEmailAdapter();
+      },
+    },
     { provide: SmsAdapter, useClass: ConsoleSmsAdapter },
     { provide: PushAdapter, useClass: ConsolePushAdapter },
     NotificationService,

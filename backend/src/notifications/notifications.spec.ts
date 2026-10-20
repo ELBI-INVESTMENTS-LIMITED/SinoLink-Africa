@@ -37,3 +37,20 @@ describe('NotificationService.sendOtp', () => {
     expect(email.send).not.toHaveBeenCalled();
   });
 });
+
+describe('email html and delivery failures', () => {
+  it('renders an HTML body that contains the code and escapes markup', () => {
+    const r = renderOtp('PASSWORD_RESET', 'en', '123456', 10);
+    expect(r.html).toContain('>123456<');
+    expect(r.html).toContain('<table');
+    // Text outside the template is escaped, so injected markup in a destination or code never becomes HTML.
+    expect(renderOtp('VERIFY', 'en', '<b>1</b>', 10).html).not.toContain('<b>1</b>');
+  });
+
+  it('keeps the request alive when delivery fails', async () => {
+    const { NotificationOtpSender } = await import('./notifications.module');
+    const failing = { sendOtp: jest.fn<Fn>().mockRejectedValue(new Error('smtp down')) };
+    await expect(new NotificationOtpSender(failing as any).send('email', 'a@b.co', '111111', 'VERIFY')).resolves.toBeUndefined();
+    expect(failing.sendOtp).toHaveBeenCalled();
+  });
+});
