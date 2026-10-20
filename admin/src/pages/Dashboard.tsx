@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query'
 import { api } from '../lib/api'
-import type { Metrics } from '../lib/demo'
+import type { Metrics } from '../lib/types'
 
 // FR-ADM-01 KPIs, served by GET /admin/metrics.
 const KPIS: { key: keyof Metrics['kpis']; label: string }[] = [
