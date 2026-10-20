@@ -1,0 +1,193 @@
+import { Injectable } from '@nestjs/common';
+import { Prisma } from '@prisma/client';
+import * as argon2 from 'argon2';
+import { AuditService } from '../audit/audit.service';
+import { AppError } from '../common/app-error';
+import { decodeCursor, toPage } from '../common/pagination';
+import { PrismaService } from '../prisma/prisma.module';
+import { AuditQuery, CreateAdminDto, ALL_ADMIN_ROLES, SetStatusDto, UserListQuery } from './admin.dto';
+
+export interface Actor {
+  id: string;
+  role: string;
+  ip?: string | null;
+  correlationId?: string | null;
+}
+
+const USER_SELECT = { id: true, email: true, phone: true, role: true, status: true, createdAt: true } as const;
+
+@Injectable()
+export class AdminService {
+  constructor(private prisma: PrismaService, private audit: AuditService) {}
+
+  // FR-ADM-01. Only figures backed by existing tables are real; the rest are 0 until their modules land.
+  async metrics() {
+    const [byRole, pending, outboxBacklog, failedOutbox, kycCases, pendingKyc] = await Promise.all([
+      this.prisma.user.groupBy({ by: ['role'], _count: { _all: true } }),
+      this.prisma.user.count({ where: { status: 'PENDING_VERIFICATION' } }),
+      this.prisma.outboxEvent.count({ where: { publishedAt: null } }),
+      this.prisma.outboxEvent.count({ where: { publishedAt: null, attempts: { gte: 5 } } }),
+      this.prisma.kycCase.findMany({
+        where: { status: { in: ['SUBMITTED', 'UNDER_REVIEW'] } },
+        orderBy: { submittedAt: 'asc' },
+        take: 5,
+      }),
+      this.prisma.kycCase.count({ where: { status: { in: ['SUBMITTED', 'UNDER_REVIEW'] } } }),
+    ]);
+    const applicants = await this.prisma.user.findMany({
+      where: { id: { in: kycCases.map((c) => c.userId) } },
+      select: { id: true, email: true, phone: true, role: true },
+    });
+    const who = new Map(applicants.map((u) => [u.id, u]));
+    const usersByRole = Object.fromEntries(byRole.map((r) => [r.role, r._count._all]));
+    const alerts: { id: string; level: 'warn' | 'error' | 'info'; text: string; at: string }[] = [];
+    const now = new Date().toISOString();
+    if (failedOutbox) alerts.push({ id: 'outbox-failed', level: 'error', text: `${failedOutbox} domain events failed after repeated retries`, at: now });
+    if (outboxBacklog > 100) alerts.push({ id: 'outbox-backlog', level: 'warn', text: `Event queue backlog: ${outboxBacklog} unpublished`, at: now });
+    return {
+      kpis: {
+        registeredUsers: byRole.reduce((n, r) => n + r._count._all, 0),
+        pendingKyc,
+        activeRequests: 0,
+        activeOrders: 0,
+        paymentsToday: 0,
+        openDisputes: 0,
+      },
+      usersByRole,
+      unverifiedUsers: pending,
+      daily: [] as { day: string; orders: number; gmv: number }[],
+      kyc: kycCases.map((c) => ({
+        id: c.id,
+        name: who.get(c.userId)?.email ?? who.get(c.userId)?.phone ?? 'Unknown',
+        role: who.get(c.userId)?.role ?? '',
+        submitted: c.submittedAt?.toISOString() ?? '',
+        waitingHours: c.submittedAt ? Math.floor((Date.now() - c.submittedAt.getTime()) / 3_600_000) : 0,
+      })),
+      alerts,
+    };
+  }
+
+  async listUsers(q: UserListQuery) {
+    const limit = q.limit ?? 20;
+    const where: Prisma.UserWhereInput = {
+      ...(q.role ? { role: q.role as never } : {}),
+      ...(q.status ? { status: q.status as never } : {}),
+      ...(q.q
+        ? { OR: [{ email: { contains: q.q, mode: 'insensitive' } }, { phone: { contains: q.q } }] }
+        : {}),
+    };
+    const after = decodeCursor(q.cursor);
+    const rows = await this.prisma.user.findMany({
+      where,
+      select: USER_SELECT,
+      orderBy: { id: 'asc' },
+      take: limit + 1,
+      ...(after ? { cursor: { id: after }, skip: 1 } : {}),
+    });
+    return toPage(rows, limit);
+  }
+
+  async getUser(id: string) {
+    const user = await this.prisma.user.findUnique({
+      where: { id },
+      select: { ...USER_SELECT, sessions: { where: { revokedAt: null }, select: { id: true, device: true, createdAt: true } } },
+    });
+    if (!user) throw new AppError('USER_NOT_FOUND', 'User not found.', 404);
+    const activity = await this.prisma.auditLog.findMany({
+      where: { OR: [{ actorId: id }, { entityType: 'User', entityId: id }] },
+      orderBy: { seq: 'desc' },
+      take: 20,
+      select: { seq: true, ts: true, action: true, actorRole: true },
+    });
+    return { ...user, activity: activity.map((a) => ({ ...a, seq: a.seq.toString() })) };
+  }
+
+  // FR-ADM-02: suspend / restore / deactivate with a mandatory reason; suspension kills live sessions.
+  async setStatus(actor: Actor, id: string, dto: SetStatusDto) {
+    if (id === actor.id) throw new AppError('SELF_CHANGE', 'You cannot change your own account status.', 409);
+    const target = await this.prisma.user.findUnique({ where: { id }, select: USER_SELECT });
+    if (!target) throw new AppError('USER_NOT_FOUND', 'User not found.', 404);
+    if (ALL_ADMIN_ROLES.includes(target.role) && actor.role !== 'ADMIN_SUPER')
+      throw new AppError('FORBIDDEN', 'Only a Super Administrator can change administrator accounts.', 403);
+    if (target.status === dto.status) return target;
+    return this.prisma.$transaction(async (tx) => {
+      const updated = await tx.user.update({ where: { id }, data: { status: dto.status }, select: USER_SELECT });
+      if (dto.status !== 'ACTIVE') await tx.session.updateMany({ where: { userId: id, revokedAt: null }, data: { revokedAt: new Date() } });
+      await this.audit.record(
+        {
+          actorId: actor.id, actorRole: actor.role, action: 'USER_STATUS_CHANGED', entityType: 'User', entityId: id,
+          before: { status: target.status }, after: { status: dto.status, reason: dto.reason },
+          ip: actor.ip, correlationId: actor.correlationId,
+        },
+        tx,
+      );
+      return updated;
+    });
+  }
+
+  // FR-AUTH-08: administrators are only ever created by a Super Administrator.
+  async createAdmin(actor: Actor, dto: CreateAdminDto) {
+    if (await this.prisma.user.findUnique({ where: { email: dto.email } }))
+      throw new AppError('ACCOUNT_EXISTS', 'An account with this email already exists.', 409);
+    const passwordHash = await argon2.hash(dto.password, { type: argon2.argon2id });
+    return this.prisma.$transaction(async (tx) => {
+      const user = await tx.user.create({
+        data: { email: dto.email, role: dto.role, passwordHash, status: 'ACTIVE' },
+        select: USER_SELECT,
+      });
+      await this.audit.record(
+        {
+          actorId: actor.id, actorRole: actor.role, action: 'ADMIN_CREATED', entityType: 'User', entityId: user.id,
+          after: { email: dto.email, role: dto.role }, ip: actor.ip, correlationId: actor.correlationId,
+        },
+        tx,
+      );
+      return user;
+    });
+  }
+
+  async searchAudit(q: AuditQuery) {
+    const limit = Math.min(Number(q.limit) || 50, 200);
+    const where: Prisma.AuditLogWhereInput = {
+      ...(q.action ? { action: q.action } : {}),
+      ...(q.entityType ? { entityType: q.entityType } : {}),
+      ...(q.actorId ? { actorId: q.actorId } : {}),
+      ...(q.cursor ? { seq: { lt: BigInt(q.cursor) } } : {}),
+    };
+    const rows = await this.prisma.auditLog.findMany({
+      where, orderBy: { seq: 'desc' }, take: limit + 1,
+      select: { seq: true, id: true, ts: true, actorId: true, actorRole: true, action: true, entityType: true, entityId: true, correlationId: true },
+    });
+    const items = rows.slice(0, limit).map((r) => ({ ...r, seq: r.seq.toString() }));
+    return { items, next_cursor: rows.length > limit ? items[items.length - 1].seq : null };
+  }
+
+  async verifyAudit() {
+    const first = await this.prisma.auditLog.findFirst({ orderBy: { seq: 'asc' }, select: { seq: true } });
+    if (!first) return { ok: true, brokenAt: null };
+    const brokenAt = await this.audit.verify(first.seq, 10_000);
+    return { ok: brokenAt === null, brokenAt };
+  }
+
+  listConfig() {
+    return this.prisma.configSetting.findMany({ orderBy: { key: 'asc' } });
+  }
+
+  async setConfig(actor: Actor, key: string, value: Record<string, unknown>) {
+    return this.prisma.$transaction(async (tx) => {
+      const prev = await tx.configSetting.findUnique({ where: { key } });
+      const json = value as Prisma.InputJsonValue;
+      const row = prev
+        ? await tx.configSetting.update({ where: { key }, data: { value: json, version: { increment: 1 }, changedBy: actor.id, effectiveFrom: new Date() } })
+        : await tx.configSetting.create({ data: { key, value: json, changedBy: actor.id } });
+      await this.audit.record(
+        {
+          actorId: actor.id, actorRole: actor.role, action: 'CONFIG_CHANGED', entityType: 'ConfigSetting', entityId: key,
+          before: prev?.value, after: value, ip: actor.ip, correlationId: actor.correlationId,
+        },
+        tx,
+      );
+      return row;
+    });
+  }
+}

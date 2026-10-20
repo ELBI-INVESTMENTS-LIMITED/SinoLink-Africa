@@ -19,6 +19,12 @@ services:
       MINIO_ROOT_PASSWORD: sinolink-secret
     ports: ["9000:9000", "9001:9001"]
     volumes: [miniodata:/data]
+  minio-init:
+    image: minio/mc:latest
+    depends_on: [minio]
+    entrypoint: >
+      /bin/sh -c "until mc alias set local http://minio:9000 sinolink sinolink-secret; do sleep 1; done;
+      mc mb --ignore-existing local/sinolink-private"
 volumes:
   pgdata:
   miniodata:

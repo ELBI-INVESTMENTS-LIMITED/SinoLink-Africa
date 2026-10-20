@@ -5,10 +5,11 @@ import { useAuth } from '../lib/auth'
 const NAV = [
   { to: '/', label: 'Dashboard', end: true },
   { to: '/kyc', label: 'KYC queue', roles: ['ADMIN_SUPER', 'ADMIN_COMPLIANCE'] },
-  { to: '/users', label: 'Users', roles: ['ADMIN_SUPER', 'ADMIN_SUPPORT'] },
+  { to: '/users', label: 'Users', roles: ['ADMIN_SUPER', 'ADMIN_SUPPORT', 'ADMIN_COMPLIANCE', 'ADMIN_ANALYST'] },
   { to: '/orders', label: 'Orders' },
   { to: '/payments', label: 'Payments', roles: ['ADMIN_SUPER', 'ADMIN_FINANCE'] },
   { to: '/disputes', label: 'Disputes', roles: ['ADMIN_SUPER', 'ADMIN_SUPPORT'] },
+  { to: '/master', label: 'Master data' },
   { to: '/config', label: 'Configuration', roles: ['ADMIN_SUPER'] },
   { to: '/reports', label: 'Reports' },
   { to: '/audit', label: 'Audit trail', roles: ['ADMIN_SUPER', 'ADMIN_COMPLIANCE'] },

@@ -13,7 +13,8 @@ const KPIS: { key: keyof Metrics['kpis']; label: string }[] = [
 ]
 
 function OrdersChart({ data }: { data: Metrics['daily'] }) {
-  const max = Math.max(...data.map((d) => d.orders))
+  if (!data.length) return <p className="muted">No orders yet.</p>
+  const max = Math.max(1, ...data.map((d) => d.orders))
   const w = 480, h = 180, pad = 28
   const bw = (w - pad * 2) / data.length
   return (
@@ -59,6 +60,7 @@ export default function Dashboard() {
           <section className="card">
             <h3>Alerts</h3>
             <ul className="alerts">
+              {data.alerts.length === 0 && <li className="info"><span className="dot" aria-hidden /><span>No active alerts</span><span /></li>}
               {data.alerts.map((a) => (
                 <li key={a.id} className={a.level}>
                   <span className="dot" aria-hidden />
@@ -84,6 +86,7 @@ export default function Dashboard() {
                     <td><span className={r.waitingHours > 24 ? 'pill late' : 'pill'}>{r.waitingHours}h</span></td>
                   </tr>
                 ))}
+              {data.kyc.length === 0 && <tr><td colSpan={4} className="muted">Queue is empty.</td></tr>}
               </tbody>
             </table>
           </section>

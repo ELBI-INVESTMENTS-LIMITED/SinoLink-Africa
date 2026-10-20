@@ -4,6 +4,11 @@ import { AuthProvider } from './lib/auth'
 import Shell from './components/Shell'
 import Login from './pages/Login'
 import Dashboard from './pages/Dashboard'
+import Users from './pages/Users'
+import Audit from './pages/Audit'
+import Kyc from './pages/Kyc'
+import MasterData from './pages/MasterData'
+import Config from './pages/Config'
 import Placeholder from './pages/Placeholder'
 
 const queryClient = new QueryClient()
@@ -17,9 +22,14 @@ export default function App() {
             <Route path="/login" element={<Login />} />
             <Route element={<Shell />}>
               <Route index element={<Dashboard />} />
-              {['kyc', 'users', 'orders', 'payments', 'disputes', 'config', 'reports', 'audit'].map((p) => (
+              {['orders', 'payments', 'disputes', 'reports'].map((p) => (
                 <Route key={p} path={p} element={<Placeholder />} />
               ))}
+              <Route path="users" element={<Users />} />
+              <Route path="audit" element={<Audit />} />
+              <Route path="kyc" element={<Kyc />} />
+              <Route path="master" element={<MasterData />} />
+              <Route path="config" element={<Config />} />
             </Route>
           </Routes>
         </BrowserRouter>
