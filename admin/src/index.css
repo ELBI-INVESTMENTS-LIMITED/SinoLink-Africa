@@ -167,3 +167,10 @@ summary { cursor: pointer; color: var(--primary); }
 
 .auth-panel, .auth-form { min-width: 0; }
 .auth-form .field input { width: 100%; min-width: 0; }
+
+.row-between { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-bottom: 16px; flex-wrap: wrap; }
+.row-between .check { margin: 0; color: var(--text-2); }
+.auth .check input { accent-color: var(--primary); }
+.link { background: none; border: 0; padding: 0; color: var(--primary); font-size: 14px; cursor: pointer; text-decoration: underline; text-underline-offset: 3px; }
+.link:hover { color: var(--primary-dark); }
+.ok-note { background: var(--primary-tint); color: var(--primary-dark); border-radius: 8px; padding: 10px 12px; font-size: 14px; margin: 0 0 16px; }
