@@ -1,24 +1,25 @@
 import { useState, type FormEvent } from 'react'
 import { Navigate, useNavigate } from 'react-router-dom'
-import { useAuth } from '../lib/auth'
+import { useAuth, type MfaStep } from '../lib/auth'
 
 export default function Login() {
-  const { role, login, enterDemo } = useAuth()
+  const { role, login, mfaSetup, mfaComplete, enterDemo } = useAuth()
   const nav = useNavigate()
   const [identifier, setIdentifier] = useState('')
   const [password, setPassword] = useState('')
+  const [code, setCode] = useState('')
+  const [mfa, setMfa] = useState<MfaStep | null>(null)
+  const [secret, setSecret] = useState('')
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
 
   if (role) return <Navigate to="/" replace />
 
-  async function submit(e: FormEvent) {
-    e.preventDefault()
+  async function run(fn: () => Promise<void>) {
     setBusy(true)
     setError('')
     try {
-      await login(identifier, password)
-      nav('/', { replace: true })
+      await fn()
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Sign-in failed')
     } finally {
@@ -26,24 +27,63 @@ export default function Login() {
     }
   }
 
+  const submitPassword = (e: FormEvent) => {
+    e.preventDefault()
+    return run(async () => {
+      const next = await login(identifier, password)
+      if (!next) return nav('/', { replace: true })
+      setMfa(next)
+      if (next.step === 'setup') setSecret((await mfaSetup(next.mfaToken)).secret)
+    })
+  }
+
+  const submitCode = (e: FormEvent) => {
+    e.preventDefault()
+    return run(async () => {
+      await mfaComplete(mfa!, code)
+      nav('/', { replace: true })
+    })
+  }
+
   return (
     <main className="login">
-      <form className="card" onSubmit={submit}>
-        <h1>SinoLinkAfrica Admin</h1>
-        <div className="field">
-          <label htmlFor="id">Email</label>
-          <input id="id" value={identifier} onChange={(e) => setIdentifier(e.target.value)} autoComplete="username" required />
-        </div>
-        <div className="field">
-          <label htmlFor="pw">Password</label>
-          <input id="pw" type="password" value={password} onChange={(e) => setPassword(e.target.value)} autoComplete="current-password" required />
-        </div>
-        {error && <p className="error" role="alert">{error}</p>}
-        <button className="btn" disabled={busy}>{busy ? 'Signing in…' : 'Sign in'}</button>
-        {import.meta.env.DEV && (
-          <button type="button" className="btn ghost demo" onClick={enterDemo}>Preview with demo data</button>
-        )}
-      </form>
+      {!mfa ? (
+        <form className="card" onSubmit={submitPassword}>
+          <h1>SinoLinkAfrica Admin</h1>
+          <div className="field">
+            <label htmlFor="id">Email</label>
+            <input id="id" value={identifier} onChange={(e) => setIdentifier(e.target.value)} autoComplete="username" required />
+          </div>
+          <div className="field">
+            <label htmlFor="pw">Password</label>
+            <input id="pw" type="password" value={password} onChange={(e) => setPassword(e.target.value)} autoComplete="current-password" required />
+          </div>
+          {error && <p className="error" role="alert">{error}</p>}
+          <button className="btn" disabled={busy}>{busy ? 'Signing in…' : 'Sign in'}</button>
+          {import.meta.env.DEV && (
+            <button type="button" className="btn ghost demo" onClick={enterDemo}>Preview with demo data</button>
+          )}
+        </form>
+      ) : (
+        <form className="card" onSubmit={submitCode}>
+          <h1>Two-step verification</h1>
+          {mfa.step === 'setup' && (
+            <>
+              <p>Administrator accounts require an authenticator app. Add this key to Google Authenticator, Authy or similar, then enter the 6-digit code.</p>
+              <p><code className="secret">{secret || '…'}</code></p>
+            </>
+          )}
+          <div className="field">
+            <label htmlFor="code">6-digit code</label>
+            <input id="code" inputMode="numeric" pattern="\d{6}" maxLength={6} autoComplete="one-time-code" value={code} onChange={(e) => setCode(e.target.value)} required autoFocus />
+          </div>
+          {error && <p className="error" role="alert">{error}</p>}
+          <div className="actions">
+            <button className="btn" disabled={busy}>{busy ? 'Checking…' : mfa.step === 'setup' ? 'Enable and sign in' : 'Verify'}</button>
+            <button type="button" className="btn ghost" onClick={() => { setMfa(null); setCode(''); setError('') }}>Back</button>
+          </div>
+        </form>
+      )}
     </main>
   )
 }

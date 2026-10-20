@@ -3,7 +3,9 @@ import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 import { Throttle } from '@nestjs/throttler';
 import { AuthService } from './auth.service';
 import { JwtGuard } from './jwt.guard';
-import { LoginDto, RefreshDto, RegisterDto, VerifyOtpDto } from './dto/auth.dto';
+import {
+  ForgotPasswordDto, LoginDto, MfaCodeDto, MfaTokenDto, RefreshDto, RegisterDto, ResetPasswordDto, VerifyOtpDto,
+} from './dto/auth.dto';
 
 @ApiTags('auth')
 @Controller('auth')
@@ -28,6 +30,42 @@ export class AuthController {
   @Throttle({ default: { limit: 20, ttl: 60_000 } })
   login(@Body() dto: LoginDto) {
     return this.auth.login(dto);
+  }
+
+  @Post('forgot-password')
+  @HttpCode(200)
+  @Throttle({ default: { limit: 5, ttl: 60_000 } })
+  forgot(@Body() dto: ForgotPasswordDto) {
+    return this.auth.forgotPassword(dto);
+  }
+
+  @Post('reset-password')
+  @HttpCode(200)
+  @Throttle({ default: { limit: 10, ttl: 60_000 } })
+  reset(@Body() dto: ResetPasswordDto) {
+    return this.auth.resetPassword(dto);
+  }
+
+  // Administrator MFA (FR-AUTH-07): the mfaToken comes from /auth/login and lives five minutes.
+  @Post('mfa/setup')
+  @HttpCode(200)
+  @Throttle({ default: { limit: 10, ttl: 60_000 } })
+  mfaSetup(@Body() dto: MfaTokenDto) {
+    return this.auth.mfaSetup(dto.mfaToken);
+  }
+
+  @Post('mfa/enable')
+  @HttpCode(200)
+  @Throttle({ default: { limit: 10, ttl: 60_000 } })
+  mfaEnable(@Body() dto: MfaCodeDto) {
+    return this.auth.mfaEnable(dto.mfaToken, dto.code);
+  }
+
+  @Post('mfa/verify')
+  @HttpCode(200)
+  @Throttle({ default: { limit: 10, ttl: 60_000 } })
+  mfaVerify(@Body() dto: MfaCodeDto) {
+    return this.auth.mfaVerify(dto.mfaToken, dto.code);
   }
 
   @Post('refresh')

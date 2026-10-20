@@ -34,6 +34,8 @@ export class JwtGuard implements CanActivate {
     } catch {
       throw new UnauthorizedException();
     }
+    // MFA step tokens are signed with the same key but carry no session; they must never pass as access tokens.
+    if (!payload.sid) throw new UnauthorizedException();
     const session = await this.prisma.session.findUnique({ where: { id: payload.sid }, include: { user: true } });
     if (!session || session.revokedAt || session.user.status !== 'ACTIVE') throw new UnauthorizedException();
     const roles = this.reflector.getAllAndOverride<string[] | undefined>(ROLES_KEY, [ctx.getHandler(), ctx.getClass()]);
