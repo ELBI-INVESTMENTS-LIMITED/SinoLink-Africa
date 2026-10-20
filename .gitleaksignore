@@ -1,0 +1,2 @@
+# Test fixture in a unit test, not a credential. History is not rewritten, so the old commit is allow-listed.
+2af75eb8954d7f35f974dc7b5c72e9dcf9d40436:backend/src/common/idempotency.interceptor.spec.ts:generic-api-key:6

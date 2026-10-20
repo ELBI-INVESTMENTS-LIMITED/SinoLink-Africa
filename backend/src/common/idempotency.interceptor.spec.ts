@@ -3,7 +3,7 @@ import { firstValueFrom, of, throwError } from 'rxjs';
 import { hashRequest, IdempotencyInterceptor } from './idempotency.interceptor';
 
 type Fn = (...a: any[]) => Promise<any>;
-const KEY = 'a-valid-key-1234567890';
+const KEY = 'k'.repeat(20); // arbitrary well-formed test value, not a credential
 
 function setup(opts: { header?: string; existing?: any; createError?: any; body?: unknown } = {}) {
   const store = {
