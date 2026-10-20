@@ -97,3 +97,7 @@ tr.row:hover, tr.row:focus-visible { background: var(--surface); }
 .pw-wrap input { flex: 1; padding-right: 44px; }
 .pw-toggle { position: absolute; right: 4px; top: 50%; transform: translateY(-50%); background: none; border: 0; padding: 8px; border-radius: 6px; color: var(--muted); cursor: pointer; display: grid; place-items: center; }
 .pw-toggle:hover { color: var(--primary); }
+
+.qr { display: block; margin: 12px auto; border: 1px solid var(--border); border-radius: 8px; background: #fff; }
+details { margin-bottom: 16px; font-size: 14px; }
+summary { cursor: pointer; color: var(--primary); }

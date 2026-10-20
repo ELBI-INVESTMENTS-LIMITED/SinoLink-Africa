@@ -1,5 +1,6 @@
 import { useState, type FormEvent } from 'react'
 import { Navigate, useNavigate } from 'react-router-dom'
+import QRCode from 'qrcode'
 import { useAuth, type MfaStep } from '../lib/auth'
 
 export default function Login() {
@@ -11,6 +12,7 @@ export default function Login() {
   const [showPw, setShowPw] = useState(false)
   const [mfa, setMfa] = useState<MfaStep | null>(null)
   const [secret, setSecret] = useState('')
+  const [qr, setQr] = useState('')
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
 
@@ -34,7 +36,12 @@ export default function Login() {
       const next = await login(identifier, password)
       if (!next) return nav('/', { replace: true })
       setMfa(next)
-      if (next.step === 'setup') setSecret((await mfaSetup(next.mfaToken)).secret)
+      if (next.step === 'setup') {
+        const setup = await mfaSetup(next.mfaToken)
+        setSecret(setup.secret)
+        // Rendered locally so the secret is never sent to a third-party QR service.
+        setQr(await QRCode.toDataURL(setup.otpauthUri, { width: 220, margin: 1, errorCorrectionLevel: 'M' }))
+      }
     })
   }
 
@@ -76,8 +83,12 @@ export default function Login() {
           <h1>Two-step verification</h1>
           {mfa.step === 'setup' && (
             <>
-              <p>Administrator accounts require an authenticator app. Add this key to Google Authenticator, Authy or similar, then enter the 6-digit code.</p>
-              <p><code className="secret">{secret || '…'}</code></p>
+              <p>Administrator accounts require an authenticator app. Scan this QR code with Google Authenticator, Authy or similar, then enter the 6-digit code it shows.</p>
+              {qr ? <img className="qr" src={qr} width={220} height={220} alt="QR code for your authenticator app" /> : <p className="muted">Generating code…</p>}
+              <details>
+                <summary>Can't scan? Enter the key manually</summary>
+                <p><code className="secret">{secret || '…'}</code></p>
+              </details>
             </>
           )}
           <div className="field">
