@@ -20,10 +20,16 @@ const SENSITIVE = /pass|secret|token|hash|code|otp/i;
 
 // Keeps before/after values useful without storing credentials (SDD 5.1.3 "masked").
 export function mask(v: unknown): unknown {
-  if (Array.isArray(v)) return v.map(mask);
+  // Normalise first so Decimal, Date and BigInt values keep their own JSON form instead of being walked as plain objects.
+  const json = v === undefined ? null : JSON.parse(JSON.stringify(v, (_k, x) => (typeof x === 'bigint' ? x.toString() : x)));
+  return maskPlain(json);
+}
+
+function maskPlain(v: unknown): unknown {
+  if (Array.isArray(v)) return v.map(maskPlain);
   if (v && typeof v === 'object') {
     return Object.fromEntries(
-      Object.entries(v as Record<string, unknown>).map(([k, val]) => [k, SENSITIVE.test(k) ? '***' : mask(val)]),
+      Object.entries(v as Record<string, unknown>).map(([k, val]) => [k, SENSITIVE.test(k) ? '***' : maskPlain(val)]),
     );
   }
   return v ?? null;
