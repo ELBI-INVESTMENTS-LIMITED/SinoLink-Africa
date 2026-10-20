@@ -64,7 +64,7 @@ export class AuthService {
         expiresAt: new Date(Date.now() + this.num('OTP_TTL_MINUTES', 10) * 60_000),
       },
     });
-    await this.sender.send(isEmail(destination) ? 'email' : 'phone', destination, code);
+    await this.sender.send(isEmail(destination) ? 'email' : 'phone', destination, code, purpose as 'VERIFY' | 'PASSWORD_RESET');
   }
 
   private findByIdentifier(identifier: string) {
