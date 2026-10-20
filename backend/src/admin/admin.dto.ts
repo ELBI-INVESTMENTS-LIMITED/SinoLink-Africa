@@ -1,0 +1,34 @@
+import { IsEmail, IsIn, IsObject, IsOptional, IsString, Length, MinLength } from 'class-validator';
+import { PageQuery } from '../common/pagination';
+
+export const ADMIN_ROLES = ['ADMIN_SUPER', 'ADMIN_SUPPORT', 'ADMIN_FINANCE', 'ADMIN_COMPLIANCE', 'ADMIN_ANALYST'] as const;
+export const ALL_ADMIN_ROLES: string[] = [...ADMIN_ROLES];
+
+export class UserListQuery extends PageQuery {
+  @IsOptional() @IsString() q?: string; // email or phone fragment
+  @IsOptional() @IsString() role?: string;
+  @IsOptional() @IsIn(['PENDING_VERIFICATION', 'ACTIVE', 'SUSPENDED', 'DEACTIVATED']) status?: string;
+}
+
+export class SetStatusDto {
+  @IsIn(['ACTIVE', 'SUSPENDED', 'DEACTIVATED']) status: 'ACTIVE' | 'SUSPENDED' | 'DEACTIVATED';
+  @IsString() @Length(5, 500) reason: string; // mandatory (FR-ADM-02)
+}
+
+export class CreateAdminDto {
+  @IsEmail() email: string;
+  @IsIn(ADMIN_ROLES) role: (typeof ADMIN_ROLES)[number];
+  @IsString() @MinLength(12) password: string;
+}
+
+export class AuditQuery {
+  @IsOptional() @IsString() action?: string;
+  @IsOptional() @IsString() entityType?: string;
+  @IsOptional() @IsString() actorId?: string;
+  @IsOptional() @IsString() cursor?: string; // seq of the last row seen
+  @IsOptional() @IsString() limit?: string;
+}
+
+export class SetConfigDto {
+  @IsObject() value: Record<string, unknown>;
+}
