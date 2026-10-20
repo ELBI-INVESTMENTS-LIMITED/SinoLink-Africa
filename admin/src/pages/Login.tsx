@@ -2,6 +2,19 @@ import { useState, type FormEvent } from 'react'
 import { Navigate, useNavigate } from 'react-router-dom'
 import QRCode from 'qrcode'
 import { useAuth, type MfaStep } from '../lib/auth'
+import AuthArt from '../components/AuthArt'
+
+function Brand() {
+  return (
+    <div className="brand">
+      <svg viewBox="0 0 40 40" width="40" height="40" aria-hidden="true">
+        <circle cx="15" cy="20" r="11" fill="none" stroke="#0b5d4b" strokeWidth="4" />
+        <circle cx="25" cy="20" r="11" fill="none" stroke="#f2a900" strokeWidth="4" />
+      </svg>
+      <span>SinoLink<b>Africa</b></span>
+    </div>
+  )
+}
 
 export default function Login() {
   const { role, login, mfaSetup, mfaComplete } = useAuth()
@@ -54,10 +67,14 @@ export default function Login() {
   }
 
   return (
-    <main className="login">
+    <main className="auth">
+      <div className="auth-card">
+      <section className="auth-panel">
+      <Brand />
       {!mfa ? (
-        <form className="card" onSubmit={submitPassword}>
-          <h1>SinoLinkAfrica Admin</h1>
+        <form className="auth-form" onSubmit={submitPassword}>
+          <h1>Welcome back</h1>
+          <p className="lede">Sign in to the administration console.</p>
           <div className="field">
             <label htmlFor="id">Email</label>
             <input id="id" value={identifier} onChange={(e) => setIdentifier(e.target.value)} autoComplete="username" required />
@@ -79,8 +96,9 @@ export default function Login() {
           <button className="btn" disabled={busy}>{busy ? 'Signing in…' : 'Sign in'}</button>
         </form>
       ) : (
-        <form className="card" onSubmit={submitCode}>
+        <form className="auth-form" onSubmit={submitCode}>
           <h1>Two-step verification</h1>
+          {mfa.step === 'verify' && <p className="lede">Enter the 6-digit code from your authenticator app.</p>}
           {mfa.step === 'setup' && (
             <>
               <p>Administrator accounts require an authenticator app. Scan this QR code with Google Authenticator, Authy or similar, then enter the 6-digit code it shows.</p>
@@ -102,6 +120,10 @@ export default function Login() {
           </div>
         </form>
       )}
+      <p className="auth-foot">Authorised administrators only. Activity is logged.</p>
+      </section>
+      <AuthArt />
+      </div>
     </main>
   )
 }
