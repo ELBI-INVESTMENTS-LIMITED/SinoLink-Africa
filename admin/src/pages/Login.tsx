@@ -8,6 +8,7 @@ export default function Login() {
   const [identifier, setIdentifier] = useState('')
   const [password, setPassword] = useState('')
   const [code, setCode] = useState('')
+  const [showPw, setShowPw] = useState(false)
   const [mfa, setMfa] = useState<MfaStep | null>(null)
   const [secret, setSecret] = useState('')
   const [error, setError] = useState('')
@@ -56,7 +57,16 @@ export default function Login() {
           </div>
           <div className="field">
             <label htmlFor="pw">Password</label>
-            <input id="pw" type="password" value={password} onChange={(e) => setPassword(e.target.value)} autoComplete="current-password" required />
+            <div className="pw-wrap">
+              <input id="pw" type={showPw ? 'text' : 'password'} value={password} onChange={(e) => setPassword(e.target.value)} autoComplete="current-password" required />
+              <button type="button" className="pw-toggle" onClick={() => setShowPw((v) => !v)} aria-label={showPw ? 'Hide password' : 'Show password'} aria-pressed={showPw}>
+                <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                  <path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z" />
+                  <circle cx="12" cy="12" r="3" />
+                  {showPw && <path d="M3 3l18 18" />}
+                </svg>
+              </button>
+            </div>
           </div>
           {error && <p className="error" role="alert">{error}</p>}
           <button className="btn" disabled={busy}>{busy ? 'Signing in…' : 'Sign in'}</button>

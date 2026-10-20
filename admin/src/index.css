@@ -93,3 +93,8 @@ tr.row:hover, tr.row:focus-visible { background: var(--surface); }
 .tab { background: var(--bg); border: 1px solid var(--border); border-radius: 999px; padding: 6px 14px; cursor: pointer; color: var(--text-2); }
 .tab.on { background: var(--primary); border-color: var(--primary); color: #fff; }
 .secret { word-break: break-all; font-size: 15px; letter-spacing: 1px; user-select: all; }
+
+.pw-wrap { position: relative; display: flex; }
+.pw-wrap input { flex: 1; padding-right: 44px; }
+.pw-toggle { position: absolute; right: 4px; top: 50%; transform: translateY(-50%); background: none; border: 0; padding: 8px; border-radius: 6px; color: var(--muted); cursor: pointer; display: grid; place-items: center; }
+.pw-toggle:hover { color: var(--primary); }
