@@ -30,5 +30,8 @@ describe('totp', () => {
     expect(enc).not.toContain('JBSWY3DP');
     expect(decryptSecret(enc, 'master')).toBe('JBSWY3DPEHPK3PXP');
     expect(() => decryptSecret(enc, 'other')).toThrow();
+    const [iv, tag, body] = enc.split('.');
+    const shortTag = Buffer.from(tag, 'base64').subarray(0, 4).toString('base64');
+    expect(() => decryptSecret([iv, shortTag, body].join('.'), 'master')).toThrow('Malformed');
   });
 });

@@ -62,19 +62,22 @@ export function verifyTotp(secretB32: string, code: string, nowMs = Date.now(), 
 export const otpauthUri = (account: string, secretB32: string, issuer = 'SinoLinkAfrica') =>
   `otpauth://totp/${encodeURIComponent(issuer)}:${encodeURIComponent(account)}?secret=${secretB32}&issuer=${encodeURIComponent(issuer)}`;
 
+const TAG_BYTES = 16; // pinned so a shortened tag is never accepted
+
 // Secrets are stored encrypted (AES-256-GCM) so a database leak alone does not defeat MFA.
 const key = (master: string) => createHash('sha256').update(`totp:${master}`).digest();
 
 export function encryptSecret(plain: string, master: string): string {
   const iv = randomBytes(12);
-  const c = createCipheriv('aes-256-gcm', key(master), iv);
+  const c = createCipheriv('aes-256-gcm', key(master), iv, { authTagLength: TAG_BYTES });
   const enc = Buffer.concat([c.update(plain, 'utf8'), c.final()]);
   return [iv, c.getAuthTag(), enc].map((b) => b.toString('base64')).join('.');
 }
 
 export function decryptSecret(stored: string, master: string): string {
   const [iv, tag, enc] = stored.split('.').map((p) => Buffer.from(p, 'base64'));
-  const d = createDecipheriv('aes-256-gcm', key(master), iv);
+  if (!iv || !tag || !enc || tag.length !== TAG_BYTES) throw new Error('Malformed encrypted secret');
+  const d = createDecipheriv('aes-256-gcm', key(master), iv, { authTagLength: TAG_BYTES });
   d.setAuthTag(tag);
   return Buffer.concat([d.update(enc), d.final()]).toString('utf8');
 }
