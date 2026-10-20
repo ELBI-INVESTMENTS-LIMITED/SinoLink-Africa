@@ -6,6 +6,7 @@ import { decodeCursor, toPage } from '../common/pagination';
 import { OutboxService } from '../events/outbox.service';
 import { applyDecision, canClaim, canDecide, KycStatus } from '../kyc/kyc-state';
 import { PrismaService } from '../prisma/prisma.module';
+import { StorageAdapter } from '../storage/storage.module';
 import { Actor } from './admin.service';
 import { KycDecisionDto, KycListQuery } from './kyc.dto';
 
@@ -13,7 +14,7 @@ const WAITING: KycStatus[] = ['SUBMITTED', 'UNDER_REVIEW'];
 
 @Injectable()
 export class KycAdminService {
-  constructor(private prisma: PrismaService, private audit: AuditService, private outbox: OutboxService) {}
+  constructor(private prisma: PrismaService, private audit: AuditService, private outbox: OutboxService, private storage: StorageAdapter) {}
 
   // Oldest first so the queue works first-in, first-out.
   async list(q: KycListQuery) {
@@ -56,18 +57,19 @@ export class KycAdminService {
     return { ...c, documents, applicant, checklist };
   }
 
-  // FR-KYC-07: every document view is audited. The signed URL arrives with the Storage adapter.
+  // FR-KYC-07: every document view is audited before a five-minute signed URL is issued.
   async viewDocument(actor: Actor, caseId: string, docId: string) {
     const doc = await this.prisma.kycDocument.findFirst({
       where: { id: docId, caseId },
-      select: { id: true, docType: true, scanStatus: true, checksum: true },
+      select: { id: true, docType: true, scanStatus: true, checksum: true, storageKey: true },
     });
     if (!doc) throw new AppError('KYC_DOCUMENT_NOT_FOUND', 'Document not found.', 404);
     await this.audit.record({
       actorId: actor.id, actorRole: actor.role, action: 'KYC_DOCUMENT_VIEWED', entityType: 'KycDocument', entityId: docId,
       after: { caseId, docType: doc.docType }, ip: actor.ip, correlationId: actor.correlationId,
     });
-    return { ...doc, url: null as string | null };
+    const { storageKey, ...meta } = doc;
+    return { ...meta, url: await this.storage.presignDownload(storageKey) };
   }
 
   // Moves SUBMITTED to UNDER_REVIEW so two reviewers do not work the same case.
