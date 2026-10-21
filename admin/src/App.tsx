@@ -9,6 +9,7 @@ import Audit from './pages/Audit'
 import Kyc from './pages/Kyc'
 import MasterData from './pages/MasterData'
 import Config from './pages/Config'
+import Settings from './pages/Settings'
 import Placeholder from './pages/Placeholder'
 
 const queryClient = new QueryClient()
@@ -29,6 +30,7 @@ export default function App() {
               <Route path="audit" element={<Audit />} />
               <Route path="kyc" element={<Kyc />} />
               <Route path="master" element={<MasterData />} />
+              <Route path="settings" element={<Settings />} />
               <Route path="config" element={<Config />} />
             </Route>
           </Routes>

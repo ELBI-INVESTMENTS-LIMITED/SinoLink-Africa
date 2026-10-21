@@ -86,7 +86,7 @@ export class AuthController {
   @UseGuards(JwtGuard)
   @Get('me')
   me(@Req() req: any) {
-    return { id: req.user.sub, role: req.user.role };
+    return this.auth.me(req.user.sub, req.user.sid);
   }
 
   @ApiBearerAuth()

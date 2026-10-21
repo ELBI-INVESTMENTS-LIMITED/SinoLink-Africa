@@ -252,6 +252,23 @@ export class AuthService {
     await this.prisma.session.updateMany({ where: { id: sessionId }, data: { revokedAt: new Date() } });
   }
 
+  // Profile for the console's top bar and account page. Never includes credentials or the MFA secret.
+  async me(userId: string, sessionId: string) {
+    const u = await this.prisma.user.findUniqueOrThrow({
+      where: { id: userId },
+      select: { id: true, email: true, phone: true, role: true, createdAt: true, totpEnabledAt: true },
+    });
+    return {
+      id: u.id,
+      email: u.email,
+      phone: u.phone,
+      role: u.role,
+      createdAt: u.createdAt,
+      mfaEnabled: !!u.totpEnabledAt,
+      sessionId,
+    };
+  }
+
   listSessions(userId: string) {
     return this.prisma.session.findMany({
       where: { userId, revokedAt: null },

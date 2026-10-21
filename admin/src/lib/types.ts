@@ -6,3 +6,13 @@ export interface Metrics {
   kyc: { id: string; name: string; role: string; submitted: string; waitingHours: number }[]
   alerts: { id: string; level: 'warn' | 'error' | 'info'; text: string; at: string }[]
 }
+
+export interface Profile {
+  id: string
+  email: string | null
+  phone: string | null
+  role: string
+  createdAt: string
+  mfaEnabled: boolean
+  sessionId: string
+}

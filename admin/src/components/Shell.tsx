@@ -1,4 +1,5 @@
-import { NavLink, Navigate, Outlet } from 'react-router-dom'
+import { NavLink, Navigate, Outlet, useLocation } from 'react-router-dom'
+import Topbar from './Topbar'
 import { useAuth } from '../lib/auth'
 
 // Nav entries per FR-ADM / SRS §4.1. `roles` limits visibility; the server still enforces access.
@@ -16,7 +17,8 @@ const NAV = [
 ]
 
 export default function Shell() {
-  const { role, logout } = useAuth()
+  const { role } = useAuth()
+  const { pathname } = useLocation()
   if (!role) return <Navigate to="/login" replace />
   return (
     <div className="shell">
@@ -25,10 +27,11 @@ export default function Shell() {
         {NAV.filter((n) => !n.roles || n.roles.includes(role)).map((n) => (
           <NavLink key={n.to} to={n.to} end={n.end}>{n.label}</NavLink>
         ))}
-        <span className="spacer" />
-        <button className="btn ghost" onClick={logout}>Sign out</button>
       </nav>
-      <main className="main"><Outlet /></main>
+      <div className="content">
+        <Topbar title={NAV.find((n) => (n.end ? pathname === n.to : pathname.startsWith(n.to)))?.label ?? (pathname === '/settings' ? 'Account settings' : 'Console')} />
+        <main className="main"><Outlet /></main>
+      </div>
     </div>
   )
 }
