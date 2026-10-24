@@ -5,7 +5,7 @@ import { api } from '../lib/api'
 interface Setting { key: string; value: Record<string, unknown>; version: number; updatedAt: string }
 
 // Generic key/value editor over ConfigSetting (FR-ADM-05/06 settings, FR-EXT-03 flags).
-// Dedicated fee-rule and master-data screens arrive with their tables.
+// The marketplace rules card writes the keys the quotation, request-expiry and routing code read.
 export default function Config() {
   const qc = useQueryClient()
   const { data, error } = useQuery({ queryKey: ['config'], queryFn: () => api<Setting[]>('/admin/config') })
@@ -30,9 +30,33 @@ export default function Config() {
     }
   }
 
+  const current = (k: string) => data?.find((s) => s.key === k)?.value
+  const fee = current('fee.quotation') as { bps?: number; minMinor?: string; maxMinor?: string } | undefined
+  const expiry = current('request.expiry') as { days?: number } | undefined
+  const routing = current('routing.maxProviders') as { max?: number } | undefined
+
+  function saveRules(e: FormEvent<HTMLFormElement>) {
+    e.preventDefault()
+    const f = new FormData(e.currentTarget)
+    const num = (n: string) => String(f.get(n) ?? '').trim()
+    const max = num('feeMax')
+    save.mutate({ k: 'fee.quotation', v: { bps: Math.round(Number(num('feePct')) * 100), minMinor: num('feeMin') || '0', ...(max ? { maxMinor: max } : {}) } })
+    save.mutate({ k: 'request.expiry', v: { days: Number(num('days')) } })
+    save.mutate({ k: 'routing.maxProviders', v: { max: Number(num('providers')) } })
+  }
+
   return (
     <>
       <h2>Configuration</h2>
+      <form className="card" onSubmit={saveRules} key={data ? 'loaded' : 'loading'} style={{ marginBottom: 16 }}>
+        <h3>Marketplace rules</h3>
+        <div className="field"><label htmlFor="fp">Platform fee (% of quotation subtotal)</label><input id="fp" name="feePct" type="number" step="0.01" min="0" max="100" required defaultValue={fee?.bps !== undefined ? fee.bps / 100 : 3} /></div>
+        <div className="field"><label htmlFor="fmin">Minimum fee (minor units, for example cents)</label><input id="fmin" name="feeMin" inputMode="numeric" pattern="[0-9]{1,15}" defaultValue={fee?.minMinor ?? '0'} /></div>
+        <div className="field"><label htmlFor="fmax">Maximum fee (minor units, optional)</label><input id="fmax" name="feeMax" inputMode="numeric" pattern="[0-9]{1,15}" defaultValue={fee?.maxMinor ?? ''} /></div>
+        <div className="field"><label htmlFor="days">Request lifetime (days)</label><input id="days" name="days" type="number" min="1" max="90" required defaultValue={expiry?.days ?? 14} /></div>
+        <div className="field"><label htmlFor="prov">Providers each request is sent to</label><input id="prov" name="providers" type="number" min="1" max="100" required defaultValue={routing?.max ?? 10} /></div>
+        <button className="btn" disabled={save.isPending}>Save rules</button>
+      </form>
       <form className="card" onSubmit={submit}>
         <div className="field"><label htmlFor="ck">Key</label><input id="ck" required pattern="[a-z0-9._-]+" title="lowercase letters, digits, . _ -" value={key} onChange={(e) => setKey(e.target.value)} /></div>
         <div className="field"><label htmlFor="cv">Value (JSON object)</label><textarea id="cv" rows={5} value={json} onChange={(e) => setJson(e.target.value)} spellCheck={false} /></div>
