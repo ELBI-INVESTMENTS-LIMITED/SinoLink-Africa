@@ -218,3 +218,7 @@ summary { cursor: pointer; color: var(--primary); }
 .facts dt { color: var(--muted); }
 .facts dd { margin: 0; }
 @media (max-width: 800px) { .topbar { padding: 0 16px; } .main { padding: 20px 16px; } }
+
+.report-card { display: grid; gap: 4px; text-align: left; cursor: pointer; font: inherit; color: inherit; border: 1px solid var(--border, #d9e2dc); }
+.report-card.selected { outline: 2px solid var(--primary); }
+.report-form { display: flex; flex-wrap: wrap; gap: 12px; align-items: end; }

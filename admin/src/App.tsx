@@ -10,6 +10,7 @@ import Kyc from './pages/Kyc'
 import MasterData from './pages/MasterData'
 import Config from './pages/Config'
 import Settings from './pages/Settings'
+import Reports from './pages/Reports'
 import Disputes from './pages/Disputes'
 import Payments from './pages/Payments'
 import Placeholder from './pages/Placeholder'
@@ -25,9 +26,10 @@ export default function App() {
             <Route path="/login" element={<Login />} />
             <Route element={<Shell />}>
               <Route index element={<Dashboard />} />
-              {['orders', 'reports'].map((p) => (
+              {['orders'].map((p) => (
                 <Route key={p} path={p} element={<Placeholder />} />
               ))}
+              <Route path="reports" element={<Reports />} />
               <Route path="payments" element={<Payments />} />
               <Route path="disputes" element={<Disputes />} />
               <Route path="users" element={<Users />} />

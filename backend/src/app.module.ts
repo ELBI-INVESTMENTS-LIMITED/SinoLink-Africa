@@ -11,6 +11,7 @@ import { ProfilesModule } from './profiles/profiles.module';
 import { RequestsModule } from './requests/requests.module';
 import { MessagingModule } from './messaging/messaging.module';
 import { ReviewsModule } from './reviews/reviews.module';
+import { ReportsModule } from './reports/reports.module';
 import { OrdersModule } from './orders/orders.module';
 import { PaymentsModule } from './payments/payments.module';
 import { StorageModule } from './storage/storage.module';
@@ -43,6 +44,7 @@ import { NotificationCentreModule } from './notifications/notification-centre.mo
     PaymentsModule,
     OrdersModule,
     ReviewsModule,
+    ReportsModule,
     AdminModule,
   ],
   providers: [{ provide: APP_INTERCEPTOR, useClass: IdempotencyInterceptor }],

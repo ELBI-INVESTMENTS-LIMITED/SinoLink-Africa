@@ -3,6 +3,7 @@ import { AdminController } from '../admin/admin.controller';
 import { KycController } from '../kyc/kyc.controller';
 import { DisputesAdminController } from '../disputes/disputes-admin.controller';
 import { MessagingController } from '../messaging/messaging.controller';
+import { ReportsController } from '../reports/reports.controller';
 import { PayoutsAdminController } from '../payments/payouts-admin.controller';
 import { OrdersController } from '../orders/orders.controller';
 import { InboxController, QuotationsController, RequestsController } from '../requests/requests.controller';
@@ -116,8 +117,12 @@ describe('role-by-endpoint matrix', () => {
     });
   });
 
+  it('reports are open to every admin role; each report narrows it further', () => {
+    expect(matrix(ReportsController)).toEqual({ 'GET /admin/reports': ALL, 'GET /admin/reports/:id': ALL });
+  });
+
   it('no handler on either controller is left without roles', () => {
-    for (const ctrl of [AdminController, KycController, RequestsController, InboxController, QuotationsController, MessagingController, OrdersController, DisputesAdminController, PayoutsAdminController])
+    for (const ctrl of [AdminController, KycController, RequestsController, InboxController, QuotationsController, MessagingController, OrdersController, DisputesAdminController, PayoutsAdminController, ReportsController])
       for (const roles of Object.values(matrix(ctrl))) expect(roles?.length).toBeGreaterThan(0);
   });
 });

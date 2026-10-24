@@ -74,3 +74,24 @@ export async function api<T>(path: string, init: RequestInit = {}, retry = true)
   }
   return res.status === 204 ? (undefined as T) : res.json()
 }
+
+// Saves a file the API generates (report exports). The token travels in the header, so this cannot be a plain link.
+export async function download(path: string, retry = true): Promise<void> {
+  const t = tokenStore.get()
+  const res = await fetch(BASE + path, { headers: t ? { Authorization: `Bearer ${t.accessToken}` } : {} })
+  if (res.status === 401 && retry && t && (await refresh())) return download(path, false)
+  if (res.status === 401) tokenStore.set(null)
+  if (!res.ok) {
+    const body = await res.json().catch(() => ({}))
+    throw new ApiError(res.status, body.error?.message ?? 'Download failed')
+  }
+  const name = /filename="([^"]+)"/.exec(res.headers.get('Content-Disposition') ?? '')?.[1] ?? 'report'
+  const url = URL.createObjectURL(await res.blob())
+  const a = document.createElement('a')
+  a.href = url
+  a.download = name
+  document.body.appendChild(a)
+  a.click()
+  a.remove()
+  URL.revokeObjectURL(url)
+}
