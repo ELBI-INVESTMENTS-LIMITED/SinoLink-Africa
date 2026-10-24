@@ -1,7 +1,9 @@
 import 'reflect-metadata';
 import { AdminController } from '../admin/admin.controller';
 import { KycController } from '../kyc/kyc.controller';
+import { DisputesAdminController } from '../disputes/disputes-admin.controller';
 import { MessagingController } from '../messaging/messaging.controller';
+import { OrdersController } from '../orders/orders.controller';
 import { InboxController, QuotationsController, RequestsController } from '../requests/requests.controller';
 import { ROLES_KEY } from './jwt.guard';
 
@@ -78,8 +80,35 @@ describe('role-by-endpoint matrix', () => {
     for (const roles of Object.values(matrix(MessagingController))) expect(roles).toEqual([...BUYER, ...SOURCING_PROVIDER]);
   });
 
+  it('order actions are split by side', () => {
+    const m = matrix(OrdersController);
+    const BOTH = [...BUYER, ...SOURCING_PROVIDER];
+    expect(m).toEqual({
+      'GET /orders': BOTH,
+      'GET /orders/:id': BOTH,
+      'POST /orders/:id/pay': BUYER,
+      'GET /orders/:id/delivery-code': BUYER,
+      'POST /orders/:id/evidence/upload-url': SOURCING_PROVIDER,
+      'POST /orders/:id/ship': SOURCING_PROVIDER,
+      'POST /orders/:id/tracking': SOURCING_PROVIDER,
+      'POST /orders/:id/deliver': BOTH,
+      'POST /orders/:id/complete': BUYER,
+      'POST /orders/:id/cancel': BOTH,
+      'POST /orders/:id/dispute': BOTH,
+    });
+  });
+
+  it('dispute decisions and approvals are separate admin duties', () => {
+    expect(matrix(DisputesAdminController)).toEqual({
+      'GET /admin/disputes': ['ADMIN_SUPER', 'ADMIN_SUPPORT', 'ADMIN_FINANCE'],
+      'GET /admin/disputes/:id': ['ADMIN_SUPER', 'ADMIN_SUPPORT', 'ADMIN_FINANCE'],
+      'POST /admin/disputes/:id/decision': ['ADMIN_SUPER', 'ADMIN_SUPPORT'],
+      'POST /admin/release-requests/:id/approve': ['ADMIN_SUPER', 'ADMIN_FINANCE'],
+    });
+  });
+
   it('no handler on either controller is left without roles', () => {
-    for (const ctrl of [AdminController, KycController, RequestsController, InboxController, QuotationsController, MessagingController])
+    for (const ctrl of [AdminController, KycController, RequestsController, InboxController, QuotationsController, MessagingController, OrdersController, DisputesAdminController])
       for (const roles of Object.values(matrix(ctrl))) expect(roles?.length).toBeGreaterThan(0);
   });
 });

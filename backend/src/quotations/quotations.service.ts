@@ -153,7 +153,8 @@ export class QuotationsService {
       const order = await tx.order.create({
         data: {
           requestId: q.requestId, quotationId, quotationVersion: version, buyerId, providerId: q.providerId,
-          currency: v.currency, totalMinor: v.totalMinor, buyerCurrency: v.buyerCurrency, buyerTotalMinor: v.buyerTotalMinor,
+          currency: v.currency, totalMinor: v.totalMinor, feeMinor: v.feeMinor, buyerCurrency: v.buyerCurrency, buyerTotalMinor: v.buyerTotalMinor,
+          history: { create: { toState: 'AWAITING_PAYMENT', actorId: buyerId } },
         },
       });
       await this.audit.record({ actorId: buyerId, action: 'QUOTATION_ACCEPTED', entityType: 'Order', entityId: order.id, after: { quotationId, version, totalMinor: v.totalMinor } }, tx);

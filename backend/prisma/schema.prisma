@@ -383,26 +383,177 @@ model QuotationVersion {
 
 enum OrderStatus {
   AWAITING_PAYMENT
+  PAID
+  SHIPPED
+  DELIVERED
+  COMPLETED
+  DISPUTED
   CANCELLED
+  REFUNDED
 }
 
 // Created when a buyer accepts a quotation. Phase 4 extends the state machine; the money snapshot here never changes.
 model Order {
-  id               String      @id @default(uuid())
-  requestId        String      @unique
-  quotationId      String      @unique
+  id               String             @id @default(uuid())
+  requestId        String             @unique
+  quotationId      String             @unique
   quotationVersion Int
   buyerId          String
   providerId       String
-  status           OrderStatus @default(AWAITING_PAYMENT)
+  status           OrderStatus        @default(AWAITING_PAYMENT)
   currency         String
   totalMinor       BigInt
+  feeMinor         BigInt             @default(0) // platform fee in the quotation currency, from the accepted version
   buyerCurrency    String
   buyerTotalMinor  BigInt
-  createdAt        DateTime    @default(now())
+  releasedMinor    BigInt             @default(0) // escrow already released to the provider, in buyerCurrency
+  escrowFrozen     Boolean            @default(false) // set while a dispute is open; every release path checks it
+  shippingAddress  Json? // snapshot taken when the buyer pays; shown to the provider only after payment (BRL-14)
+  paidAt           DateTime?
+  deliveredAt      DateTime?
+  completedAt      DateTime?
+  createdAt        DateTime           @default(now())
+  updatedAt        DateTime           @updatedAt
+  history          OrderStatusEvent[]
+  evidence         OrderEvidence[]
+  payments         Payment[]
+  disputes         Dispute[]
 
   @@index([buyerId])
   @@index([providerId])
+  @@index([status, deliveredAt])
+}
+
+// Append-only record of every status change (FR-ORD).
+model OrderStatusEvent {
+  id        String   @id @default(uuid())
+  orderId   String
+  order     Order    @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  fromState String?
+  toState   String
+  actorId   String?
+  note      String?
+  createdAt DateTime @default(now())
+
+  @@index([orderId, createdAt])
+}
+
+// Proof of shipment or delivery: a tracking number, a photo, or both. Append-only.
+model OrderEvidence {
+  id             String   @id @default(uuid())
+  orderId        String
+  order          Order    @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  kind           String // SHIPMENT | TRACKING
+  carrier        String?
+  trackingNumber String?
+  storageKey     String?
+  note           String?
+  createdBy      String
+  createdAt      DateTime @default(now())
+
+  @@index([orderId])
+}
+
+enum PaymentStatus {
+  INITIATED
+  CAPTURED
+  FAILED
+  REFUNDED
+}
+
+model Payment {
+  id          String        @id @default(uuid())
+  orderId     String
+  order       Order         @relation(fields: [orderId], references: [id])
+  gatewayRef  String        @unique
+  status      PaymentStatus @default(INITIATED)
+  amountMinor BigInt
+  currency    String
+  createdAt   DateTime      @default(now())
+  updatedAt   DateTime      @updatedAt
+
+  @@index([orderId])
+}
+
+// Dedupe for gateway webhooks: the same event id is processed once (SDD 6.x).
+model WebhookEvent {
+  eventId    String   @id
+  type       String
+  receivedAt DateTime @default(now())
+}
+
+enum LedgerSide {
+  DEBIT
+  CREDIT
+}
+
+// Double-entry ledger. Append-only; every transaction's debits equal its credits (BRL-10).
+model LedgerEntry {
+  id          String     @id @default(uuid())
+  txnId       String
+  orderId     String
+  account     String // GATEWAY | ESCROW | PROVIDER_PAYABLE | PLATFORM_REVENUE
+  side        LedgerSide
+  amountMinor BigInt
+  currency    String
+  memo        String
+  createdAt   DateTime   @default(now())
+
+  @@index([txnId])
+  @@index([orderId])
+  @@index([account])
+}
+
+enum PayoutStatus {
+  PENDING
+  PAID
+}
+
+model Payout {
+  id          String       @id @default(uuid())
+  orderId     String
+  providerId  String
+  amountMinor BigInt
+  currency    String
+  status      PayoutStatus @default(PENDING)
+  createdAt   DateTime     @default(now())
+
+  @@index([providerId, status])
+}
+
+enum DisputeStatus {
+  OPEN
+  RESOLVED
+}
+
+model Dispute {
+  id           String        @id @default(uuid())
+  orderId      String
+  order        Order         @relation(fields: [orderId], references: [id])
+  openedBy     String
+  reason       String
+  status       DisputeStatus @default(OPEN)
+  outcome      String? // RELEASE | REFUND
+  decidedBy    String?
+  decisionNote String?
+  priorStatus  String // order status to restore context if needed
+  createdAt    DateTime      @default(now())
+  resolvedAt   DateTime?
+
+  @@index([status, createdAt])
+  @@index([orderId])
+}
+
+// Dual control (FR-PAY): a dispute outcome moves money only after a second, different admin approves it.
+model ReleaseRequest {
+  id          String    @id @default(uuid())
+  disputeId   String    @unique
+  orderId     String
+  outcome     String // RELEASE | REFUND
+  requestedBy String
+  approvedBy  String?
+  executedAt  DateTime?
+  createdAt   DateTime  @default(now())
 }
 
 model Thread {

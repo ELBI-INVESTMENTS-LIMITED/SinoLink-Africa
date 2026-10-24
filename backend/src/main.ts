@@ -10,7 +10,7 @@ import { RedisIoAdapter } from './messaging/redis-io.adapter';
 import { correlationMiddleware } from './common/correlation.middleware';
 
 async function bootstrap() {
-  const app = await NestFactory.create(AppModule);
+  const app = await NestFactory.create(AppModule, { rawBody: true });
   app.use(helmet());
   app.use(correlationMiddleware);
   app.useGlobalFilters(new ErrorFilter());

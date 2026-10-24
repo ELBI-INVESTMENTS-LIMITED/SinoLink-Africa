@@ -1,0 +1,226 @@
+import { Injectable } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
+import { createHmac, randomUUID, timingSafeEqual } from 'crypto';
+import { AuditService } from '../audit/audit.service';
+import { AppError } from '../common/app-error';
+import { decodeCursor, toPage } from '../common/pagination';
+import { ConfigStore } from '../config/config-store.module';
+import { OutboxService } from '../events/outbox.service';
+import { EscrowService } from '../payments/escrow.service';
+import { PaymentsService } from '../payments/payments.service';
+import { PrismaService } from '../prisma/prisma.module';
+import { intakeImage } from '../storage/image';
+import { ScannerAdapter, StorageAdapter } from '../storage/storage.module';
+import { actorMay, DEFAULT_AUTO_COMPLETE_DAYS, dueForAutoComplete, OrderAction, OrderActor } from './order-state';
+import { transitionOrder } from './order-transition';
+
+export const MAX_EVIDENCE_BYTES = 5 * 1024 * 1024;
+const EVIDENCE_EXT: Record<string, string> = { 'image/jpeg': 'jpg', 'image/png': 'png' };
+const ADDRESS_VISIBLE = ['PAID', 'SHIPPED', 'DELIVERED', 'COMPLETED', 'DISPUTED'];
+
+export interface ShipInput {
+  carrier?: string;
+  trackingNumber?: string;
+  evidenceKey?: string;
+  note?: string;
+}
+
+@Injectable()
+export class OrdersService {
+  private readonly codeSecret: string;
+
+  constructor(
+    private prisma: PrismaService,
+    private storage: StorageAdapter,
+    private scanner: ScannerAdapter,
+    private escrow: EscrowService,
+    private payments: PaymentsService,
+    private audit: AuditService,
+    private outbox: OutboxService,
+    private config: ConfigStore,
+    env: ConfigService,
+  ) {
+    this.codeSecret = env.get('DELIVERY_CODE_SECRET') ?? env.get('JWT_ACCESS_SECRET') ?? env.get('JWT_SECRET') ?? 'dev-only-delivery-secret';
+  }
+
+  // The delivery code is derived, not stored: the buyer can always read it back, and nothing sensitive sits in the database.
+  deliveryCode(orderId: string): string {
+    const n = createHmac('sha256', this.codeSecret).update(orderId).digest().readUInt32BE(0) % 1_000_000;
+    return String(n).padStart(6, '0');
+  }
+
+  private actorOf(order: { buyerId: string; providerId: string }, userId: string): OrderActor {
+    if (order.buyerId === userId) return 'BUYER';
+    if (order.providerId === userId) return 'PROVIDER';
+    throw new AppError('NOT_FOUND', 'Order not found.', 404);
+  }
+
+  private async load(userId: string, id: string) {
+    const o = await this.prisma.order.findUnique({ where: { id } });
+    if (!o) throw new AppError('NOT_FOUND', 'Order not found.', 404);
+    return { order: o, actor: this.actorOf(o, userId) };
+  }
+
+  private require(actor: OrderActor, action: OrderAction) {
+    if (!actorMay(actor, action)) throw new AppError('FORBIDDEN', 'You cannot do that on this order.', 403);
+  }
+
+  async list(userId: string, limit: number, cursor?: string) {
+    const after = decodeCursor(cursor);
+    const rows = await this.prisma.order.findMany({
+      where: { OR: [{ buyerId: userId }, { providerId: userId }] },
+      orderBy: { id: 'desc' },
+      take: limit + 1,
+      ...(after ? { cursor: { id: after }, skip: 1 } : {}),
+      select: { id: true, status: true, buyerCurrency: true, buyerTotalMinor: true, createdAt: true, requestId: true, buyerId: true },
+    });
+    const titles = await this.prisma.sourcingRequest.findMany({ where: { id: { in: rows.map((r) => r.requestId) } }, select: { id: true, title: true } });
+    const page = toPage(rows, limit);
+    return { ...page, items: page.items.map(({ buyerId, ...o }) => ({ ...o, role: buyerId === userId ? 'BUYER' : 'PROVIDER', title: titles.find((t) => t.id === o.requestId)?.title ?? null })) };
+  }
+
+  async get(userId: string, id: string) {
+    const { order, actor } = await this.load(userId, id);
+    const [history, evidence] = await Promise.all([
+      this.prisma.orderStatusEvent.findMany({ where: { orderId: id }, orderBy: { createdAt: 'asc' } }),
+      this.prisma.orderEvidence.findMany({ where: { orderId: id }, orderBy: { createdAt: 'asc' } }),
+    ]);
+    const { shippingAddress, escrowFrozen, ...rest } = order;
+    return {
+      ...rest,
+      role: actor,
+      escrowFrozen,
+      // BRL-14: the provider sees where to send the goods only once the buyer has paid.
+      shippingAddress: actor === 'BUYER' || ADDRESS_VISIBLE.includes(order.status) ? shippingAddress : null,
+      history,
+      evidence: await Promise.all(evidence.map(async (e) => ({ ...e, storageKey: undefined, photoUrl: e.storageKey ? await this.storage.presignDownload(e.storageKey, 3600) : null }))),
+    };
+  }
+
+  async pay(buyerId: string, id: string, addressId: string) {
+    return this.payments.initiate(buyerId, id, addressId);
+  }
+
+  deliveryCodeFor(buyerId: string, id: string) {
+    return this.load(buyerId, id).then(({ order, actor }) => {
+      if (actor !== 'BUYER') throw new AppError('FORBIDDEN', 'Only the buyer has the delivery code.', 403);
+      if (!['PAID', 'SHIPPED'].includes(order.status)) throw new AppError('ORDER_INVALID_STATE', 'No delivery code is needed right now.', 409);
+      return { code: this.deliveryCode(id) };
+    });
+  }
+
+  async evidenceUpload(providerId: string, id: string, contentType: string, sizeBytes: number) {
+    const { order, actor } = await this.load(providerId, id);
+    this.require(actor, 'SHIP');
+    if (!['PAID', 'SHIPPED'].includes(order.status)) throw new AppError('ORDER_INVALID_STATE', 'Evidence can only be added to a paid order.', 409);
+    const ext = EVIDENCE_EXT[contentType];
+    if (!ext) throw new AppError('VALIDATION_FAILED', 'Only JPG and PNG photos are accepted.', 400, [{ field: 'contentType', issue: 'unsupported' }]);
+    if (sizeBytes < 1 || sizeBytes > MAX_EVIDENCE_BYTES) throw new AppError('VALIDATION_FAILED', 'Photos must be 5 MB or smaller.', 400, [{ field: 'sizeBytes', issue: 'too_large' }]);
+    const key = `orders/${id}/${randomUUID()}.${ext}`;
+    return { key, upload: await this.storage.presignUpload(key, contentType, MAX_EVIDENCE_BYTES) };
+  }
+
+  // FR-ORD evidence rule: shipping needs proof, either a tracking number or a photo of the parcel.
+  async ship(providerId: string, id: string, input: ShipInput) {
+    const { order, actor } = await this.load(providerId, id);
+    this.require(actor, 'SHIP');
+    if (!input.trackingNumber && !input.evidenceKey)
+      throw new AppError('EVIDENCE_REQUIRED', 'Add a tracking number or a photo of the parcel.', 422, [{ field: 'trackingNumber', issue: 'required' }]);
+    if (input.evidenceKey) {
+      if (!input.evidenceKey.startsWith(`orders/${id}/`)) throw new AppError('VALIDATION_FAILED', 'Unknown upload.', 400, [{ field: 'evidenceKey', issue: 'invalid' }]);
+      await intakeImage(this.storage, this.scanner, input.evidenceKey, 1600);
+    }
+    return this.prisma.$transaction(async (tx) => {
+      const status = await transitionOrder(tx, order, 'SHIP', providerId, {}, input.note);
+      await tx.orderEvidence.create({
+        data: { orderId: id, kind: 'SHIPMENT', carrier: input.carrier ?? null, trackingNumber: input.trackingNumber ?? null, storageKey: input.evidenceKey ?? null, note: input.note ?? null, createdBy: providerId },
+      });
+      // RS-2 pays its upfront share here; under RS-1 this releases nothing.
+      const released = await this.escrow.release(tx, order, 'SHIPPED');
+      await this.audit.record({ actorId: providerId, action: 'ORDER_SHIPPED', entityType: 'Order', entityId: id, after: { status, released } }, tx);
+      await this.outbox.enqueue('order.shipped', { orderId: id, buyerId: order.buyerId, providerId }, tx);
+      return { status };
+    });
+  }
+
+  // Manual tracking updates while the parcel is in transit (FR-LOG).
+  async addTracking(providerId: string, id: string, note: string, location?: string) {
+    const { order, actor } = await this.load(providerId, id);
+    this.require(actor, 'SHIP');
+    if (order.status !== 'SHIPPED') throw new AppError('ORDER_INVALID_STATE', 'Tracking updates apply to shipped orders.', 409);
+    await this.prisma.orderEvidence.create({ data: { orderId: id, kind: 'TRACKING', note: location ? `${location}: ${note}` : note, createdBy: providerId } });
+    await this.outbox.enqueue('order.tracking', { orderId: id, buyerId: order.buyerId }, undefined);
+  }
+
+  // Either side can confirm delivery; a provider must present the buyer's code, which proves the goods reached them.
+  async deliver(userId: string, id: string, code?: string) {
+    const { order, actor } = await this.load(userId, id);
+    this.require(actor, 'DELIVER');
+    if (actor === 'PROVIDER') {
+      const expected = Buffer.from(this.deliveryCode(id));
+      const given = Buffer.from((code ?? '').trim());
+      if (given.length !== expected.length || !timingSafeEqual(given, expected))
+        throw new AppError('DELIVERY_CODE_INVALID', 'That delivery code is not correct.', 422);
+    }
+    return this.prisma.$transaction(async (tx) => {
+      const status = await transitionOrder(tx, order, 'DELIVER', userId, { deliveredAt: new Date() }, actor === 'PROVIDER' ? 'confirmed with delivery code' : 'confirmed by buyer');
+      await this.outbox.enqueue('order.delivered', { orderId: id, buyerId: order.buyerId, providerId: order.providerId }, tx);
+      return { status };
+    });
+  }
+
+  async complete(userId: string, id: string) {
+    const { order, actor } = await this.load(userId, id);
+    this.require(actor, 'COMPLETE');
+    return this.completeOrder(order, userId);
+  }
+
+  private async completeOrder(order: Awaited<ReturnType<OrdersService['load']>>['order'], actorId: string | null) {
+    return this.prisma.$transaction(async (tx) => {
+      const status = await transitionOrder(tx, order, 'COMPLETE', actorId, { completedAt: new Date() }, actorId ? undefined : 'auto-completed');
+      const released = await this.escrow.release(tx, order, 'COMPLETED');
+      await this.audit.record({ actorId, action: 'ORDER_COMPLETED', entityType: 'Order', entityId: order.id, after: { status, released } }, tx);
+      await this.outbox.enqueue('order.completed', { orderId: order.id, buyerId: order.buyerId, providerId: order.providerId }, tx);
+      return { status };
+    });
+  }
+
+  // An unpaid order is simply cancelled. A paid one that has not shipped is refunded in full to the buyer.
+  async cancel(userId: string, id: string, reason?: string) {
+    const { order, actor } = await this.load(userId, id);
+    this.require(actor, 'CANCEL');
+    let payBack: { ref: string; amount: bigint } | null = null;
+    const out = await this.prisma.$transaction(async (tx) => {
+      const status = await transitionOrder(tx, order, 'CANCEL', userId, {}, reason);
+      if (status === 'REFUNDED') {
+        const amount = await this.escrow.refund(tx, order);
+        const pay = await tx.payment.findFirst({ where: { orderId: id, status: 'REFUNDED' }, orderBy: { updatedAt: 'desc' } });
+        if (pay && amount > 0n) payBack = { ref: pay.gatewayRef, amount };
+      }
+      await this.audit.record({ actorId: userId, action: 'ORDER_CANCELLED', entityType: 'Order', entityId: id, after: { status, reason } }, tx);
+      await this.outbox.enqueue('order.cancelled', { orderId: id, buyerId: order.buyerId, providerId: order.providerId, status }, tx);
+      return { status };
+    });
+    const pb = payBack as { ref: string; amount: bigint } | null;
+    if (pb) await this.payments.payBack(pb.ref, pb.amount);
+    return out;
+  }
+
+  // Auto-complete job (FR-ORD): delivered orders the buyer never confirmed complete after the window.
+  async autoCompleteDue(now = new Date()): Promise<number> {
+    const { days } = await this.config.get<{ days: number }>('order.autoCompleteDays', { days: DEFAULT_AUTO_COMPLETE_DAYS });
+    const cutoff = new Date(now.getTime() - days * 86_400_000);
+    const due = await this.prisma.order.findMany({ where: { status: 'DELIVERED', escrowFrozen: false, deliveredAt: { lte: cutoff } }, take: 100 });
+    let n = 0;
+    for (const o of due) {
+      if (!o.deliveredAt || !dueForAutoComplete(o.deliveredAt, now, days)) continue;
+      try {
+        await this.completeOrder(o, null);
+        n++;
+      } catch (e) {
+        if (!(e instanceof AppError)) throw e; // lost a race with the buyer or a dispute: skip it
+      }
+    }
+    return n;
+  }
+}
