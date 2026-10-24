@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/money.dart';
 import '../../l10n/app_localizations.dart';
 import '../requests/requests_repository.dart';
+import 'earnings_screen.dart';
 import 'order_detail_screen.dart';
 import 'orders_repository.dart';
 
@@ -35,6 +36,7 @@ class OrdersScreen extends ConsumerWidget {
           : RefreshIndicator(
               onRefresh: () async => ref.invalidate(ordersProvider),
               child: ListView(children: [
+                const BuyerSummaryCard(),
                 for (final o in list)
                   ListTile(
                     title: Text(o['title'] as String? ?? l.tabOrders, maxLines: 1, overflow: TextOverflow.ellipsis),

@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/auth/role.dart';
@@ -5,6 +6,9 @@ import '../../l10n/app_localizations.dart';
 import '../auth/auth_controller.dart';
 import '../chat/threads_screen.dart';
 import '../kyc/kyc_screen.dart';
+import '../notifications/notifications_repository.dart';
+import '../notifications/notifications_screen.dart';
+import '../orders/earnings_screen.dart';
 import '../orders/orders_screen.dart';
 import '../profile/addresses_screen.dart';
 import '../profile/profile_repository.dart';
@@ -49,6 +53,20 @@ class RoleShell extends ConsumerStatefulWidget {
 
 class _RoleShellState extends ConsumerState<RoleShell> {
   int _index = 0;
+  Timer? _poll;
+
+  @override
+  void initState() {
+    super.initState();
+    // Push is not wired yet, so keep the bell fresh by asking now and then.
+    _poll = Timer.periodic(const Duration(seconds: 60), (_) => ref.invalidate(unreadCountProvider));
+  }
+
+  @override
+  void dispose() {
+    _poll?.cancel();
+    super.dispose();
+  }
 
   /// Real screens where they exist; the rest stay placeholders until their phase.
   Widget _body(AppLocalizations l, int index, int count) {
@@ -65,8 +83,22 @@ class _RoleShellState extends ConsumerState<RoleShell> {
       0 => const InboxScreen(),
       1 => const MyQuotesScreen(),
       2 => const OrdersScreen(),
+      3 => const EarningsScreen(),
       _ => Center(child: Text(l.comingSoon)),
     };
+  }
+
+  /// Notification bell with the unread count. Refreshes when a chat message arrives or the user comes back from the list.
+  Widget _bell(AppLocalizations l) {
+    final unread = ref.watch(unreadCountProvider).valueOrNull ?? 0;
+    return IconButton(
+      tooltip: l.notifications,
+      icon: Badge(isLabelVisible: unread > 0, label: Text(unread > 99 ? '99+' : '$unread'), child: const Icon(Icons.notifications_outlined)),
+      onPressed: () async {
+        await Navigator.of(context).push(MaterialPageRoute(builder: (_) => NotificationsScreen(role: widget.role)));
+        ref.invalidate(unreadCountProvider);
+      },
+    );
   }
 
   Widget _account(AppLocalizations l) {
@@ -95,6 +127,7 @@ class _RoleShellState extends ConsumerState<RoleShell> {
     final current = tabs[_index];
     return Scaffold(
       appBar: AppBar(title: Text(current.label(l)), actions: [
+        _bell(l),
         // Providers have no Messages tab, so conversations open from here.
         if (widget.role.isProvider)
           IconButton(

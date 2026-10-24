@@ -4,7 +4,9 @@ import '../auth/auth_controller.dart';
 typedef Json = Map<String, dynamic>;
 
 /// The signed-in user's profile, or null until onboarding is finished.
+/// Everything below belongs to one signed-in user, so each provider restarts when the session changes.
 final profileProvider = FutureProvider<Json?>((ref) async {
+  ref.watch(authProvider.select((a) => a.epoch));
   final r = await ref.watch(dioProvider).get('/profile');
   return r.data is Map ? Map<String, dynamic>.from(r.data as Map) : null;
 });
@@ -15,16 +17,19 @@ final countriesProvider = FutureProvider<List<Json>>((ref) async {
 });
 
 final addressesProvider = FutureProvider<List<Json>>((ref) async {
+  ref.watch(authProvider.select((a) => a.epoch));
   final r = await ref.watch(dioProvider).get('/addresses');
   return [for (final a in r.data as List) Map<String, dynamic>.from(a as Map)];
 });
 
 final kycCaseProvider = FutureProvider<Json>((ref) async {
+  ref.watch(authProvider.select((a) => a.epoch));
   final r = await ref.watch(dioProvider).get('/kyc/case');
   return Map<String, dynamic>.from(r.data as Map);
 });
 
 final kycChecklistProvider = FutureProvider<List<Json>>((ref) async {
+  ref.watch(authProvider.select((a) => a.epoch));
   final r = await ref.watch(dioProvider).get('/kyc/checklist');
   return [for (final i in r.data as List) Map<String, dynamic>.from(i as Map)];
 });

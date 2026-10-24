@@ -15,9 +15,12 @@ final dioProvider = Provider<Dio>((ref) {
 
 /// null role = signed out. `loading` is true while restoring a saved session at startup.
 class AuthState {
-  const AuthState({this.role, this.loading = true});
+  const AuthState({this.role, this.loading = true, this.epoch = 0});
   final Role? role;
   final bool loading;
+
+  /// Changes on every sign-in and sign-out. Per-user providers watch it so one account never sees another's cached data.
+  final int epoch;
 }
 
 class AuthController extends Notifier<AuthState> {
@@ -47,7 +50,7 @@ class AuthController extends Notifier<AuthState> {
       refresh: res.data['refreshToken'] as String,
       role: res.data['role'] as String,
     ));
-    state = AuthState(role: role, loading: false);
+    state = AuthState(role: role, loading: false, epoch: state.epoch + 1);
   }
 
   Future<void> signOut() async {
@@ -61,7 +64,7 @@ class AuthController extends Notifier<AuthState> {
 
   Future<void> signedOut() async {
     await ref.read(tokenStoreProvider).clear();
-    state = const AuthState(loading: false);
+    state = AuthState(loading: false, epoch: state.epoch + 1);
   }
 }
 

@@ -166,6 +166,7 @@ class _QuoteCard extends StatelessWidget {
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           Row(children: [
             Expanded(child: Text(q['providerName'] as String? ?? l.provider, style: Theme.of(context).textTheme.titleSmall)),
+            if ((q['providerRating'] as Map?)?['stars'] != null) Padding(padding: const EdgeInsets.only(right: 8), child: Text('★ ${q['providerRating']['stars']} (${q['providerRating']['count']})')),
             if (cheapest) Chip(label: Text(l.lowestPrice)),
             if (accepted) Chip(label: Text(l.statusAccepted)),
           ]),

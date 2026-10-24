@@ -23,6 +23,7 @@ function setup(o: { request?: any; existing?: any; fx?: any; quotation?: any; ve
       create: jest.fn<Fn>().mockResolvedValue({}),
       findUniqueOrThrow: jest.fn<Fn>().mockResolvedValue(o.version ?? { currency: 'USD', totalMinor: 1000n, buyerCurrency: 'USD', buyerTotalMinor: 1000n, validUntil: future(5) }),
     },
+    reputation: { findMany: jest.fn<Fn>().mockResolvedValue([]) },
     order: { create: jest.fn<Fn>().mockResolvedValue({ id: 'o1' }) },
     $transaction: (fn: (t: unknown) => unknown) => fn(prisma),
   };

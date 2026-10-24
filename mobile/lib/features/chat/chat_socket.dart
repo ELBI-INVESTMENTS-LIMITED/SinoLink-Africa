@@ -12,6 +12,7 @@ typedef ChatEvent = Map<String, dynamic>;
 final chatEventsProvider = StreamProvider<ChatEvent>((ref) {
   final controller = StreamController<ChatEvent>.broadcast();
   final store = ref.watch(tokenStoreProvider);
+  ref.watch(authProvider.select((a) => a.epoch)); // a new sign-in needs a new socket
   io.Socket? socket;
   var closed = false;
 

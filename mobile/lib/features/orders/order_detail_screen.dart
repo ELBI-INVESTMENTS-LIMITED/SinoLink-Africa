@@ -108,6 +108,56 @@ class _OrderDetailScreenState extends ConsumerState<OrderDetailScreen> {
     if (r != null && mounted) setState(() => _code = r.data['code'] as String?);
   }
 
+  Future<void> _review() async {
+    final l = AppLocalizations.of(context);
+    var stars = 5;
+    final comment = TextEditingController();
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (d) => StatefulBuilder(
+        builder: (d, setD) => AlertDialog(
+          title: Text(l.rateOrder),
+          content: Column(mainAxisSize: MainAxisSize.min, children: [
+            Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+              for (var i = 1; i <= 5; i++)
+                IconButton(
+                  tooltip: '$i',
+                  icon: Icon(i <= stars ? Icons.star : Icons.star_border, color: Colors.amber[700]),
+                  onPressed: () => setD(() => stars = i),
+                ),
+            ]),
+            TextField(controller: comment, maxLines: 3, maxLength: 1000, decoration: InputDecoration(labelText: l.reviewComment)),
+          ]),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(d, false), child: Text(l.cancel)),
+            FilledButton(onPressed: () => Navigator.pop(d, true), child: Text(l.submit)),
+          ],
+        ),
+      ),
+    );
+    if (ok != true) return;
+    await _run((dio) => dio.post('/orders/${widget.id}/review', options: idempotent(), data: {'rating': stars, if (comment.text.trim().isNotEmpty) 'comment': comment.text.trim()}));
+    ref.invalidate(orderReviewProvider(widget.id));
+  }
+
+  Widget _reviews(AppLocalizations l, Json o) {
+    final rv = ref.watch(orderReviewProvider(widget.id)).valueOrNull;
+    if (rv == null) return const SizedBox.shrink();
+    Widget line(String title, Map? r) => r == null ? const SizedBox.shrink() : ListTile(
+          dense: true,
+          contentPadding: EdgeInsets.zero,
+          title: Text('$title · ${'★' * (r['rating'] as int)}'),
+          subtitle: (r['comment'] as String?)?.isNotEmpty == true ? Text(r['comment'] as String) : null,
+        );
+    return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      const Divider(height: 32),
+      if (rv['canReview'] == true) FilledButton.icon(onPressed: _busy ? null : _review, icon: const Icon(Icons.star_outline), label: Text(l.rateOrder)),
+      line(l.yourReview, rv['mine'] as Map?),
+      line(l.theirReview, rv['theirs'] as Map?),
+      if (rv['mine'] != null && rv['theirs'] == null) Text(l.reviewBlindHint, style: Theme.of(context).textTheme.bodySmall),
+    ]);
+  }
+
   Future<void> _dispute() async {
     final l = AppLocalizations.of(context);
     final reason = await _ask(l.reportProblem, l.problemReason, minLength: 10, maxLength: 2000);
@@ -291,6 +341,7 @@ class _OrderDetailScreenState extends ConsumerState<OrderDetailScreen> {
                 ),
               if (live) TextButton(onPressed: _busy ? null : _dispute, child: Text(l.reportProblem)),
 
+              if (status == 'COMPLETED') _reviews(l, o),
               const Divider(height: 32),
               Text(l.timeline, style: Theme.of(context).textTheme.titleSmall),
               for (final h in o['history'] as List)

@@ -26,6 +26,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
   final _languages = TextEditingController();
   String? _country;
   String _availability = 'AVAILABLE';
+  String _locale = 'en';
   String? _avatarUrl;
   bool _busy = false;
   bool _loaded = false;
@@ -48,6 +49,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
     _languages.text = ((p['languages'] as List?) ?? []).join(', ');
     _country = p['countryCode'] as String?;
     _availability = p['availability'] as String? ?? 'AVAILABLE';
+    _locale = p['locale'] as String? ?? 'en';
     _avatarUrl = p['avatarUrl'] as String?;
   }
 
@@ -67,6 +69,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
         'countryCode': _country,
         if (_opt(_city) != null) 'city': _opt(_city),
         if (_opt(_bio) != null) 'bio': _opt(_bio),
+        if (widget.role.isProvider) 'locale': _locale,
         'languages': [for (final s in _languages.text.split(',')) if (s.trim().isNotEmpty) s.trim()],
       });
       if (widget.role.isProvider) await dio.put('/profile/availability', data: {'availability': _availability});
@@ -180,6 +183,16 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                     TextFormField(controller: _bio, maxLines: 3, maxLength: 1000, decoration: InputDecoration(labelText: l.bio)),
                     const SizedBox(height: 4),
                     TextFormField(controller: _languages, decoration: InputDecoration(labelText: l.languages)),
+                    if (widget.role.allowsChinese) ...[
+                      const SizedBox(height: 16),
+                      Text(l.language, style: Theme.of(context).textTheme.labelLarge),
+                      const SizedBox(height: 8),
+                      SegmentedButton<String>(
+                        segments: const [ButtonSegment(value: 'en', label: Text('English')), ButtonSegment(value: 'zh', label: Text('中文'))],
+                        selected: {_locale},
+                        onSelectionChanged: (s) => setState(() => _locale = s.first),
+                      ),
+                    ],
                     if (widget.role.isProvider) ...[
                       const SizedBox(height: 16),
                       Text(l.availability, style: Theme.of(context).textTheme.labelLarge),

@@ -6,6 +6,7 @@ import { ConfigStore } from '../config/config-store.module';
 import { OutboxService } from '../events/outbox.service';
 import { PrismaService } from '../prisma/prisma.module';
 import { acceptsQuotations, nextStatus, RequestStatus } from '../requests/request-state';
+import { displayRating } from '../reviews/reputation';
 import { computeQuote, DEFAULT_FEE_RULE, FeeRule } from './quotation-calc';
 
 export const MAX_VALIDITY_DAYS = 90;
@@ -103,6 +104,7 @@ export class QuotationsService {
       where: { OR: quotes.map((q) => ({ quotationId: q.id, version: q.currentVersion })) },
     });
     const profiles = await this.prisma.profile.findMany({ where: { userId: { in: quotes.map((q) => q.providerId) } }, select: { userId: true, displayName: true, countryCode: true } });
+    const reps = await this.prisma.reputation.findMany({ where: { userId: { in: quotes.map((q) => q.providerId) } } });
     const now = new Date();
     const items = quotes.flatMap((q) => {
       const v = versions.find((x) => x.quotationId === q.id && x.version === q.currentVersion);
@@ -110,6 +112,7 @@ export class QuotationsService {
       const p = profiles.find((x) => x.userId === q.providerId);
       return [{
         id: q.id, status: q.status, version: v.version, providerId: q.providerId, providerName: p?.displayName ?? null, providerCountry: p?.countryCode ?? null,
+        providerRating: displayRating(reps.find((r) => r.userId === q.providerId)?.ratingCount ?? 0, reps.find((r) => r.userId === q.providerId)?.score ?? 0),
         currency: v.currency, itemMinor: v.itemMinor, shippingMinor: v.shippingMinor, otherMinor: v.otherMinor, feeMinor: v.feeMinor,
         totalMinor: v.totalMinor, buyerCurrency: v.buyerCurrency, buyerTotalMinor: v.buyerTotalMinor, fxRate: v.fxRate?.toFixed(10) ?? null,
         leadTimeDays: v.leadTimeDays, validUntil: v.validUntil, expired: v.validUntil <= now, note: v.note,

@@ -11,3 +11,8 @@ final orderDetailProvider = FutureProvider.autoDispose.family<Json, String>((ref
   final r = await ref.watch(dioProvider).get('/orders/$id');
   return Map<String, dynamic>.from(r.data as Map);
 });
+
+final orderReviewProvider = FutureProvider.autoDispose.family<Json, String>((ref, id) async {
+  final r = await ref.watch(dioProvider).get('/orders/$id/review');
+  return Map<String, dynamic>.from(r.data as Map);
+});
