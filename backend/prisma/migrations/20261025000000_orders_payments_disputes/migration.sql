@@ -28,13 +28,12 @@ ALTER TYPE "OrderStatus" ADD VALUE 'REFUNDED';
 -- AlterTable
 ALTER TABLE "Order" ADD COLUMN     "completedAt" TIMESTAMP(3),
 ADD COLUMN     "deliveredAt" TIMESTAMP(3),
-ADD COLUMN
 ADD COLUMN     "escrowFrozen" BOOLEAN NOT NULL DEFAULT false,
 ADD COLUMN     "feeMinor" BIGINT NOT NULL DEFAULT 0,
 ADD COLUMN     "paidAt" TIMESTAMP(3),
 ADD COLUMN     "releasedMinor" BIGINT NOT NULL DEFAULT 0,
 ADD COLUMN     "shippingAddress" JSONB,
-ADD COLUMN     "updatedAt" TIMESTAMP(3) NOT NULL;
+ADD COLUMN     "updatedAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP;
 
 -- CreateTable
 CREATE TABLE "OrderStatusEvent" (
