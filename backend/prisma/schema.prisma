@@ -516,6 +516,9 @@ model Payout {
   amountMinor BigInt
   currency    String
   status      PayoutStatus @default(PENDING)
+  paidAt      DateTime?
+  paidBy      String?
+  reference   String? // bank or mobile-money reference entered by finance
   createdAt   DateTime     @default(now())
 
   @@index([providerId, status])

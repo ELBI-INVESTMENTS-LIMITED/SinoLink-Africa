@@ -51,6 +51,12 @@ export function releasePostings(
   return out;
 }
 
+// Finance has paid the provider: the liability we owed is cleared against cash leaving the gateway account.
+export const payoutPostings = (amount: bigint): Posting[] => [
+  { account: 'PROVIDER_PAYABLE', side: 'DEBIT', amountMinor: amount, memo: 'provider payout' },
+  { account: 'GATEWAY', side: 'CREDIT', amountMinor: amount, memo: 'payout sent' },
+];
+
 // What the buyer gets back: whatever is still in escrow. Money already released is not clawed back by this path.
 export const refundPostings = (remaining: bigint): Posting[] => [
   { account: 'ESCROW', side: 'DEBIT', amountMinor: remaining, memo: 'refund from escrow' },

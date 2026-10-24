@@ -3,6 +3,7 @@ import { AdminController } from '../admin/admin.controller';
 import { KycController } from '../kyc/kyc.controller';
 import { DisputesAdminController } from '../disputes/disputes-admin.controller';
 import { MessagingController } from '../messaging/messaging.controller';
+import { PayoutsAdminController } from '../payments/payouts-admin.controller';
 import { OrdersController } from '../orders/orders.controller';
 import { InboxController, QuotationsController, RequestsController } from '../requests/requests.controller';
 import { ROLES_KEY } from './jwt.guard';
@@ -107,8 +108,15 @@ describe('role-by-endpoint matrix', () => {
     });
   });
 
+  it('payouts are a finance duty', () => {
+    expect(matrix(PayoutsAdminController)).toEqual({
+      'GET /admin/payouts': ['ADMIN_SUPER', 'ADMIN_FINANCE'],
+      'POST /admin/payouts/:id/paid': ['ADMIN_SUPER', 'ADMIN_FINANCE'],
+    });
+  });
+
   it('no handler on either controller is left without roles', () => {
-    for (const ctrl of [AdminController, KycController, RequestsController, InboxController, QuotationsController, MessagingController, OrdersController, DisputesAdminController])
+    for (const ctrl of [AdminController, KycController, RequestsController, InboxController, QuotationsController, MessagingController, OrdersController, DisputesAdminController, PayoutsAdminController])
       for (const roles of Object.values(matrix(ctrl))) expect(roles?.length).toBeGreaterThan(0);
   });
 });

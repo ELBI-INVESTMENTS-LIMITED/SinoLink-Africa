@@ -1,4 +1,4 @@
-import { assertBalanced, capturePostings, refundPostings, releaseDue, releasePostings, splitEscrow } from './ledger';
+import { assertBalanced, capturePostings, payoutPostings, refundPostings, releaseDue, releasePostings, splitEscrow } from './ledger';
 
 const sum = (ps: { account: string; side: string; amountMinor: bigint }[], account: string, side: string) =>
   ps.filter((p) => p.account === account && p.side === side).reduce((a, p) => a + p.amountMinor, 0n);
@@ -59,6 +59,11 @@ describe('release postings', () => {
 describe('refund and release schedule', () => {
   it('refunds the remaining escrow and balances', () => {
     expect(() => assertBalanced(refundPostings(9_012n))).not.toThrow();
+  });
+  it('a payout clears the provider payable and balances', () => {
+    const ps = payoutPostings(9_500n);
+    expect(() => assertBalanced(ps)).not.toThrow();
+    expect(ps[0]).toMatchObject({ account: 'PROVIDER_PAYABLE', side: 'DEBIT' });
   });
   it('RS-1 releases everything only on completion', () => {
     expect(releaseDue(10_000n, 0n, { scheme: 'RS-1' }, 'SHIPPED')).toBe(0n);

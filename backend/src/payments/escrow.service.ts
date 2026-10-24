@@ -3,7 +3,7 @@ import { Prisma } from '@prisma/client';
 import { randomUUID } from 'crypto';
 import { AppError } from '../common/app-error';
 import { ConfigStore } from '../config/config-store.module';
-import { assertBalanced, capturePostings, Posting, refundPostings, ReleaseMilestone, ReleaseScheme, releaseDue, releasePostings, splitEscrow } from './ledger';
+import { assertBalanced, capturePostings, payoutPostings, Posting, refundPostings, ReleaseMilestone, ReleaseScheme, releaseDue, releasePostings, splitEscrow } from './ledger';
 
 interface OrderMoney {
   id: string;
@@ -28,6 +28,10 @@ export class EscrowService {
     await tx.ledgerEntry.createMany({
       data: postings.map((p) => ({ txnId, orderId: order.id, account: p.account, side: p.side, amountMinor: p.amountMinor, currency: order.buyerCurrency, memo: p.memo })),
     });
+  }
+
+  payout(tx: Prisma.TransactionClient, order: OrderMoney, amount: bigint) {
+    return this.post(tx, order, payoutPostings(amount));
   }
 
   capture(tx: Prisma.TransactionClient, order: OrderMoney, amount: bigint) {
