@@ -89,6 +89,7 @@ describe('role-by-endpoint matrix', () => {
       'GET /orders': BOTH,
       'GET /orders/summary': BOTH,
       'GET /orders/:id': BOTH,
+      'GET /orders/:id/receipt': BOTH,
       'POST /orders/:id/pay': BUYER,
       'GET /orders/:id/delivery-code': BUYER,
       'POST /orders/:id/evidence/upload-url': SOURCING_PROVIDER,

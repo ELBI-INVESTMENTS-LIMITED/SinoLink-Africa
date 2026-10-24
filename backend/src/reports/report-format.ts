@@ -1,5 +1,6 @@
 import ExcelJS from 'exceljs';
 import PDFDocument from 'pdfkit';
+import { fontFor } from './pdf-text';
 
 // A report is a title, typed columns and plain rows. The renderers below turn the same result into CSV, XLSX or PDF,
 // so a figure is computed once and every format shows the same number.
@@ -91,19 +92,19 @@ export function toPdf(r: ReportResult): Promise<Buffer> {
     const rowH = 18;
 
     const header = () => {
-      doc.font('Helvetica-Bold').fontSize(8).fillColor('#ffffff');
+      doc.fontSize(8).fillColor('#ffffff');
       const y = doc.y;
       doc.rect(left, y, width, rowH).fill(GREEN);
       doc.fillColor('#ffffff');
-      r.columns.forEach((c, i) => doc.text(c.label, left + i * colW + 4, y + 5, { width: colW - 8, height: rowH, ellipsis: true, lineBreak: false, align: c.type === 'money' || c.type === 'int' ? 'right' : 'left' }));
+      r.columns.forEach((c, i) => doc.text(fontFor(doc, c.label, true), left + i * colW + 4, y + 5, { width: colW - 8, height: rowH, ellipsis: true, lineBreak: false, align: c.type === 'money' || c.type === 'int' ? 'right' : 'left' }));
       doc.y = y + rowH;
-      doc.font('Helvetica').fillColor('#111111');
+      doc.fillColor('#111111');
     };
 
-    doc.font('Helvetica-Bold').fontSize(16).fillColor(GREEN).text(r.title);
-    doc.font('Helvetica').fontSize(9).fillColor('#555555');
-    doc.text(`${r.period ? `Period ${r.period.from} to ${r.period.to}  ·  ` : ''}Generated ${r.generatedAt.replace('T', ' ').slice(0, 16)} UTC  ·  ${r.rows.length} rows${r.truncated ? ' (truncated)' : ''}`);
-    if (r.note) doc.text(r.note);
+    doc.fontSize(16).fillColor(GREEN).text(fontFor(doc, r.title, true));
+    doc.fontSize(9).fillColor('#555555');
+    doc.text(fontFor(doc, `${r.period ? `Period ${r.period.from} to ${r.period.to}  ·  ` : ''}Generated ${r.generatedAt.replace('T', ' ').slice(0, 16)} UTC  ·  ${r.rows.length} rows${r.truncated ? ' (truncated)' : ''}`));
+    if (r.note) doc.text(fontFor(doc, r.note));
     doc.moveDown(0.6);
     header();
 
@@ -118,11 +119,11 @@ export function toPdf(r: ReportResult): Promise<Buffer> {
       if (n % 2 === 1) doc.rect(left, y, width, rowH).fill('#f1f6f3');
       doc.fillColor('#111111');
       r.columns.forEach((c, i) =>
-        doc.text(safeCell(row[c.key] ?? null, c.type), left + i * colW + 4, y + 5, { width: colW - 8, height: rowH, ellipsis: true, lineBreak: false, align: c.type === 'money' || c.type === 'int' ? 'right' : 'left' }),
+        doc.text(fontFor(doc, safeCell(row[c.key] ?? null, c.type)), left + i * colW + 4, y + 5, { width: colW - 8, height: rowH, ellipsis: true, lineBreak: false, align: c.type === 'money' || c.type === 'int' ? 'right' : 'left' }),
       );
       doc.y = y + rowH;
     });
-    if (r.rows.length === 0) doc.moveDown().fillColor('#555555').text(r.note ?? 'No data for this period.', left);
+    if (r.rows.length === 0) doc.moveDown().fillColor('#555555').text(fontFor(doc, r.note ?? 'No data for this period.'), left);
 
     // Page numbers need every page to exist first, hence bufferPages.
     const range = doc.bufferedPageRange();
@@ -130,7 +131,7 @@ export function toPdf(r: ReportResult): Promise<Buffer> {
       doc.switchToPage(range.start + i);
       // The footer sits inside the bottom margin; without this PDFKit would add a blank page to make room for it.
       doc.page.margins.bottom = 0;
-      doc.fontSize(8).fillColor('#777777').text(`Page ${i + 1} of ${range.count}`, left, doc.page.height - 28, { width, align: 'right', lineBreak: false });
+      doc.font('Helvetica').fontSize(8).fillColor('#777777').text(`Page ${i + 1} of ${range.count}`, left, doc.page.height - 28, { width, align: 'right', lineBreak: false });
     }
     doc.end();
   });

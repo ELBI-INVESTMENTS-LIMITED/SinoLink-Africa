@@ -1,5 +1,6 @@
-import { Body, Controller, Get, HttpCode, Param, Post, Query, Req, UseGuards } from '@nestjs/common';
+import { Body, Controller, Get, HttpCode, Param, Post, Query, Req, Res, StreamableFile, UseGuards } from '@nestjs/common';
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
+import type { Response } from 'express';
 import { IsIn, IsInt, IsOptional, IsString, IsUUID, Length, Max, Min } from 'class-validator';
 import { JwtGuard, Roles } from '../auth/jwt.guard';
 import { Idempotent } from '../common/idempotency.interceptor';
@@ -63,6 +64,15 @@ export class OrdersController {
   @Get(':id')
   get(@Req() req: any, @Param('id') id: string) {
     return this.orders.get(req.user.sub, id);
+  }
+
+  @Get(':id/receipt')
+  async receipt(@Req() req: any, @Param('id') id: string, @Res({ passthrough: true }) res: Response) {
+    const { pdf, filename } = await this.orders.receipt(req.user.sub, id);
+    res.setHeader('Content-Type', 'application/pdf');
+    res.setHeader('Content-Disposition', `attachment; filename="${filename}"`);
+    res.setHeader('Cache-Control', 'no-store');
+    return new StreamableFile(pdf);
   }
 
   @Post(':id/pay')

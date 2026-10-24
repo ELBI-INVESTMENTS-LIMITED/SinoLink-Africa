@@ -1,8 +1,12 @@
+import 'dart:io';
+
 import 'package:dio/dio.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:open_filex/open_filex.dart';
+import 'package:path_provider/path_provider.dart';
 import 'package:url_launcher/url_launcher.dart';
 import '../../core/api/api_client.dart';
 import '../../core/api/presigned_upload.dart';
@@ -156,6 +160,23 @@ class _OrderDetailScreenState extends ConsumerState<OrderDetailScreen> {
       line(l.theirReview, rv['theirs'] as Map?),
       if (rv['mine'] != null && rv['theirs'] == null) Text(l.reviewBlindHint, style: Theme.of(context).textTheme.bodySmall),
     ]);
+  }
+
+  /// Fetches the PDF receipt (buyer) or sale statement (provider) and opens it in the device's viewer.
+  Future<void> _receipt() async {
+    final l = AppLocalizations.of(context);
+    setState(() => _busy = true);
+    try {
+      final r = await ref.read(dioProvider).get<List<int>>('/orders/${widget.id}/receipt', options: Options(responseType: ResponseType.bytes));
+      final name = RegExp(r'filename="([^"]+)"').firstMatch(r.headers.value('content-disposition') ?? '')?.group(1) ?? 'receipt-${widget.id.substring(0, 8)}.pdf';
+      final file = File('${(await getTemporaryDirectory()).path}/$name');
+      await file.writeAsBytes(r.data!, flush: true);
+      await OpenFilex.open(file.path, type: 'application/pdf');
+    } catch (_) {
+      if (mounted) _toast(l.receiptFailed);
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
   }
 
   Future<void> _dispute() async {
@@ -340,6 +361,12 @@ class _OrderDetailScreenState extends ConsumerState<OrderDetailScreen> {
                   child: Text(l.cancelOrder),
                 ),
               if (live) TextButton(onPressed: _busy ? null : _dispute, child: Text(l.reportProblem)),
+              if (o['paidAt'] != null)
+                TextButton.icon(
+                  onPressed: _busy ? null : _receipt,
+                  icon: const Icon(Icons.receipt_long_outlined),
+                  label: Text(buyer ? l.downloadReceipt : l.downloadStatement),
+                ),
 
               if (status == 'COMPLETED') _reviews(l, o),
               const Divider(height: 32),

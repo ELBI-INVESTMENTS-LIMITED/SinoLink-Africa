@@ -199,5 +199,8 @@
   "yourRating": "我的评分",
   "noRatingsYet": "评价数量不足",
   "totalSpent": "累计支出",
-  "language": "语言"
+  "language": "语言",
+  "downloadReceipt": "下载收据",
+  "downloadStatement": "下载销售对账单",
+  "receiptFailed": "无法打开收据，请重试。"
 }

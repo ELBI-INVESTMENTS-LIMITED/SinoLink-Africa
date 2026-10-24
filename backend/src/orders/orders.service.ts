@@ -12,6 +12,7 @@ import { PrismaService } from '../prisma/prisma.module';
 import { intakeImage } from '../storage/image';
 import { displayRating } from '../reviews/reputation';
 import { ScannerAdapter, StorageAdapter } from '../storage/storage.module';
+import { buildReceipt, renderReceipt } from './receipt';
 import { buyerSummary, providerSummary } from './order-summary';
 import { actorMay, DEFAULT_AUTO_COMPLETE_DAYS, dueForAutoComplete, OrderAction, OrderActor } from './order-state';
 import { transitionOrder } from './order-transition';
@@ -93,6 +94,34 @@ export class OrdersService {
       this.prisma.reputation.findUnique({ where: { userId } }),
     ]);
     return { role: 'PROVIDER', ...providerSummary(orders, payouts), rating: displayRating(rep?.ratingCount ?? 0, rep?.score ?? 0) };
+  }
+
+  // A PDF receipt for the buyer, or a sale statement for the provider, built from the amounts stored at acceptance.
+  async receipt(userId: string, id: string) {
+    const { order, actor } = await this.load(userId, id);
+    if (!order.paidAt) throw new AppError('RECEIPT_UNAVAILABLE', 'A receipt is available once the order has been paid.', 409);
+    const [version, request, profiles, payment, currencies] = await Promise.all([
+      this.prisma.quotationVersion.findFirst({ where: { quotationId: order.quotationId, version: order.quotationVersion } }),
+      this.prisma.sourcingRequest.findUnique({ where: { id: order.requestId }, select: { title: true, quantity: true } }),
+      this.prisma.profile.findMany({ where: { userId: { in: [order.buyerId, order.providerId] } }, select: { userId: true, displayName: true } }),
+      this.prisma.payment.findFirst({ where: { orderId: id, status: { in: ['CAPTURED', 'REFUNDED'] } }, orderBy: { createdAt: 'asc' } }),
+      this.prisma.currency.findMany({ select: { code: true, minorUnit: true } }),
+    ]);
+    if (!version) throw new AppError('NOT_FOUND', 'Order not found.', 404);
+    const model = buildReceipt(actor, {
+      orderId: id, status: order.status, paidAt: order.paidAt, title: request?.title ?? 'Order', quantity: request?.quantity ?? null,
+      buyerName: profiles.find((p) => p.userId === order.buyerId)?.displayName ?? null,
+      providerName: profiles.find((p) => p.userId === order.providerId)?.displayName ?? null,
+      // The payment reference belongs to the buyer's payment, so the provider's statement does not carry it.
+      paymentRef: actor === 'BUYER' && payment ? payment.gatewayRef.slice(-12) : null,
+      quote: {
+        currency: version.currency, itemMinor: version.itemMinor, shippingMinor: version.shippingMinor, otherMinor: version.otherMinor,
+        feeMinor: version.feeMinor, feeBps: version.feeBps, totalMinor: version.totalMinor, buyerCurrency: version.buyerCurrency,
+        fxRate: version.fxRate ? version.fxRate.toFixed(10) : null, buyerTotalMinor: version.buyerTotalMinor,
+      },
+      exponents: Object.fromEntries(currencies.map((c) => [c.code, c.minorUnit])),
+    });
+    return { pdf: await renderReceipt(model), filename: `${model.number.toLowerCase()}.pdf` };
   }
 
   async get(userId: string, id: string) {

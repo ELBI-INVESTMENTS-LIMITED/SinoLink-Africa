@@ -19,7 +19,10 @@ function setup(o: { order?: any; due?: any[]; scheme?: any; file?: Buffer; head?
       findMany: jest.fn<Fn>().mockResolvedValue(o.due ?? []),
       updateMany: jest.fn<Fn>().mockResolvedValue({ count: 1 }),
     },
-    sourcingRequest: { findUnique: jest.fn<Fn>().mockResolvedValue({ title: 'Solar panels' }) },
+    sourcingRequest: { findUnique: jest.fn<Fn>().mockResolvedValue({ title: 'Solar panels', quantity: 10 }) },
+    quotationVersion: { findFirst: jest.fn<Fn>().mockResolvedValue({ currency: 'USD', itemMinor: 10_000n, shippingMinor: 0n, otherMinor: 0n, feeMinor: 300n, feeBps: 300, totalMinor: 10_300n, buyerCurrency: 'USD', fxRate: null, buyerTotalMinor: 10_300n }) },
+    profile: { findMany: jest.fn<Fn>().mockResolvedValue([{ userId: 'b1', displayName: 'Amina' }, { userId: 'p1', displayName: 'Shenzhen Solar' }]) },
+    currency: { findMany: jest.fn<Fn>().mockResolvedValue([{ code: 'USD', minorUnit: 2 }]) },
     orderStatusEvent: { create: jest.fn<Fn>().mockResolvedValue({}), findMany: jest.fn<Fn>().mockResolvedValue([]) },
     orderEvidence: { create: jest.fn<Fn>().mockResolvedValue({}), findMany: jest.fn<Fn>().mockResolvedValue([]) },
     ledgerEntry: { createMany: jest.fn<Fn>().mockImplementation(async (a: any) => void ledger.push(...a.data)) },
@@ -59,6 +62,21 @@ describe('OrdersService visibility', () => {
     expect(s.svc.deliveryCode('o1')).toBe(code);
     await expect(s.svc.deliveryCodeFor('p1', 'o1')).rejects.toMatchObject({ code: 'FORBIDDEN' });
     await expect(setup({ order: base({ status: 'COMPLETED' }) }).svc.deliveryCodeFor('b1', 'o1')).rejects.toMatchObject({ code: 'ORDER_INVALID_STATE' });
+  });
+});
+
+describe('OrdersService.receipt', () => {
+  const paid = base({ paidAt: new Date('2026-10-20T00:00:00Z'), quotationId: 'q1', quotationVersion: 1 });
+  it('gives the buyer a PDF receipt and the provider a PDF statement', async () => {
+    for (const [user, prefix] of [['b1', 'r-'], ['p1', 's-']] as const) {
+      const r = await setup({ order: paid }).svc.receipt(user, 'o1');
+      expect(r.pdf.subarray(0, 5).toString()).toBe('%PDF-');
+      expect(r.filename.startsWith(prefix)).toBe(true);
+    }
+  });
+  it('is not available before payment, or to people outside the order', async () => {
+    await expect(setup({ order: base({ status: 'AWAITING_PAYMENT', paidAt: null }) }).svc.receipt('b1', 'o1')).rejects.toMatchObject({ code: 'RECEIPT_UNAVAILABLE' });
+    await expect(setup({ order: paid }).svc.receipt('stranger', 'o1')).rejects.toMatchObject({ code: 'NOT_FOUND' });
   });
 });
 

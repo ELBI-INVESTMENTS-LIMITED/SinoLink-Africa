@@ -209,5 +209,8 @@
   "yourRating": "Your rating",
   "noRatingsYet": "Not enough reviews yet",
   "totalSpent": "Total spent",
-  "language": "Language"
+  "language": "Language",
+  "downloadReceipt": "Download receipt",
+  "downloadStatement": "Download sale statement",
+  "receiptFailed": "Could not open the receipt. Try again."
 }
