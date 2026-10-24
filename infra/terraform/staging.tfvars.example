@@ -1,0 +1,11 @@
+environment       = "staging"
+region            = "af-south-1"
+domain_name       = "api.staging.sinolink.example"
+admin_domain_name = "admin.staging.sinolink.example"
+certificate_arn   = "arn:aws:acm:af-south-1:123456789012:certificate/CHANGE-ME"
+api_image         = "123456789012.dkr.ecr.af-south-1.amazonaws.com/sinolink-api:v2026.10.24-1"
+admin_image       = "123456789012.dkr.ecr.af-south-1.amazonaws.com/sinolink-admin:v2026.10.24-1"
+alarm_email       = "oncall@sinolink.example"
+
+# Small by default; raise for production and after load testing on this stack.
+api_desired_count = 2

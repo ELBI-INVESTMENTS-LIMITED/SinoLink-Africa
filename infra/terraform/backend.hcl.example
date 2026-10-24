@@ -1,0 +1,5 @@
+bucket         = "sinolink-terraform-state-CHANGE-ME"
+key            = "staging/terraform.tfstate" # one key per environment
+region         = "af-south-1"
+dynamodb_table = "sinolink-terraform-locks"
+encrypt        = true
