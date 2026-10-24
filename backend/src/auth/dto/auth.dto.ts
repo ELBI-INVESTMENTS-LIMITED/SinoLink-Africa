@@ -1,4 +1,4 @@
-import { IsEmail, IsIn, IsOptional, IsString, Length, Matches, MinLength, ValidateIf } from 'class-validator';
+import { Equals, IsEmail, IsIn, IsOptional, IsString, Length, Matches, MinLength, ValidateIf } from 'class-validator';
 
 // Admin roles are intentionally absent: admins are created only by a Super Administrator (FR-AUTH-08).
 export const PUBLIC_ROLES = ['BUYER_INDIVIDUAL', 'BUYER_BUSINESS', 'AGENT', 'SUPPLIER', 'LOGISTICS'] as const;
@@ -18,6 +18,13 @@ export class RegisterDto {
 
   @IsIn(PUBLIC_ROLES)
   role: (typeof PUBLIC_ROLES)[number];
+
+  // Registering means accepting the Terms and the Privacy Notice in force; the acceptance is recorded with the account.
+  @Equals(true, { message: 'You must accept the Terms and the Privacy Notice to register.' })
+  acceptTerms: boolean;
+
+  @IsOptional() @IsString()
+  device?: string;
 }
 
 export class VerifyOtpDto {

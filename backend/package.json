@@ -10,7 +10,8 @@
     "seed:admin": "node dist/seed-admin.js",
     "prisma:generate": "prisma generate",
     "prisma:migrate": "prisma migrate dev",
-    "email:test": "node dist/email-test.js"
+    "email:test": "node dist/email-test.js",
+    "test:e2e": "node test/e2e/run.mjs"
   },
   "jest": {
     "moduleFileExtensions": [
@@ -68,6 +69,7 @@
     "ioredis": "^6.0.0",
     "nodemailer": "^10.1.7",
     "pdfkit": "^0.20.2",
+    "prisma": "^6.19.3",
     "reflect-metadata": "^0.2.2",
     "rxjs": "^7.8.2",
     "sharp": "^0.35.5",
@@ -82,7 +84,6 @@
     "@types/nodemailer": "^8.0.2",
     "@types/pdfkit": "^0.17.7",
     "jest": "^30.5.2",
-    "prisma": "^6.19.3",
     "ts-jest": "^29.4.14",
     "typescript": "^5.9.3"
   },

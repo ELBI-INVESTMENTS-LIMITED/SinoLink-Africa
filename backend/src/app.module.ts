@@ -12,6 +12,7 @@ import { RequestsModule } from './requests/requests.module';
 import { MessagingModule } from './messaging/messaging.module';
 import { ReviewsModule } from './reviews/reviews.module';
 import { ReportsModule } from './reports/reports.module';
+import { LegalModule } from './legal/legal.module';
 import { OrdersModule } from './orders/orders.module';
 import { PaymentsModule } from './payments/payments.module';
 import { StorageModule } from './storage/storage.module';
@@ -26,7 +27,8 @@ import { NotificationCentreModule } from './notifications/notification-centre.mo
 @Module({
   imports: [
     ConfigModule.forRoot({ isGlobal: true }),
-    ThrottlerModule.forRoot([{ ttl: 60_000, limit: 120 }]),
+    // Per-client request budget. Tunable per environment so load tests can measure the app, not the limiter.
+    ThrottlerModule.forRoot([{ ttl: Number(process.env.THROTTLE_TTL_MS ?? 60_000), limit: Number(process.env.THROTTLE_LIMIT ?? 120) }]),
     PrismaModule,
     RedisModule,
     ConfigStoreModule,
@@ -45,6 +47,7 @@ import { NotificationCentreModule } from './notifications/notification-centre.mo
     OrdersModule,
     ReviewsModule,
     ReportsModule,
+    LegalModule,
     AdminModule,
   ],
   providers: [{ provide: APP_INTERCEPTOR, useClass: IdempotencyInterceptor }],

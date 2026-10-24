@@ -161,6 +161,7 @@ export class AdminService {
       ...(q.actorId ? { actorId: q.actorId } : {}),
       ...(q.cursor ? { seq: { lt: BigInt(q.cursor) } } : {}),
     };
+    await this.audit.flush(); // show entries that have not been chained yet, so the screen never lags a change
     const rows = await this.prisma.auditLog.findMany({
       where, orderBy: { seq: 'desc' }, take: limit + 1,
       select: { seq: true, id: true, ts: true, actorId: true, actorRole: true, action: true, entityType: true, entityId: true, correlationId: true },
@@ -170,6 +171,7 @@ export class AdminService {
   }
 
   async verifyAudit() {
+    await this.audit.flush();
     const first = await this.prisma.auditLog.findFirst({ orderBy: { seq: 'asc' }, select: { seq: true } });
     if (!first) return { ok: true, brokenAt: null };
     const brokenAt = await this.audit.verify(first.seq, 10_000);

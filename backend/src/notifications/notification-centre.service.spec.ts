@@ -107,17 +107,33 @@ describe('NotificationCentre preferences and reading', () => {
 describe('DeliveryWorker', () => {
   function worker(rows: any[], fail: Record<string, string> = {}) {
     const updates: any[] = [];
+    const state = { inTransaction: false, sentWhileInTransaction: false };
     const tx: any = {
       $queryRaw: jest.fn<Fn>().mockResolvedValue(rows.map((r) => ({ id: r.id }))),
       notificationDelivery: {
-        findUniqueOrThrow: jest.fn<Fn>().mockImplementation(async (a: any) => rows.find((r) => r.id === a.where.id)),
-        update: jest.fn<Fn>().mockImplementation(async (a: any) => void updates.push(a)),
+        updateMany: jest.fn<Fn>().mockResolvedValue({}),
+        findMany: jest.fn<Fn>().mockResolvedValue(rows),
       },
     };
-    const prisma: any = { $transaction: (fn: (t: unknown) => unknown) => fn(tx) };
-    const mk = (name: string) => ({ send: jest.fn<Fn>().mockImplementation(async () => { if (fail[name]) throw new Error(fail[name]); }) });
+    const prisma: any = {
+      $transaction: async (fn: (t: unknown) => unknown) => {
+        state.inTransaction = true;
+        try {
+          return await fn(tx);
+        } finally {
+          state.inTransaction = false;
+        }
+      },
+      notificationDelivery: { update: jest.fn<Fn>().mockImplementation(async (a: any) => void updates.push(a)) },
+    };
+    const mk = (name: string) => ({
+      send: jest.fn<Fn>().mockImplementation(async () => {
+        if (state.inTransaction) state.sentWhileInTransaction = true;
+        if (fail[name]) throw new Error(fail[name]);
+      }),
+    });
     const email = mk('EMAIL'), sms = mk('SMS'), push = mk('PUSH');
-    return { w: new DeliveryWorker(prisma, email as any, sms as any, push as any), updates, email, sms, push };
+    return { w: new DeliveryWorker(prisma, email as any, sms as any, push as any), updates, email, sms, push, tx, state };
   }
   const row = (id: string, channel: string, attempts = 0) => ({ id, channel, destination: 'dest', attempts, notification: { title: 'T', body: 'B', type: 'order.shipped', data: {} } });
 
@@ -128,6 +144,24 @@ describe('DeliveryWorker', () => {
     expect(t.sms.send).toHaveBeenCalledTimes(1);
     expect(t.push.send).toHaveBeenCalledTimes(1);
     expect(t.updates.every((u) => u.data.status === 'SENT')).toBe(true);
+  });
+  it('never holds a database transaction open while talking to a provider', async () => {
+    const t = worker([row('1', 'EMAIL'), row('2', 'SMS')]);
+    await t.w.drain();
+    expect(t.state.sentWhileInTransaction).toBe(false);
+  });
+  it('leases the rows it takes so another instance cannot send them too', async () => {
+    const now = new Date('2026-10-24T10:00:00Z');
+    const t = worker([row('1', 'PUSH')]);
+    await t.w.drain(now);
+    const lease = t.tx.notificationDelivery.updateMany.mock.calls[0][0];
+    expect(lease.where).toEqual({ id: { in: ['1'] } });
+    expect(lease.data.nextAttemptAt.getTime()).toBeGreaterThan(now.getTime() + 60_000);
+  });
+  it('does nothing when nothing is due', async () => {
+    const t = worker([]);
+    expect(await t.w.drain()).toBe(0);
+    expect(t.tx.notificationDelivery.updateMany).not.toHaveBeenCalled();
   });
   it('escapes user-visible text in HTML email', async () => {
     const r = row('1', 'EMAIL');

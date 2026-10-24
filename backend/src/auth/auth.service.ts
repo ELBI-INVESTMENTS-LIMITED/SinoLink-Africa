@@ -10,6 +10,7 @@ import {
 import { ConfigService } from '@nestjs/config';
 import { JwtService } from '@nestjs/jwt';
 import { createHash, randomBytes, randomInt } from 'crypto';
+import { currentVersions, DOCUMENTS } from '../legal/legal';
 import * as argon2 from 'argon2';
 import { AuditService } from '../audit/audit.service';
 import { PrismaService } from '../prisma/prisma.module';
@@ -36,19 +37,21 @@ export class AuthService {
     return Number(this.config.get(key) ?? def);
   }
 
-  async register(dto: RegisterDto) {
+  async register(dto: RegisterDto, ip?: string | null) {
     const or = [
       ...(dto.email ? [{ email: dto.email }] : []),
       ...(dto.phone ? [{ phone: dto.phone }] : []),
     ];
     if (await this.prisma.user.findFirst({ where: { OR: or } })) throw new ConflictException('Account already exists');
-    const user = await this.prisma.user.create({
-      data: {
-        email: dto.email,
-        phone: dto.phone,
-        role: dto.role,
-        passwordHash: await argon2.hash(dto.password, { type: argon2.argon2id }),
-      },
+    const passwordHash = await argon2.hash(dto.password, { type: argon2.argon2id });
+    // The account and the record of what it agreed to are created together, so there is never an account without one.
+    const versions = currentVersions();
+    const user = await this.prisma.$transaction(async (tx) => {
+      const u = await tx.user.create({ data: { email: dto.email, phone: dto.phone, role: dto.role, passwordHash } });
+      await tx.consentRecord.createMany({
+        data: DOCUMENTS.map((document) => ({ userId: u.id, document, version: versions[document], ip: ip ?? null, device: dto.device ?? null })),
+      });
+      return u;
     });
     await this.issueOtp(user.id, (dto.email ?? dto.phone)!, 'VERIFY');
     return { userId: user.id, status: user.status };

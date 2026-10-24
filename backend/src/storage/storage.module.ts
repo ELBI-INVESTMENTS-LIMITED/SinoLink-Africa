@@ -19,6 +19,18 @@ export abstract class StorageAdapter {
   abstract write(key: string, body: Buffer, contentType: string): Promise<void>;
 }
 
+// Keys come from the environment for MinIO in development. In production they must come from the platform (a task
+// role), so nothing is substituted there. In development with nothing configured, the docker-compose MinIO keys are
+// used so signing still works offline, as it did before.
+function staticCredentials(config: ConfigService) {
+  const accessKeyId = config.get<string>('S3_ACCESS_KEY');
+  const secretAccessKey = config.get<string>('S3_SECRET_KEY');
+  if (accessKeyId && secretAccessKey) return { credentials: { accessKeyId, secretAccessKey } };
+  if (process.env.NODE_ENV !== 'production' && !process.env.AWS_ACCESS_KEY_ID && !process.env.AWS_PROFILE)
+    return { credentials: { accessKeyId: 'sinolink', secretAccessKey: 'sinolink-secret' } };
+  return {};
+}
+
 @Injectable()
 export class S3StorageAdapter extends StorageAdapter {
   private readonly log = new Logger('Storage');
@@ -32,7 +44,9 @@ export class S3StorageAdapter extends StorageAdapter {
       region: config.get('S3_REGION') ?? 'us-east-1',
       endpoint: config.get('S3_ENDPOINT'),
       forcePathStyle: config.get('S3_FORCE_PATH_STYLE') !== 'false', // MinIO needs path style
-      credentials: { accessKeyId: config.get('S3_ACCESS_KEY') ?? '', secretAccessKey: config.get('S3_SECRET_KEY') ?? '' },
+      // Static keys are for MinIO in development. When none are set the SDK's default chain applies, which is how a
+      // cloud task role supplies short-lived credentials; passing empty keys here would block that and break signing.
+      ...staticCredentials(config),
     });
   }
 

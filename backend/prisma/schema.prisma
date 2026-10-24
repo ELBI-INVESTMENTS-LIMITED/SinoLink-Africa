@@ -696,3 +696,29 @@ model Reputation {
   completed   Int      @default(0)
   updatedAt   DateTime @updatedAt
 }
+
+// Audit entries wait here, written in the same transaction as the change they describe, until the single chain writer
+// links them into AuditLog. Taking the chain lock inside every request transaction capped the whole platform at about
+// 40 audited writes per second; this keeps the entry durable without making requests queue behind each other.
+model AuditInbox {
+  seq       BigInt   @id @default(autoincrement())
+  id        String   @unique @default(uuid())
+  payload   Json // the complete AuditPayload, timestamp fixed at the moment of the change
+  createdAt DateTime @default(now())
+}
+
+// ---- Consent (FR-AUTH consent records; privacy law) ----
+
+// Which version of which document a person accepted, when and from where. Append-only: a new version is a new row.
+model ConsentRecord {
+  id         String   @id @default(uuid())
+  userId     String
+  document   String // TERMS | PRIVACY
+  version    String
+  acceptedAt DateTime @default(now())
+  ip         String?
+  device     String?
+
+  @@unique([userId, document, version])
+  @@index([userId])
+}
