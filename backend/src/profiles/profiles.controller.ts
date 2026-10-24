@@ -1,0 +1,106 @@
+import { Body, Controller, Delete, Get, HttpCode, Param, Post, Put, Req, UseGuards } from '@nestjs/common';
+import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
+import { ArrayMaxSize, IsArray, IsBoolean, IsIn, IsInt, IsNotEmpty, IsOptional, IsString, Length, Max, Min } from 'class-validator';
+import { JwtGuard, Roles } from '../auth/jwt.guard';
+import { MAX_AVATAR_BYTES, ProfilesService } from './profiles.service';
+
+class ProfileDto {
+  @IsString() @Length(2, 80) displayName: string;
+  @IsOptional() @IsString() @Length(2, 120) businessName?: string;
+  @IsString() @Length(2, 2) countryCode: string;
+  @IsOptional() @IsString() @Length(1, 80) city?: string;
+  @IsOptional() @IsString() @Length(0, 1000) bio?: string;
+  @IsOptional() @IsArray() @ArrayMaxSize(8) @IsString({ each: true }) languages?: string[];
+}
+
+class AvailabilityDto {
+  @IsIn(['AVAILABLE', 'BUSY', 'AWAY']) availability: 'AVAILABLE' | 'BUSY' | 'AWAY';
+}
+
+class AvatarUploadDto {
+  @IsIn(['image/jpeg', 'image/png']) contentType: string;
+  @IsInt() @Min(1) @Max(MAX_AVATAR_BYTES) sizeBytes: number;
+}
+
+class AvatarConfirmDto {
+  @IsString() @IsNotEmpty() key: string;
+}
+
+class AddressDto {
+  @IsString() @Length(1, 40) label: string;
+  @IsString() @Length(2, 80) recipient: string;
+  @IsOptional() @IsString() @Length(5, 20) phone?: string;
+  @IsString() @Length(2, 120) line1: string;
+  @IsOptional() @IsString() @Length(0, 120) line2?: string;
+  @IsString() @Length(1, 80) city: string;
+  @IsOptional() @IsString() @Length(0, 80) region?: string;
+  @IsOptional() @IsString() @Length(0, 20) postalCode?: string;
+  @IsString() @Length(2, 2) countryCode: string;
+  @IsOptional() @IsBoolean() isDefault?: boolean;
+}
+
+@ApiTags('profiles')
+@ApiBearerAuth()
+@UseGuards(JwtGuard)
+@Controller()
+export class ProfilesController {
+  constructor(private profiles: ProfilesService) {}
+
+  @Get('countries')
+  countries() {
+    return this.profiles.countries();
+  }
+
+  @Get('profile')
+  me(@Req() req: any) {
+    return this.profiles.me(req.user.sub);
+  }
+
+  @Put('profile')
+  save(@Req() req: any, @Body() dto: ProfileDto) {
+    return this.profiles.upsert(req.user.sub, dto);
+  }
+
+  @Put('profile/availability')
+  @Roles('AGENT', 'SUPPLIER', 'LOGISTICS')
+  availability(@Req() req: any, @Body() dto: AvailabilityDto) {
+    return this.profiles.setAvailability(req.user.sub, req.user.role, dto.availability);
+  }
+
+  @Post('profile/avatar/upload-url')
+  avatarUrl(@Req() req: any, @Body() dto: AvatarUploadDto) {
+    return this.profiles.requestAvatarUpload(req.user.sub, dto.contentType, dto.sizeBytes);
+  }
+
+  @Post('profile/avatar')
+  @HttpCode(200)
+  avatar(@Req() req: any, @Body() dto: AvatarConfirmDto) {
+    return this.profiles.confirmAvatar(req.user.sub, dto.key);
+  }
+
+  @Get('providers/:id')
+  provider(@Param('id') id: string) {
+    return this.profiles.publicProvider(id);
+  }
+
+  @Get('addresses')
+  addresses(@Req() req: any) {
+    return this.profiles.listAddresses(req.user.sub);
+  }
+
+  @Post('addresses')
+  addAddress(@Req() req: any, @Body() dto: AddressDto) {
+    return this.profiles.addAddress(req.user.sub, dto);
+  }
+
+  @Put('addresses/:id')
+  updateAddress(@Req() req: any, @Param('id') id: string, @Body() dto: AddressDto) {
+    return this.profiles.updateAddress(req.user.sub, id, dto);
+  }
+
+  @Delete('addresses/:id')
+  @HttpCode(204)
+  async deleteAddress(@Req() req: any, @Param('id') id: string) {
+    await this.profiles.deleteAddress(req.user.sub, id);
+  }
+}

@@ -41,6 +41,8 @@ model User {
   updatedAt     DateTime      @updatedAt
   otps          OtpCode[]
   sessions      Session[]
+  profile       Profile?
+  addresses     Address[]
 }
 
 model OtpCode {
@@ -217,4 +219,50 @@ model FxRate {
   source String
 
   @@unique([base, quote, asOf])
+}
+
+// ---- Profiles (SDD 3.2, 5.1.2; FR-PRF) ----
+
+enum Availability {
+  AVAILABLE
+  BUSY
+  AWAY
+}
+
+model Profile {
+  id           String       @id @default(uuid())
+  userId       String       @unique
+  user         User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  displayName  String
+  businessName String?
+  countryCode  String
+  city         String?
+  bio          String?
+  languages    String[]
+  avatarKey    String?
+  availability Availability @default(AVAILABLE) // providers only; ignored for buyers
+  createdAt    DateTime     @default(now())
+  updatedAt    DateTime     @updatedAt
+
+  @@index([countryCode])
+}
+
+// Delivery addresses stay private; they are shown to a provider only after payment (BRL-14).
+model Address {
+  id          String   @id @default(uuid())
+  userId      String
+  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  label       String
+  recipient   String
+  phone       String?
+  line1       String
+  line2       String?
+  city        String
+  region      String?
+  postalCode  String?
+  countryCode String
+  isDefault   Boolean  @default(false)
+  createdAt   DateTime @default(now())
+
+  @@index([userId])
 }

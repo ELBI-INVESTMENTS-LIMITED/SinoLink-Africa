@@ -1,6 +1,6 @@
 import { Global, Injectable, Logger, Module } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import { GetObjectCommand, HeadObjectCommand, S3Client } from '@aws-sdk/client-s3';
+import { GetObjectCommand, HeadObjectCommand, PutObjectCommand, S3Client } from '@aws-sdk/client-s3';
 import { createPresignedPost } from '@aws-sdk/s3-presigned-post';
 import { getSignedUrl } from '@aws-sdk/s3-request-presigner';
 
@@ -15,6 +15,8 @@ export abstract class StorageAdapter {
   abstract presignUpload(key: string, contentType: string, maxBytes: number, ttlSeconds?: number): Promise<PresignedUpload>;
   abstract presignDownload(key: string, ttlSeconds?: number): Promise<string>;
   abstract head(key: string): Promise<{ size: number; contentType?: string } | null>;
+  abstract read(key: string): Promise<Buffer>;
+  abstract write(key: string, body: Buffer, contentType: string): Promise<void>;
 }
 
 @Injectable()
@@ -47,6 +49,15 @@ export class S3StorageAdapter extends StorageAdapter {
   // Short-lived (default five minutes) per SDD 6.x; callers must authorise before asking.
   presignDownload(key: string, ttlSeconds = 300) {
     return getSignedUrl(this.s3, new GetObjectCommand({ Bucket: this.bucket, Key: key }), { expiresIn: ttlSeconds });
+  }
+
+  async read(key: string) {
+    const r = await this.s3.send(new GetObjectCommand({ Bucket: this.bucket, Key: key }));
+    return Buffer.from(await r.Body!.transformToByteArray());
+  }
+
+  async write(key: string, body: Buffer, contentType: string) {
+    await this.s3.send(new PutObjectCommand({ Bucket: this.bucket, Key: key, Body: body, ContentType: contentType }));
   }
 
   async head(key: string) {

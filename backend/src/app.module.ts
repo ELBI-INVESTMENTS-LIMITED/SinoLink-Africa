@@ -7,6 +7,7 @@ import { RedisModule } from './redis/redis.module';
 import { HealthModule } from './health/health.module';
 import { AuthModule } from './auth/auth.module';
 import { KycModule } from './kyc/kyc.module';
+import { ProfilesModule } from './profiles/profiles.module';
 import { StorageModule } from './storage/storage.module';
 import { ConfigStoreModule } from './config/config-store.module';
 import { IdempotencyInterceptor } from './common/idempotency.interceptor';
@@ -29,6 +30,7 @@ import { NotificationsModule } from './notifications/notifications.module';
     AuthModule,
     StorageModule,
     KycModule,
+    ProfilesModule,
     AdminModule,
   ],
   providers: [{ provide: APP_INTERCEPTOR, useClass: IdempotencyInterceptor }],
