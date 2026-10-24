@@ -142,6 +142,21 @@ jobs:
           test "$(docker run --rm --entrypoint id sinolink-api:ci -u)" != "0"
           docker run --rm --entrypoint test sinolink-api:ci -f /usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc
 
+  # The infrastructure code must stay formatted and valid. This does not touch any cloud account.
+  terraform:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: infra/terraform
+    steps:
+      - uses: actions/checkout@v4
+      - uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: 1.9.8
+      - run: terraform fmt -check -recursive
+      - run: terraform init -backend=false -input=false
+      - run: terraform validate
+
   admin:
     runs-on: ubuntu-latest
     defaults:
