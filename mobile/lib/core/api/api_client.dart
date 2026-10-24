@@ -57,3 +57,10 @@ Dio buildDio(TokenStore store, {void Function()? onSessionExpired}) {
   ));
   return dio;
 }
+
+/// The stable machine-readable code from the API's error envelope, if the response had one.
+String? errorCode(DioException e) {
+  final data = e.response?.data;
+  if (data is Map && data['error'] is Map) return (data['error'] as Map)['code'] as String?;
+  return null;
+}

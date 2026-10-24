@@ -51,6 +51,11 @@ export class ProfilesController {
     return this.profiles.countries();
   }
 
+  @Get('currencies')
+  currencies() {
+    return this.profiles.currencies();
+  }
+
   @Get('profile')
   me(@Req() req: any) {
     return this.profiles.me(req.user.sub);

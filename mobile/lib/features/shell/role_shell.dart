@@ -3,10 +3,14 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/auth/role.dart';
 import '../../l10n/app_localizations.dart';
 import '../auth/auth_controller.dart';
+import '../chat/threads_screen.dart';
 import '../kyc/kyc_screen.dart';
 import '../profile/addresses_screen.dart';
 import '../profile/profile_repository.dart';
 import '../profile/profile_screen.dart';
+import '../quotes/inbox_screen.dart';
+import '../quotes/my_quotes_screen.dart';
+import '../requests/request_list_screen.dart';
 
 class _Tab {
   const _Tab(this.icon, this.label);
@@ -45,6 +49,23 @@ class RoleShell extends ConsumerStatefulWidget {
 class _RoleShellState extends ConsumerState<RoleShell> {
   int _index = 0;
 
+  /// Real screens where they exist; the rest stay placeholders until their phase.
+  Widget _body(AppLocalizations l, int index, int count) {
+    if (index == count - 1) return _account(l);
+    if (widget.role.isBuyer) {
+      return switch (index) {
+        0 => const RequestListScreen(),
+        2 => const ThreadsScreen(),
+        _ => Center(child: Text(l.comingSoon)),
+      };
+    }
+    return switch (index) {
+      0 => const InboxScreen(),
+      1 => const MyQuotesScreen(),
+      _ => Center(child: Text(l.comingSoon)),
+    };
+  }
+
   Widget _account(AppLocalizations l) {
     void open(Widget w) => Navigator.of(context).push(MaterialPageRoute(builder: (_) => w));
     return ListView(children: [
@@ -69,10 +90,17 @@ class _RoleShellState extends ConsumerState<RoleShell> {
     if (profile.value == null) return ProfileScreen(role: widget.role, onboarding: true);
     final tabs = _tabsFor(widget.role);
     final current = tabs[_index];
-    final isAccount = _index == tabs.length - 1;
     return Scaffold(
-      appBar: AppBar(title: Text(current.label(l))),
-      body: isAccount ? _account(l) : Center(child: Text(l.comingSoon)),
+      appBar: AppBar(title: Text(current.label(l)), actions: [
+        // Providers have no Messages tab, so conversations open from here.
+        if (widget.role.isProvider)
+          IconButton(
+            icon: const Icon(Icons.chat_bubble_outline),
+            tooltip: l.tabMessages,
+            onPressed: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => Scaffold(appBar: AppBar(title: Text(l.tabMessages)), body: const ThreadsScreen()))),
+          ),
+      ]),
+      body: _body(l, _index, tabs.length),
       bottomNavigationBar: NavigationBar(
         selectedIndex: _index,
         onDestinationSelected: (i) => setState(() => _index = i),

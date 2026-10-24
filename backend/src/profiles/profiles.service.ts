@@ -72,6 +72,10 @@ export class ProfilesService {
     return this.withAvatar(await this.prisma.profile.update({ where: { userId }, data: { avatarKey: key } }));
   }
 
+  currencies() {
+    return this.prisma.currency.findMany({ where: { active: true }, orderBy: { code: 'asc' }, select: { code: true, name: true, minorUnit: true } });
+  }
+
   countries() {
     return this.prisma.country.findMany({ where: { active: true }, orderBy: { name: 'asc' }, select: { code: true, name: true, dialCode: true } });
   }

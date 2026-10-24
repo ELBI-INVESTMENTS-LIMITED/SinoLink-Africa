@@ -2,6 +2,7 @@ import { Body, Controller, Get, HttpCode, Param, Post, Query, Req, UseGuards } f
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 import { IsIn, IsInt, IsOptional, IsString, IsUUID, Length, Max, Min } from 'class-validator';
 import { JwtGuard, Roles } from '../auth/jwt.guard';
+import { Idempotent } from '../common/idempotency.interceptor';
 import { PageQuery } from '../common/pagination';
 import { MAX_ATTACHMENT_BYTES, MAX_MESSAGE_CHARS, MessagingService } from './messaging.service';
 
@@ -45,6 +46,7 @@ export class MessagingController {
   }
 
   @Post(':id/messages')
+  @Idempotent()
   send(@Req() req: any, @Param('id') id: string, @Body() dto: SendDto) {
     return this.messaging.send(req.user.sub, id, dto.body, dto.attachmentKey);
   }

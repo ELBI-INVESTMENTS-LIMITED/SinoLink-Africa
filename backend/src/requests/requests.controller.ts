@@ -3,6 +3,7 @@ import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 import { ArrayMaxSize, IsArray, IsIn, IsInt, IsNotEmpty, IsOptional, IsString, IsUUID, Length, Matches, Max, Min } from 'class-validator';
 import { JwtGuard, Roles } from '../auth/jwt.guard';
 import { KycApprovedGuard } from '../kyc/kyc-approved.guard';
+import { Idempotent } from '../common/idempotency.interceptor';
 import { PageQuery } from '../common/pagination';
 import { QuotationsService } from '../quotations/quotations.service';
 import { MAX_LINKS } from './request-state';
@@ -79,6 +80,7 @@ export class RequestsController {
   }
 
   @Post(':id/publish')
+  @Idempotent()
   @HttpCode(200)
   publish(@Req() req: any, @Param('id') id: string) {
     return this.requests.publish(req.user.sub, id);
@@ -132,6 +134,7 @@ export class InboxController {
   }
 
   @Post(':requestId/quotation')
+  @Idempotent()
   @UseGuards(KycApprovedGuard)
   submit(@Req() req: any, @Param('requestId') id: string, @Body() dto: QuotationDto) {
     return this.quotations.submit(req.user.sub, id, dto);
@@ -163,6 +166,7 @@ export class QuotationsController {
   }
 
   @Post(':id/accept')
+  @Idempotent()
   @Roles('BUYER_INDIVIDUAL', 'BUYER_BUSINESS')
   @HttpCode(200)
   accept(@Req() req: any, @Param('id') id: string, @Body() dto: AcceptDto) {

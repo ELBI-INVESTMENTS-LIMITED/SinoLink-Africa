@@ -17,6 +17,8 @@ dependencies:
   dio: ^5.5.0
   flutter_secure_storage: ^9.2.2
   file_picker: ^11.0.3
+  socket_io_client: ^3.1.6
+  uuid: ^4.6.0
 
 dev_dependencies:
   flutter_test:

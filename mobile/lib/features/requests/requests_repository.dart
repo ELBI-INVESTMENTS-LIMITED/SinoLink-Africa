@@ -1,0 +1,51 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../auth/auth_controller.dart';
+import '../profile/profile_repository.dart';
+
+final currenciesProvider = FutureProvider<List<Json>>((ref) async {
+  final r = await ref.watch(dioProvider).get('/currencies');
+  return [for (final c in r.data as List) Map<String, dynamic>.from(c as Map)];
+});
+
+/// Minor-unit exponent for a currency code; two decimals unless the master data says otherwise.
+int exponentFor(List<Json>? currencies, String code) {
+  for (final c in currencies ?? const <Json>[]) {
+    if (c['code'] == code) return (c['minorUnit'] as num).toInt();
+  }
+  return 2;
+}
+
+final myRequestsProvider = FutureProvider.autoDispose<List<Json>>((ref) async {
+  final r = await ref.watch(dioProvider).get('/requests', queryParameters: {'limit': 50});
+  return [for (final i in r.data['items'] as List) Map<String, dynamic>.from(i as Map)];
+});
+
+final requestDetailProvider = FutureProvider.autoDispose.family<Json, String>((ref, id) async {
+  final r = await ref.watch(dioProvider).get('/requests/$id');
+  return Map<String, dynamic>.from(r.data as Map);
+});
+
+final requestQuotationsProvider = FutureProvider.autoDispose.family<List<Json>, String>((ref, id) async {
+  final r = await ref.watch(dioProvider).get('/requests/$id/quotations');
+  return [for (final q in r.data as List) Map<String, dynamic>.from(q as Map)];
+});
+
+final inboxProvider = FutureProvider.autoDispose<List<Json>>((ref) async {
+  final r = await ref.watch(dioProvider).get('/inbox', queryParameters: {'limit': 50});
+  return [for (final i in r.data['items'] as List) Map<String, dynamic>.from(i as Map)];
+});
+
+final inboxItemProvider = FutureProvider.autoDispose.family<Json, String>((ref, id) async {
+  final r = await ref.watch(dioProvider).get('/inbox/$id');
+  return Map<String, dynamic>.from(r.data as Map);
+});
+
+final myQuotationsProvider = FutureProvider.autoDispose<List<Json>>((ref) async {
+  final r = await ref.watch(dioProvider).get('/quotations/mine');
+  return [for (final q in r.data as List) Map<String, dynamic>.from(q as Map)];
+});
+
+final threadsProvider = FutureProvider.autoDispose<List<Json>>((ref) async {
+  final r = await ref.watch(dioProvider).get('/threads');
+  return [for (final t in r.data as List) Map<String, dynamic>.from(t as Map)];
+});
