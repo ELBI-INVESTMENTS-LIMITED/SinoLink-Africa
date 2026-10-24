@@ -266,3 +266,177 @@ model Address {
 
   @@index([userId])
 }
+
+// ---- Requests, quotations, orders and messaging (SDD 3.4-3.6, 5.1.5; FR-REQ, FR-QUO, FR-MSG) ----
+
+enum RequestStatus {
+  DRAFT
+  OPEN
+  ACCEPTED
+  EXPIRED
+  CANCELLED
+}
+
+model SourcingRequest {
+  id                 String             @id @default(uuid())
+  buyerId            String
+  title              String
+  description        String
+  categoryId         String?
+  quantity           Int
+  targetBudgetMinor  BigInt?
+  currency           String // the buyer's currency; quotations are converted into it for comparison
+  destinationCountry String
+  status             RequestStatus      @default(DRAFT)
+  publishedAt        DateTime?
+  expiresAt          DateTime?
+  createdAt          DateTime           @default(now())
+  updatedAt          DateTime           @updatedAt
+  images             RequestImage[]
+  links              RequestLink[]
+  recipients         RequestRecipient[]
+  quotations         Quotation[]
+
+  @@index([buyerId, status])
+  @@index([status, expiresAt])
+}
+
+model RequestImage {
+  id         String          @id @default(uuid())
+  requestId  String
+  request    SourcingRequest @relation(fields: [requestId], references: [id], onDelete: Cascade)
+  storageKey String
+  createdAt  DateTime        @default(now())
+
+  @@index([requestId])
+}
+
+model RequestLink {
+  id        String          @id @default(uuid())
+  requestId String
+  request   SourcingRequest @relation(fields: [requestId], references: [id], onDelete: Cascade)
+  url       String
+
+  @@index([requestId])
+}
+
+// One row per provider the request was routed to; this is the provider inbox.
+model RequestRecipient {
+  id         String          @id @default(uuid())
+  requestId  String
+  request    SourcingRequest @relation(fields: [requestId], references: [id], onDelete: Cascade)
+  providerId String
+  routedAt   DateTime        @default(now())
+  viewedAt   DateTime?
+  declinedAt DateTime?
+
+  @@unique([requestId, providerId])
+  @@index([providerId, routedAt])
+}
+
+enum QuotationStatus {
+  SUBMITTED
+  ACCEPTED
+  REJECTED
+  WITHDRAWN
+  EXPIRED
+}
+
+model Quotation {
+  id             String             @id @default(uuid())
+  requestId      String
+  request        SourcingRequest    @relation(fields: [requestId], references: [id], onDelete: Cascade)
+  providerId     String
+  status         QuotationStatus    @default(SUBMITTED)
+  currentVersion Int                @default(1)
+  createdAt      DateTime           @default(now())
+  updatedAt      DateTime           @updatedAt
+  versions       QuotationVersion[]
+
+  @@unique([requestId, providerId])
+  @@index([providerId])
+}
+
+// Immutable: a revision adds a row, it never edits one (FR-QUO).
+model QuotationVersion {
+  id              String    @id @default(uuid())
+  quotationId     String
+  quotation       Quotation @relation(fields: [quotationId], references: [id], onDelete: Cascade)
+  version         Int
+  currency        String
+  itemMinor       BigInt
+  shippingMinor   BigInt
+  otherMinor      BigInt
+  feeBps          Int
+  feeMinor        BigInt
+  totalMinor      BigInt
+  buyerCurrency   String
+  fxRate          Decimal?  @db.Decimal(20, 10)
+  buyerTotalMinor BigInt
+  leadTimeDays    Int
+  validUntil      DateTime
+  note            String?
+  createdAt       DateTime  @default(now())
+
+  @@unique([quotationId, version])
+}
+
+enum OrderStatus {
+  AWAITING_PAYMENT
+  CANCELLED
+}
+
+// Created when a buyer accepts a quotation. Phase 4 extends the state machine; the money snapshot here never changes.
+model Order {
+  id               String      @id @default(uuid())
+  requestId        String      @unique
+  quotationId      String      @unique
+  quotationVersion Int
+  buyerId          String
+  providerId       String
+  status           OrderStatus @default(AWAITING_PAYMENT)
+  currency         String
+  totalMinor       BigInt
+  buyerCurrency    String
+  buyerTotalMinor  BigInt
+  createdAt        DateTime    @default(now())
+
+  @@index([buyerId])
+  @@index([providerId])
+}
+
+model Thread {
+  id         String       @id @default(uuid())
+  requestId  String
+  buyerId    String
+  providerId String
+  createdAt  DateTime     @default(now())
+  messages   Message[]
+  reads      ThreadRead[]
+
+  @@unique([requestId, buyerId, providerId])
+  @@index([buyerId])
+  @@index([providerId])
+}
+
+// Append-only (SDD 5.1): messages are never edited or deleted by the app role.
+model Message {
+  id            String   @id @default(uuid())
+  threadId      String
+  thread        Thread   @relation(fields: [threadId], references: [id], onDelete: Cascade)
+  senderId      String
+  body          String
+  attachmentKey String?
+  createdAt     DateTime @default(now())
+
+  @@index([threadId, createdAt])
+}
+
+model ThreadRead {
+  threadId   String
+  thread     Thread   @relation(fields: [threadId], references: [id], onDelete: Cascade)
+  userId     String
+  lastReadAt DateTime @default(now())
+
+  @@id([threadId, userId])
+}

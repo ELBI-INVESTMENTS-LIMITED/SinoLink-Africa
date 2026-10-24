@@ -2,7 +2,7 @@ import { Injectable } from '@nestjs/common';
 import { randomUUID } from 'crypto';
 import { AppError } from '../common/app-error';
 import { PrismaService } from '../prisma/prisma.module';
-import sharp from 'sharp';
+import { intakeImage } from '../storage/image';
 import { ScannerAdapter, StorageAdapter } from '../storage/storage.module';
 
 export const MAX_AVATAR_BYTES = 5 * 1024 * 1024;
@@ -67,17 +67,8 @@ export class ProfilesService {
   // The key must be one we issued to this user and the object must exist, so a client cannot point at another user's file.
   async confirmAvatar(userId: string, key: string) {
     if (!key.startsWith(`avatars/${userId}/`)) throw new AppError('VALIDATION_FAILED', 'Unknown upload.', 400, [{ field: 'key', issue: 'invalid' }]);
-    if (!(await this.storage.head(key))) throw new AppError('UPLOAD_MISSING', 'The image was not uploaded.', 409);
     await this.requireProfile(userId);
-    if ((await this.scanner.scan(key)) !== 'CLEAN') throw new AppError('UPLOAD_REJECTED', 'That image was rejected.', 422);
-    // Re-encoding drops EXIF (including GPS) and anything that is not really pixels; a file sharp cannot decode is refused.
-    let clean: Buffer;
-    try {
-      clean = await sharp(await this.storage.read(key)).rotate().resize(1024, 1024, { fit: 'inside', withoutEnlargement: true }).toFormat(key.endsWith('.png') ? 'png' : 'jpeg').toBuffer();
-    } catch {
-      throw new AppError('UPLOAD_REJECTED', 'That file is not a valid image.', 422);
-    }
-    await this.storage.write(key, clean, key.endsWith('.png') ? 'image/png' : 'image/jpeg');
+    await intakeImage(this.storage, this.scanner, key);
     return this.withAvatar(await this.prisma.profile.update({ where: { userId }, data: { avatarKey: key } }));
   }
 

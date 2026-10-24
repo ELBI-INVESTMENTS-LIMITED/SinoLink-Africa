@@ -1,0 +1,62 @@
+import { Body, Controller, Get, HttpCode, Param, Post, Query, Req, UseGuards } from '@nestjs/common';
+import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
+import { IsIn, IsInt, IsOptional, IsString, IsUUID, Length, Max, Min } from 'class-validator';
+import { JwtGuard, Roles } from '../auth/jwt.guard';
+import { PageQuery } from '../common/pagination';
+import { MAX_ATTACHMENT_BYTES, MAX_MESSAGE_CHARS, MessagingService } from './messaging.service';
+
+class OpenThreadDto {
+  @IsUUID() requestId: string;
+  @IsOptional() @IsUUID() providerId?: string; // buyers name the provider; providers are themselves
+}
+
+class SendDto {
+  @IsString() @Length(0, MAX_MESSAGE_CHARS) body: string;
+  @IsOptional() @IsString() attachmentKey?: string;
+}
+
+class AttachmentDto {
+  @IsIn(['image/jpeg', 'image/png']) contentType: string;
+  @IsInt() @Min(1) @Max(MAX_ATTACHMENT_BYTES) sizeBytes: number;
+}
+
+@ApiTags('messages')
+@ApiBearerAuth()
+@UseGuards(JwtGuard)
+@Roles('BUYER_INDIVIDUAL', 'BUYER_BUSINESS', 'AGENT', 'SUPPLIER')
+@Controller('threads')
+export class MessagingController {
+  constructor(private messaging: MessagingService) {}
+
+  @Post()
+  @HttpCode(200)
+  open(@Req() req: any, @Body() dto: OpenThreadDto) {
+    return this.messaging.open(req.user.sub, req.user.role, dto.requestId, dto.providerId);
+  }
+
+  @Get()
+  list(@Req() req: any) {
+    return this.messaging.list(req.user.sub);
+  }
+
+  @Get(':id/messages')
+  messages(@Req() req: any, @Param('id') id: string, @Query() q: PageQuery) {
+    return this.messaging.messages(req.user.sub, id, q.limit ?? 30, q.cursor);
+  }
+
+  @Post(':id/messages')
+  send(@Req() req: any, @Param('id') id: string, @Body() dto: SendDto) {
+    return this.messaging.send(req.user.sub, id, dto.body, dto.attachmentKey);
+  }
+
+  @Post(':id/attachments/upload-url')
+  attachment(@Req() req: any, @Param('id') id: string, @Body() dto: AttachmentDto) {
+    return this.messaging.attachmentUpload(req.user.sub, id, dto.contentType, dto.sizeBytes);
+  }
+
+  @Post(':id/read')
+  @HttpCode(204)
+  async read(@Req() req: any, @Param('id') id: string) {
+    await this.messaging.markRead(req.user.sub, id);
+  }
+}

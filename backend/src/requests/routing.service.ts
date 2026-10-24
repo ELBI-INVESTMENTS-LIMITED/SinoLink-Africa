@@ -1,0 +1,57 @@
+import { Injectable, Logger, OnModuleDestroy, OnModuleInit } from '@nestjs/common';
+import { ConfigStore } from '../config/config-store.module';
+import { EventBus } from '../events/event-bus';
+import { PrismaService } from '../prisma/prisma.module';
+import { RequestsService } from './requests.service';
+
+export const DEFAULT_MAX_PROVIDERS = 10;
+const EXPIRY_INTERVAL_MS = 60_000;
+
+// Routing worker (FR-REQ): a published request is offered to verified, active providers who are not away.
+// Also owns the expiry timer, since both are background work on requests.
+@Injectable()
+export class RoutingService implements OnModuleInit, OnModuleDestroy {
+  private readonly log = new Logger('Routing');
+  private timer?: NodeJS.Timeout;
+
+  constructor(private prisma: PrismaService, private bus: EventBus, private config: ConfigStore, private requests: RequestsService) {}
+
+  onModuleInit() {
+    this.bus.on('request.published', async (e) => void (await this.route((e.payload as { requestId: string }).requestId)));
+    if (process.env.NODE_ENV === 'test' || process.env.OUTBOX_RELAY === 'off') return;
+    this.timer = setInterval(() => void this.requests.expireDue().catch((e) => this.log.error(e)), EXPIRY_INTERVAL_MS);
+  }
+
+  onModuleDestroy() {
+    if (this.timer) clearInterval(this.timer);
+  }
+
+  // Idempotent: the relay may deliver twice, and the unique (request, provider) key absorbs it.
+  async route(requestId: string): Promise<number> {
+    const req = await this.prisma.sourcingRequest.findUnique({ where: { id: requestId } });
+    if (!req || req.status !== 'OPEN') return 0;
+    const { max } = await this.config.get<{ max: number }>('routing.maxProviders', { max: DEFAULT_MAX_PROVIDERS });
+
+    // KycCase carries no relation to User, so the approved set is resolved first.
+    const approved = (await this.prisma.kycCase.findMany({ where: { status: 'APPROVED' }, select: { userId: true }, distinct: ['userId'] })).map((c) => c.userId);
+    const candidates = await this.prisma.user.findMany({
+      where: {
+        id: { in: approved },
+        status: 'ACTIVE',
+        role: { in: ['AGENT', 'SUPPLIER'] },
+        profile: { is: { availability: { not: 'AWAY' } } },
+      },
+      select: { id: true, profile: { select: { availability: true } } },
+    });
+    // Available providers first, then a random shuffle within each group so work spreads fairly.
+    const rank = (p: (typeof candidates)[number]) => (p.profile?.availability === 'AVAILABLE' ? 0 : 1) + Math.random() * 0.9;
+    const chosen = candidates.sort((a, b) => rank(a) - rank(b)).slice(0, max);
+
+    const res = await this.prisma.requestRecipient.createMany({
+      data: chosen.map((p) => ({ requestId, providerId: p.id })),
+      skipDuplicates: true,
+    });
+    this.log.log(`request ${requestId} routed to ${res.count} providers`);
+    return res.count;
+  }
+}

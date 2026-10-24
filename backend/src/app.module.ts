@@ -8,6 +8,8 @@ import { HealthModule } from './health/health.module';
 import { AuthModule } from './auth/auth.module';
 import { KycModule } from './kyc/kyc.module';
 import { ProfilesModule } from './profiles/profiles.module';
+import { RequestsModule } from './requests/requests.module';
+import { MessagingModule } from './messaging/messaging.module';
 import { StorageModule } from './storage/storage.module';
 import { ConfigStoreModule } from './config/config-store.module';
 import { IdempotencyInterceptor } from './common/idempotency.interceptor';
@@ -31,6 +33,8 @@ import { NotificationsModule } from './notifications/notifications.module';
     StorageModule,
     KycModule,
     ProfilesModule,
+    RequestsModule,
+    MessagingModule,
     AdminModule,
   ],
   providers: [{ provide: APP_INTERCEPTOR, useClass: IdempotencyInterceptor }],

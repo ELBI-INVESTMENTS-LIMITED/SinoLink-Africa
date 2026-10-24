@@ -1,6 +1,8 @@
 import 'reflect-metadata';
 import { AdminController } from '../admin/admin.controller';
 import { KycController } from '../kyc/kyc.controller';
+import { MessagingController } from '../messaging/messaging.controller';
+import { InboxController, QuotationsController, RequestsController } from '../requests/requests.controller';
 import { ROLES_KEY } from './jwt.guard';
 
 // FR-AUTH-05 deny-by-default: every handler on a protected controller must resolve to an explicit role list.
@@ -26,6 +28,8 @@ const SUPER = ['ADMIN_SUPER'];
 const REVIEW = ['ADMIN_SUPER', 'ADMIN_COMPLIANCE'];
 const USERS_READ = ['ADMIN_SUPER', 'ADMIN_SUPPORT', 'ADMIN_COMPLIANCE', 'ADMIN_ANALYST'];
 const PROVIDER = ['AGENT', 'SUPPLIER', 'LOGISTICS'];
+const BUYER = ['BUYER_INDIVIDUAL', 'BUYER_BUSINESS'];
+const SOURCING_PROVIDER = ['AGENT', 'SUPPLIER'];
 
 describe('role-by-endpoint matrix', () => {
   it('admin API', () => {
@@ -56,8 +60,26 @@ describe('role-by-endpoint matrix', () => {
     for (const roles of Object.values(m)) expect(roles).toEqual(PROVIDER);
   });
 
+  it('sourcing requests are buyer-only and the inbox is for sourcing providers', () => {
+    for (const roles of Object.values(matrix(RequestsController))) expect(roles).toEqual(BUYER);
+    expect(Object.keys(matrix(RequestsController))).toHaveLength(10);
+    for (const roles of Object.values(matrix(InboxController))) expect(roles).toEqual(SOURCING_PROVIDER);
+  });
+
+  it('quotation actions are split by side', () => {
+    expect(matrix(QuotationsController)).toEqual({
+      'GET /quotations/mine': SOURCING_PROVIDER,
+      'POST /quotations/:id/withdraw': SOURCING_PROVIDER,
+      'POST /quotations/:id/accept': BUYER,
+    });
+  });
+
+  it('messaging is open to buyers and sourcing providers only', () => {
+    for (const roles of Object.values(matrix(MessagingController))) expect(roles).toEqual([...BUYER, ...SOURCING_PROVIDER]);
+  });
+
   it('no handler on either controller is left without roles', () => {
-    for (const ctrl of [AdminController, KycController])
+    for (const ctrl of [AdminController, KycController, RequestsController, InboxController, QuotationsController, MessagingController])
       for (const roles of Object.values(matrix(ctrl))) expect(roles?.length).toBeGreaterThan(0);
   });
 });
