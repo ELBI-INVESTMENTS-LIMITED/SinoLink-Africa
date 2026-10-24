@@ -5,6 +5,7 @@ import '../../l10n/app_localizations.dart';
 import '../auth/auth_controller.dart';
 import '../chat/threads_screen.dart';
 import '../kyc/kyc_screen.dart';
+import '../orders/orders_screen.dart';
 import '../profile/addresses_screen.dart';
 import '../profile/profile_repository.dart';
 import '../profile/profile_screen.dart';
@@ -55,6 +56,7 @@ class _RoleShellState extends ConsumerState<RoleShell> {
     if (widget.role.isBuyer) {
       return switch (index) {
         0 => const RequestListScreen(),
+        1 => const OrdersScreen(),
         2 => const ThreadsScreen(),
         _ => Center(child: Text(l.comingSoon)),
       };
@@ -62,6 +64,7 @@ class _RoleShellState extends ConsumerState<RoleShell> {
     return switch (index) {
       0 => const InboxScreen(),
       1 => const MyQuotesScreen(),
+      2 => const OrdersScreen(),
       _ => Center(child: Text(l.comingSoon)),
     };
   }

@@ -19,6 +19,7 @@ function setup(o: { order?: any; due?: any[]; scheme?: any; file?: Buffer; head?
       findMany: jest.fn<Fn>().mockResolvedValue(o.due ?? []),
       updateMany: jest.fn<Fn>().mockResolvedValue({ count: 1 }),
     },
+    sourcingRequest: { findUnique: jest.fn<Fn>().mockResolvedValue({ title: 'Solar panels' }) },
     orderStatusEvent: { create: jest.fn<Fn>().mockResolvedValue({}), findMany: jest.fn<Fn>().mockResolvedValue([]) },
     orderEvidence: { create: jest.fn<Fn>().mockResolvedValue({}), findMany: jest.fn<Fn>().mockResolvedValue([]) },
     ledgerEntry: { createMany: jest.fn<Fn>().mockImplementation(async (a: any) => void ledger.push(...a.data)) },

@@ -81,14 +81,16 @@ export class OrdersService {
 
   async get(userId: string, id: string) {
     const { order, actor } = await this.load(userId, id);
-    const [history, evidence] = await Promise.all([
+    const [history, evidence, request] = await Promise.all([
       this.prisma.orderStatusEvent.findMany({ where: { orderId: id }, orderBy: { createdAt: 'asc' } }),
       this.prisma.orderEvidence.findMany({ where: { orderId: id }, orderBy: { createdAt: 'asc' } }),
+      this.prisma.sourcingRequest.findUnique({ where: { id: order.requestId }, select: { title: true } }),
     ]);
     const { shippingAddress, escrowFrozen, ...rest } = order;
     return {
       ...rest,
       role: actor,
+      title: request?.title ?? null,
       escrowFrozen,
       // BRL-14: the provider sees where to send the goods only once the buyer has paid.
       shippingAddress: actor === 'BUYER' || ADDRESS_VISIBLE.includes(order.status) ? shippingAddress : null,

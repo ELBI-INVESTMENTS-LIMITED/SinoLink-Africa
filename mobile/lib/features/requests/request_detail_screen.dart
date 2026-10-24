@@ -6,6 +6,7 @@ import '../../core/money.dart';
 import '../../l10n/app_localizations.dart';
 import '../auth/auth_controller.dart';
 import '../chat/chat_screen.dart';
+import '../orders/order_detail_screen.dart';
 import '../profile/profile_repository.dart';
 import 'request_list_screen.dart';
 import 'requests_repository.dart';
@@ -24,18 +25,20 @@ class _RequestDetailScreenState extends ConsumerState<RequestDetailScreen> {
 
   void _toast(String m) => ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(m)));
 
-  Future<void> _act(String path, {bool idem = false, Json? data}) async {
+  Future<Response?> _act(String path, {bool idem = false, Json? data}) async {
     final l = AppLocalizations.of(context);
     setState(() => _busy = true);
     try {
-      await ref.read(dioProvider).post(path, data: data, options: idem ? idempotent() : null);
+      final r = await ref.read(dioProvider).post(path, data: data, options: idem ? idempotent() : null);
       ref.invalidate(requestDetailProvider(widget.id));
       ref.invalidate(requestQuotationsProvider(widget.id));
       ref.invalidate(myRequestsProvider);
+      return r;
     } on DioException catch (e) {
       final code = errorCode(e);
       if (mounted) _toast(code == 'QUOTATION_CHANGED' ? l.quotationChanged : code == 'QUOTATION_EXPIRED' ? l.quotationExpired : l.saveFailed);
       ref.invalidate(requestQuotationsProvider(widget.id));
+      return null;
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -56,7 +59,10 @@ class _RequestDetailScreenState extends ConsumerState<RequestDetailScreen> {
         ],
       ),
     );
-    if (ok == true) await _act('/quotations/${q['id']}/accept', idem: true, data: {'version': q['version']});
+    if (ok != true) return;
+    final r = await _act('/quotations/${q['id']}/accept', idem: true, data: {'version': q['version']});
+    // Accepting creates the order; take the buyer straight to it so they can pay.
+    if (r != null && mounted) await Navigator.of(context).push(MaterialPageRoute(builder: (_) => OrderDetailScreen(id: r.data['id'] as String)));
   }
 
   Future<void> _message(Json q) async {

@@ -1,0 +1,318 @@
+import 'package:dio/dio.dart';
+import 'package:file_picker/file_picker.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:url_launcher/url_launcher.dart';
+import '../../core/api/api_client.dart';
+import '../../core/api/presigned_upload.dart';
+import '../../core/money.dart';
+import '../../l10n/app_localizations.dart';
+import '../auth/auth_controller.dart';
+import '../profile/profile_repository.dart';
+import '../requests/requests_repository.dart';
+import 'orders_repository.dart';
+import 'orders_screen.dart';
+
+/// One order, with the actions the viewer's side may take at this stage. The server decides what is allowed;
+/// the buttons here only avoid offering things that would be refused.
+class OrderDetailScreen extends ConsumerStatefulWidget {
+  const OrderDetailScreen({super.key, required this.id});
+  final String id;
+
+  @override
+  ConsumerState<OrderDetailScreen> createState() => _OrderDetailScreenState();
+}
+
+class _OrderDetailScreenState extends ConsumerState<OrderDetailScreen> {
+  bool _busy = false;
+  String? _addressId;
+  String? _code;
+
+  void _toast(String m) => ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(m)));
+
+  void _refresh() {
+    ref.invalidate(orderDetailProvider(widget.id));
+    ref.invalidate(ordersProvider);
+  }
+
+  /// Runs one action, refreshing on success and showing a specific message for the errors users can act on.
+  Future<T?> _run<T>(Future<T> Function(Dio dio) action) async {
+    final l = AppLocalizations.of(context);
+    setState(() => _busy = true);
+    try {
+      final r = await action(ref.read(dioProvider));
+      _refresh();
+      return r;
+    } on DioException catch (e) {
+      final msg = switch (errorCode(e)) {
+        'EVIDENCE_REQUIRED' => l.evidenceRequired,
+        'DELIVERY_CODE_INVALID' => l.codeInvalid,
+        'ESCROW_FROZEN' => l.disputeBanner,
+        _ => l.saveFailed,
+      };
+      if (mounted) _toast(msg);
+      _refresh();
+      return null;
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<String?> _ask(String title, String label, {int minLength = 1, bool numeric = false, int? maxLength}) {
+    final l = AppLocalizations.of(context);
+    final c = TextEditingController();
+    return showDialog<String>(
+      context: context,
+      builder: (d) => AlertDialog(
+        title: Text(title),
+        content: TextField(
+          controller: c,
+          autofocus: true,
+          maxLength: maxLength,
+          maxLines: numeric ? 1 : 3,
+          keyboardType: numeric ? TextInputType.number : TextInputType.multiline,
+          decoration: InputDecoration(labelText: label),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(d), child: Text(l.cancel)),
+          FilledButton(onPressed: () => c.text.trim().length >= minLength ? Navigator.pop(d, c.text.trim()) : null, child: Text(l.submit)),
+        ],
+      ),
+    );
+  }
+
+  Future<bool> _confirm(String title) async {
+    final l = AppLocalizations.of(context);
+    return await showDialog<bool>(
+          context: context,
+          builder: (d) => AlertDialog(
+            title: Text(title),
+            actions: [
+              TextButton(onPressed: () => Navigator.pop(d, false), child: Text(l.cancel)),
+              FilledButton(onPressed: () => Navigator.pop(d, true), child: Text(l.confirm)),
+            ],
+          ),
+        ) ??
+        false;
+  }
+
+  Future<void> _pay() async {
+    final r = await _run((dio) => dio.post('/orders/${widget.id}/pay', data: {'addressId': _addressId}, options: idempotent()));
+    final url = r?.data['checkoutUrl'] as String?;
+    if (url != null) await launchUrl(Uri.parse(url), mode: LaunchMode.externalApplication);
+  }
+
+  Future<void> _showCode() async {
+    final r = await _run((dio) => dio.get('/orders/${widget.id}/delivery-code'));
+    if (r != null && mounted) setState(() => _code = r.data['code'] as String?);
+  }
+
+  Future<void> _dispute() async {
+    final l = AppLocalizations.of(context);
+    final reason = await _ask(l.reportProblem, l.problemReason, minLength: 10, maxLength: 2000);
+    if (reason == null) return;
+    await _run((dio) => dio.post('/orders/${widget.id}/dispute', data: {'reason': reason}, options: idempotent()));
+  }
+
+  Future<void> _ship() async {
+    final l = AppLocalizations.of(context);
+    final tracking = TextEditingController();
+    final carrier = TextEditingController();
+    PlatformFile? photo;
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (d) => StatefulBuilder(
+        builder: (d, setD) => AlertDialog(
+          title: Text(l.markShipped),
+          content: SingleChildScrollView(
+            child: Column(mainAxisSize: MainAxisSize.min, children: [
+              TextField(controller: carrier, decoration: InputDecoration(labelText: l.carrier)),
+              TextField(controller: tracking, decoration: InputDecoration(labelText: l.trackingNumber)),
+              const SizedBox(height: 12),
+              OutlinedButton.icon(
+                icon: const Icon(Icons.add_a_photo_outlined),
+                label: Text(photo == null ? l.addPhoto : photo!.name, overflow: TextOverflow.ellipsis),
+                onPressed: () async {
+                  final res = await FilePicker.pickFiles(type: FileType.image, withData: true);
+                  if (res != null) setD(() => photo = res.files.single);
+                },
+              ),
+              const SizedBox(height: 8),
+              Text(l.evidenceHint, style: Theme.of(d).textTheme.bodySmall),
+            ]),
+          ),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(d, false), child: Text(l.cancel)),
+            FilledButton(onPressed: () => Navigator.pop(d, true), child: Text(l.submit)),
+          ],
+        ),
+      ),
+    );
+    if (ok != true) return;
+    await _run((dio) async {
+      String? key;
+      final f = photo;
+      if (f != null && f.bytes != null) {
+        final type = contentTypeFor(f.name);
+        if (type == null) throw DioException(requestOptions: RequestOptions(), message: 'unsupported photo');
+        final r = await dio.post('/orders/${widget.id}/evidence/upload-url', data: {'contentType': type, 'sizeBytes': f.size});
+        await uploadPresigned(upload: Map<String, dynamic>.from(r.data['upload'] as Map), bytes: f.bytes!, filename: f.name, contentType: type);
+        key = r.data['key'] as String;
+      }
+      return dio.post('/orders/${widget.id}/ship', options: idempotent(), data: {
+        if (carrier.text.trim().isNotEmpty) 'carrier': carrier.text.trim(),
+        if (tracking.text.trim().isNotEmpty) 'trackingNumber': tracking.text.trim(),
+        if (key != null) 'evidenceKey': key,
+      });
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final l = AppLocalizations.of(context);
+    final detail = ref.watch(orderDetailProvider(widget.id));
+    final currencies = ref.watch(currenciesProvider).value;
+    final addresses = ref.watch(addressesProvider);
+
+    return Scaffold(
+      appBar: AppBar(title: Text(l.tabOrders)),
+      body: detail.when(
+        loading: () => const Center(child: CircularProgressIndicator()),
+        error: (_, __) => Center(child: TextButton(onPressed: _refresh, child: Text(l.retry))),
+        data: (o) {
+          final status = o['status'] as String;
+          final buyer = o['role'] == 'BUYER';
+          final cur = o['buyerCurrency'] as String;
+          final total = formatMinor('${o['buyerTotalMinor']}', cur, exponentFor(currencies, cur));
+          final addr = o['shippingAddress'] as Map?;
+          final live = ['PAID', 'SHIPPED', 'DELIVERED'].contains(status);
+          return RefreshIndicator(
+            onRefresh: () async => _refresh(),
+            child: ListView(padding: const EdgeInsets.all(16), children: [
+              Text(o['title'] as String? ?? '', style: Theme.of(context).textTheme.titleLarge),
+              const SizedBox(height: 4),
+              Wrap(spacing: 8, children: [Chip(label: Text(orderStatusLabel(l, status))), Chip(label: Text(total))]),
+              if (o['escrowFrozen'] == true || status == 'DISPUTED')
+                Card(color: Theme.of(context).colorScheme.errorContainer, child: Padding(padding: const EdgeInsets.all(12), child: Text(l.disputeBanner))),
+
+              // ---- Buyer ----
+              if (buyer && status == 'AWAITING_PAYMENT') ...[
+                const SizedBox(height: 12),
+                addresses.when(
+                  loading: () => const LinearProgressIndicator(),
+                  error: (_, __) => TextButton(onPressed: () => ref.invalidate(addressesProvider), child: Text(l.retry)),
+                  data: (list) => list.isEmpty
+                      ? Text(l.addAddressFirst)
+                      : DropdownButtonFormField<String>(
+                          initialValue: _addressId ?? (list.firstWhere((a) => a['isDefault'] == true, orElse: () => list.first)['id'] as String),
+                          decoration: InputDecoration(labelText: l.chooseAddress),
+                          items: [for (final a in list) DropdownMenuItem(value: a['id'] as String, child: Text('${a['label']} · ${a['city']}'))],
+                          onChanged: (v) => setState(() => _addressId = v),
+                        ),
+                ),
+                const SizedBox(height: 8),
+                FilledButton(
+                  onPressed: _busy || (addresses.value?.isEmpty ?? true) ? null : () {
+                    _addressId ??= (addresses.value!.firstWhere((a) => a['isDefault'] == true, orElse: () => addresses.value!.first)['id'] as String);
+                    _pay();
+                  },
+                  child: Text('${l.payNow} · $total'),
+                ),
+                Text(l.paymentHint, style: Theme.of(context).textTheme.bodySmall),
+              ],
+              if (buyer && (status == 'PAID' || status == 'SHIPPED')) ...[
+                const SizedBox(height: 12),
+                Card(
+                  child: Padding(
+                    padding: const EdgeInsets.all(14),
+                    child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                      Text(l.deliveryCode, style: Theme.of(context).textTheme.titleSmall),
+                      Text(l.deliveryCodeHint, style: Theme.of(context).textTheme.bodySmall),
+                      const SizedBox(height: 8),
+                      _code == null
+                          ? OutlinedButton(onPressed: _busy ? null : _showCode, child: Text(l.showCode))
+                          : Row(children: [
+                              Text(_code!, style: Theme.of(context).textTheme.headlineMedium?.copyWith(letterSpacing: 4)),
+                              IconButton(icon: const Icon(Icons.copy), onPressed: () => Clipboard.setData(ClipboardData(text: _code!))),
+                            ]),
+                    ]),
+                  ),
+                ),
+              ],
+              if (buyer && status == 'SHIPPED')
+                FilledButton(
+                  onPressed: _busy ? null : () async {
+                    if (await _confirm(l.confirmReceived)) await _run((dio) => dio.post('/orders/${widget.id}/deliver', data: {}, options: idempotent()));
+                  },
+                  child: Text(l.confirmReceived),
+                ),
+              if (buyer && status == 'DELIVERED')
+                FilledButton(
+                  onPressed: _busy ? null : () async {
+                    if (await _confirm(l.confirmComplete)) await _run((dio) => dio.post('/orders/${widget.id}/complete', options: idempotent()));
+                  },
+                  child: Text(l.confirmComplete),
+                ),
+
+              // ---- Provider ----
+              if (!buyer && addr != null) ...[
+                const SizedBox(height: 12),
+                Text(l.shippingTo, style: Theme.of(context).textTheme.titleSmall),
+                Text([addr['recipient'], addr['phone'], addr['line1'], addr['line2'], addr['city'], addr['region'], addr['postalCode'], addr['countryCode']].where((e) => e != null && '$e'.isNotEmpty).join('\n')),
+              ],
+              if (!buyer && status == 'PAID') FilledButton(onPressed: _busy ? null : _ship, child: Text(l.markShipped)),
+              if (!buyer && status == 'SHIPPED') ...[
+                OutlinedButton(
+                  onPressed: _busy ? null : () async {
+                    final note = await _ask(l.addTrackingUpdate, l.trackingNote, minLength: 2, maxLength: 300);
+                    if (note != null) await _run((dio) => dio.post('/orders/${widget.id}/tracking', data: {'note': note}));
+                  },
+                  child: Text(l.addTrackingUpdate),
+                ),
+                FilledButton(
+                  onPressed: _busy ? null : () async {
+                    final code = await _ask(l.enterDeliveryCode, l.deliveryCode, minLength: 6, numeric: true, maxLength: 6);
+                    if (code != null) await _run((dio) => dio.post('/orders/${widget.id}/deliver', data: {'code': code}, options: idempotent()));
+                  },
+                  child: Text(l.enterDeliveryCode),
+                ),
+              ],
+
+              // ---- Both ----
+              if (status == 'AWAITING_PAYMENT' || status == 'PAID')
+                TextButton(
+                  onPressed: _busy ? null : () async {
+                    if (await _confirm(status == 'PAID' ? l.cancelRefundConfirm : l.cancelOrder)) {
+                      await _run((dio) => dio.post('/orders/${widget.id}/cancel', data: {}, options: idempotent()));
+                    }
+                  },
+                  child: Text(l.cancelOrder),
+                ),
+              if (live) TextButton(onPressed: _busy ? null : _dispute, child: Text(l.reportProblem)),
+
+              const Divider(height: 32),
+              Text(l.timeline, style: Theme.of(context).textTheme.titleSmall),
+              for (final h in o['history'] as List)
+                ListTile(
+                  dense: true,
+                  contentPadding: EdgeInsets.zero,
+                  leading: const Icon(Icons.circle, size: 10),
+                  title: Text(orderStatusLabel(l, h['toState'] as String)),
+                  subtitle: Text('${(h['createdAt'] as String).substring(0, 16).replaceFirst('T', ' ')}${h['note'] != null ? ' · ${h['note']}' : ''}'),
+                ),
+              for (final e in o['evidence'] as List)
+                ListTile(
+                  dense: true,
+                  contentPadding: EdgeInsets.zero,
+                  leading: Icon(e['kind'] == 'TRACKING' ? Icons.local_shipping_outlined : Icons.inventory_2_outlined),
+                  title: Text([e['carrier'], e['trackingNumber'], e['note']].where((x) => x != null && '$x'.isNotEmpty).join(' · ')),
+                  subtitle: e['photoUrl'] != null ? Image.network(e['photoUrl'] as String, height: 90, alignment: Alignment.centerLeft) : null,
+                ),
+            ]),
+          );
+        },
+      ),
+    );
+  }
+}
