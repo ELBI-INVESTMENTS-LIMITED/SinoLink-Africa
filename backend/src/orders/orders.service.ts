@@ -10,7 +10,9 @@ import { EscrowService } from '../payments/escrow.service';
 import { PaymentsService } from '../payments/payments.service';
 import { PrismaService } from '../prisma/prisma.module';
 import { intakeImage } from '../storage/image';
+import { displayRating } from '../reviews/reputation';
 import { ScannerAdapter, StorageAdapter } from '../storage/storage.module';
+import { buyerSummary, providerSummary } from './order-summary';
 import { actorMay, DEFAULT_AUTO_COMPLETE_DAYS, dueForAutoComplete, OrderAction, OrderActor } from './order-state';
 import { transitionOrder } from './order-transition';
 
@@ -77,6 +79,20 @@ export class OrdersService {
     const titles = await this.prisma.sourcingRequest.findMany({ where: { id: { in: rows.map((r) => r.requestId) } }, select: { id: true, title: true } });
     const page = toPage(rows, limit);
     return { ...page, items: page.items.map(({ buyerId, ...o }) => ({ ...o, role: buyerId === userId ? 'BUYER' : 'PROVIDER', title: titles.find((t) => t.id === o.requestId)?.title ?? null })) };
+  }
+
+  // Purchase history for buyers and earnings for providers, rolled up per currency (FR-HIS).
+  async summary(userId: string, role: string) {
+    if (role.startsWith('BUYER')) {
+      const orders = await this.prisma.order.findMany({ where: { buyerId: userId }, select: { status: true, buyerCurrency: true, buyerTotalMinor: true } });
+      return { role: 'BUYER', ...buyerSummary(orders) };
+    }
+    const [orders, payouts, rep] = await Promise.all([
+      this.prisma.order.findMany({ where: { providerId: userId }, select: { status: true, buyerCurrency: true, buyerTotalMinor: true } }),
+      this.prisma.payout.findMany({ where: { providerId: userId }, select: { status: true, currency: true, amountMinor: true } }),
+      this.prisma.reputation.findUnique({ where: { userId } }),
+    ]);
+    return { role: 'PROVIDER', ...providerSummary(orders, payouts), rating: displayRating(rep?.ratingCount ?? 0, rep?.score ?? 0) };
   }
 
   async get(userId: string, id: string) {

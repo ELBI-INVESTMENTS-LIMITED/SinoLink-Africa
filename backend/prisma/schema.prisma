@@ -240,6 +240,7 @@ model Profile {
   bio          String?
   languages    String[]
   avatarKey    String?
+  locale       String       @default("en") // en | zh; zh is offered to providers only (NFR-USA-01)
   availability Availability @default(AVAILABLE) // providers only; ignored for buyers
   createdAt    DateTime     @default(now())
   updatedAt    DateTime     @updatedAt
@@ -593,4 +594,105 @@ model ThreadRead {
   lastReadAt DateTime @default(now())
 
   @@id([threadId, userId])
+}
+
+// ---- Notifications (SDD 3.12; FR-NOT) ----
+
+enum NotificationCategory {
+  ORDERS
+  PAYMENTS
+  QUOTES
+  MESSAGES
+  ACCOUNT
+}
+
+enum NotificationChannel {
+  EMAIL
+  SMS
+  PUSH
+}
+
+// The in-app notification centre. Text is rendered once, in the recipient's language at the time.
+model Notification {
+  id         String                 @id @default(uuid())
+  userId     String
+  category   NotificationCategory
+  type       String // domain event name, for example order.shipped
+  title      String
+  body       String
+  data       Json? // ids the app uses to open the right screen
+  dedupeKey  String                 @unique // eventId:userId, so a redelivered event cannot notify twice
+  readAt     DateTime?
+  createdAt  DateTime               @default(now())
+  deliveries NotificationDelivery[]
+
+  @@index([userId, createdAt])
+  @@index([userId, readAt])
+}
+
+enum DeliveryStatus {
+  PENDING
+  SENT
+  FAILED
+}
+
+// One row per outside channel, so each can retry on its own with backoff (FR-NOT).
+model NotificationDelivery {
+  id             String              @id @default(uuid())
+  notificationId String
+  notification   Notification        @relation(fields: [notificationId], references: [id], onDelete: Cascade)
+  channel        NotificationChannel
+  destination    String // email address, phone number or device token
+  status         DeliveryStatus      @default(PENDING)
+  attempts       Int                 @default(0)
+  lastError      String?
+  nextAttemptAt  DateTime            @default(now())
+  sentAt         DateTime?
+
+  @@index([status, nextAttemptAt])
+  @@index([notificationId])
+}
+
+model NotificationPreference {
+  userId   String
+  category NotificationCategory
+  channel  NotificationChannel
+  enabled  Boolean              @default(true)
+
+  @@id([userId, category, channel])
+}
+
+model DeviceToken {
+  token     String   @id
+  userId    String
+  platform  String // android | ios | web
+  createdAt DateTime @default(now())
+  lastSeen  DateTime @default(now())
+
+  @@index([userId])
+}
+
+// ---- Reviews and reputation (FR-REV) ----
+
+model Review {
+  id         String   @id @default(uuid())
+  orderId    String
+  reviewerId String
+  revieweeId String
+  rating     Int // 1..5
+  comment    String?
+  createdAt  DateTime @default(now())
+
+  @@unique([orderId, reviewerId])
+  @@index([revieweeId, createdAt])
+}
+
+// Running totals so a profile page never scans reviews. Updated in the same transaction as the review.
+model Reputation {
+  userId      String   @id
+  ratingCount Int      @default(0)
+  ratingSum   Int      @default(0)
+  score       Int      @default(0) // Bayesian average x100, see reputation.ts
+  completed   Int      @default(0)
+  updatedAt   DateTime @updatedAt
 }

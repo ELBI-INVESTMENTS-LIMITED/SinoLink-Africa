@@ -10,6 +10,7 @@ import { KycModule } from './kyc/kyc.module';
 import { ProfilesModule } from './profiles/profiles.module';
 import { RequestsModule } from './requests/requests.module';
 import { MessagingModule } from './messaging/messaging.module';
+import { ReviewsModule } from './reviews/reviews.module';
 import { OrdersModule } from './orders/orders.module';
 import { PaymentsModule } from './payments/payments.module';
 import { StorageModule } from './storage/storage.module';
@@ -19,6 +20,7 @@ import { AdminModule } from './admin/admin.module';
 import { AuditModule } from './audit/audit.module';
 import { EventsModule } from './events/events.module';
 import { NotificationsModule } from './notifications/notifications.module';
+import { NotificationCentreModule } from './notifications/notification-centre.module';
 
 @Module({
   imports: [
@@ -30,6 +32,7 @@ import { NotificationsModule } from './notifications/notifications.module';
     AuditModule,
     EventsModule,
     NotificationsModule,
+    NotificationCentreModule,
     HealthModule,
     AuthModule,
     StorageModule,
@@ -39,6 +42,7 @@ import { NotificationsModule } from './notifications/notifications.module';
     MessagingModule,
     PaymentsModule,
     OrdersModule,
+    ReviewsModule,
     AdminModule,
   ],
   providers: [{ provide: APP_INTERCEPTOR, useClass: IdempotencyInterceptor }],

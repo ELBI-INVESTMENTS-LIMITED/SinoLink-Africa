@@ -13,6 +13,7 @@ function setup(opts: { addresses?: any[]; user?: any; kyc?: any; head?: any; sca
       update: jest.fn<Fn>().mockImplementation(async (a: any) => ({ userId: 'u', avatarKey: null, ...a.data })),
     },
     user: { findFirst: jest.fn<Fn>().mockResolvedValue(opts.user ?? null) },
+    reputation: { findUnique: jest.fn<Fn>().mockResolvedValue({ ratingCount: 4, score: 450, completed: 7 }) },
     kycCase: { findFirst: jest.fn<Fn>().mockResolvedValue(opts.kyc ?? null) },
     address: {
       count: jest.fn<Fn>().mockResolvedValue(addrs.length),
@@ -76,6 +77,7 @@ describe('ProfilesService provider and avatar rules', () => {
     const out = await svc.publicProvider('p');
     expect(out).toMatchObject({ displayName: 'S', countryCode: 'CN' });
     expect(out).not.toHaveProperty('userId');
+    expect(out).toMatchObject({ rating: { stars: 4.5, count: 4 }, completedOrders: 7 });
   });
   it('refuses avatar keys that belong to someone else', async () => {
     const { svc } = setup();

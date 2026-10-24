@@ -2,6 +2,7 @@ import { Injectable } from '@nestjs/common';
 import { randomUUID } from 'crypto';
 import { AppError } from '../common/app-error';
 import { PrismaService } from '../prisma/prisma.module';
+import { displayRating } from '../reviews/reputation';
 import { intakeImage } from '../storage/image';
 import { ScannerAdapter, StorageAdapter } from '../storage/storage.module';
 
@@ -17,6 +18,7 @@ export interface ProfileInput {
   city?: string;
   bio?: string;
   languages?: string[];
+  locale?: 'en' | 'zh';
 }
 
 export interface AddressInput {
@@ -41,10 +43,14 @@ export class ProfilesService {
     return p ? this.withAvatar(p) : null;
   }
 
-  async upsert(userId: string, input: ProfileInput) {
+  async upsert(userId: string, role: string, input: ProfileInput) {
+    // Chinese is offered to provider roles only (NFR-USA-01).
+    if (input.locale === 'zh' && !PROVIDER_ROLES.includes(role))
+      throw new AppError('VALIDATION_FAILED', 'Chinese is available to providers only.', 400, [{ field: 'locale', issue: 'unsupported' }]);
     const country = await this.prisma.country.findFirst({ where: { code: input.countryCode, active: true } });
     if (!country) throw new AppError('VALIDATION_FAILED', 'Choose a supported country.', 400, [{ field: 'countryCode', issue: 'unsupported' }]);
-    const data = { ...input, languages: input.languages ?? [] };
+    const { locale, ...rest } = input;
+    const data = { ...rest, languages: input.languages ?? [], ...(locale ? { locale } : {}) };
     return this.withAvatar(await this.prisma.profile.upsert({ where: { userId }, create: { userId, ...data }, update: data }));
   }
 
@@ -89,9 +95,11 @@ export class ProfilesService {
     const approved = u?.profile && (await this.prisma.kycCase.findFirst({ where: { userId: id, status: 'APPROVED' }, select: { id: true } }));
     if (!u?.profile || !approved) throw new AppError('NOT_FOUND', 'Provider not found.', 404);
     const p = await this.withAvatar(u.profile);
+    const rep = await this.prisma.reputation.findUnique({ where: { userId: id } });
     return {
       id: u.id, role: u.role, displayName: p.displayName, businessName: p.businessName, countryCode: p.countryCode,
       city: p.city, bio: p.bio, languages: p.languages, availability: p.availability, avatarUrl: p.avatarUrl,
+      rating: displayRating(rep?.ratingCount ?? 0, rep?.score ?? 0), completedOrders: rep?.completed ?? 0,
     };
   }
 

@@ -11,6 +11,7 @@ class ProfileDto {
   @IsOptional() @IsString() @Length(1, 80) city?: string;
   @IsOptional() @IsString() @Length(0, 1000) bio?: string;
   @IsOptional() @IsArray() @ArrayMaxSize(8) @IsString({ each: true }) languages?: string[];
+  @IsOptional() @IsIn(['en', 'zh']) locale?: 'en' | 'zh';
 }
 
 class AvailabilityDto {
@@ -63,7 +64,7 @@ export class ProfilesController {
 
   @Put('profile')
   save(@Req() req: any, @Body() dto: ProfileDto) {
-    return this.profiles.upsert(req.user.sub, dto);
+    return this.profiles.upsert(req.user.sub, req.user.role, dto);
   }
 
   @Put('profile/availability')

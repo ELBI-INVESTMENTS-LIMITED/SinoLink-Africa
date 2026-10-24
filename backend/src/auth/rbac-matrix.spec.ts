@@ -86,6 +86,7 @@ describe('role-by-endpoint matrix', () => {
     const BOTH = [...BUYER, ...SOURCING_PROVIDER];
     expect(m).toEqual({
       'GET /orders': BOTH,
+      'GET /orders/summary': BOTH,
       'GET /orders/:id': BOTH,
       'POST /orders/:id/pay': BUYER,
       'GET /orders/:id/delivery-code': BUYER,

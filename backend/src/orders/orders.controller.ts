@@ -54,6 +54,12 @@ export class OrdersController {
     return this.orders.list(req.user.sub, q.limit ?? 20, q.cursor);
   }
 
+  // Declared before :id so "summary" is not read as an order id.
+  @Get('summary')
+  summary(@Req() req: any) {
+    return this.orders.summary(req.user.sub, req.user.role);
+  }
+
   @Get(':id')
   get(@Req() req: any, @Param('id') id: string) {
     return this.orders.get(req.user.sub, id);
