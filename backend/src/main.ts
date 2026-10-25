@@ -27,6 +27,12 @@ async function bootstrap() {
     new DocumentBuilder().setTitle('SinoLinkAfrica API').setVersion('1.0').addBearerAuth().build(),
   );
   SwaggerModule.setup('api/docs', app, doc);
+  await app.init();
+  // Requests outside /api/v1 never reach Nest's router and would get Express's HTML "Cannot GET" page. Answer them
+  // in the same JSON shape as every other error, so clients and scanners only ever see one format.
+  app.getHttpAdapter().getInstance().use((req: { headers: Record<string, string | string[] | undefined> }, res: { status(code: number): { json(body: unknown): void } }) => {
+    res.status(404).json({ error: { code: 'NOT_FOUND', message: 'Not found.', status: 404, details: [], correlation_id: String(req.headers['x-correlation-id'] ?? ''), retryable: false } });
+  });
   await app.listen(process.env.PORT ?? 3000);
 }
 bootstrap();

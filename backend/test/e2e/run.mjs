@@ -7,9 +7,12 @@ import marketplace from './01-marketplace.mjs';
 import disputes from './02-disputes-payouts.mjs';
 import notifications from './03-notifications-reviews.mjs';
 import reports from './04-reports.mjs';
+import access from './06-access-control.mjs';
 
 await waitForApi();
-for (const [name, scenario] of [['account security', auth], ['verification review', kyc], ['marketplace', marketplace], ['disputes and payouts', disputes], ['notifications and reviews', notifications], ['reports', reports]]) {
+const only = process.env.E2E_ONLY;
+for (const [name, scenario] of [['account security', auth], ['verification review', kyc], ['marketplace', marketplace], ['disputes and payouts', disputes], ['notifications and reviews', notifications], ['reports', reports], ['access control', access]]) {
+  if (only && !name.includes(only)) continue;
   console.log(`\n=== ${name} ===`);
   await scenario();
 }
