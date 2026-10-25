@@ -1,6 +1,6 @@
 // Provider verification as compliance staff do it: queue, claim, document viewing, decisions, and what each decision
 // unlocks. Documents are rows with a known scan result; no object storage is needed to review them.
-import { adminLogin, call, check, ensureAdmin, sql, wait } from './lib.mjs';
+import { adminLogin, call, check, ensureAdmin, eventually, sql } from './lib.mjs';
 
 const tag = Date.now().toString().slice(-6);
 
@@ -66,7 +66,8 @@ export default async function run() {
   check('asking for more information is allowed', info.status === 200 && info.body.status === 'MORE_INFO_REQUESTED', JSON.stringify(info.body));
 
   // ---------- consequences: notifications and the audit trail ----------
-  await wait(2500); // notifications come from the outbox relay; audit entries are chained by the background writer
+  // Notifications come from the outbox relay and audit entries from the background chain writer.
+  await eventually(() => Number(sql(`SELECT count(*) FROM "AuditLog" WHERE action='KYC_REQUEST_INFO' AND "entityId"='${c2.caseId}'`)) === 1 && Number(sql(`SELECT count(*) FROM "Notification" WHERE "userId"='${bad.id}' AND type='kyc.info_requested'`)) === 1);
   check('the approved provider was notified', Number(sql(`SELECT count(*) FROM "Notification" WHERE "userId"='${good.id}' AND type='kyc.approved'`)) === 1);
   check('the provider asked for more information was notified', Number(sql(`SELECT count(*) FROM "Notification" WHERE "userId"='${bad.id}' AND type='kyc.info_requested'`)) === 1);
   const audited = (action) => Number(sql(`SELECT count(*) FROM "AuditLog" WHERE action='${action}' AND "entityId" IN ('${c1.caseId}','${c1.docId}','${c2.caseId}')`));

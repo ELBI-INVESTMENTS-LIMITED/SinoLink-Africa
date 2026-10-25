@@ -18,6 +18,17 @@ export const ExcelJS = require('exceljs');
 
 export const API = process.env.API_URL ?? 'http://localhost:3100/api/v1';
 export const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+
+// Background work (the outbox relay, the audit writer, the delivery worker) finishes on its own schedule, and slower on a
+// busy machine. Wait for the thing to happen, up to a limit, instead of sleeping a fixed time and hoping.
+export async function eventually(fn, timeoutMs = 30_000, everyMs = 400) {
+  const until = Date.now() + timeoutMs;
+  for (;;) {
+    const v = await fn();
+    if (v || Date.now() >= until) return v;
+    await wait(everyMs);
+  }
+}
 export { randomUUID };
 
 const psqlArgs = ['-tA', '-F', '|', '-v', 'ON_ERROR_STOP=1'];

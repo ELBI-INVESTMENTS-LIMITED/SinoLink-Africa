@@ -1,5 +1,5 @@
 // Notification centre, preferences, devices and delivery, blind reviews and reputation, summaries, language.
-import { call, check, randomUUID, sql, wait } from './lib.mjs';
+import { call, check, eventually, randomUUID, sql } from './lib.mjs';
 
 export default async function run() {
   // The newest completed order from the marketplace script
@@ -36,7 +36,7 @@ export default async function run() {
   const msgRow = sql(`SELECT t.id FROM "Thread" t WHERE t."providerId"=(SELECT "providerId" FROM "Order" WHERE id='${orderId}') ORDER BY t."createdAt" DESC LIMIT 1`);
   const sent = await call('POST', `/threads/${msgRow}/messages`, { token: B, idem: true, body: { body: 'Thanks, received the panels' } });
   check('send a message to trigger a push', sent.status === 201, JSON.stringify(sent.body));
-  await wait(4500);
+  await eventually(() => sql(`SELECT count(*) FROM "NotificationDelivery" WHERE destination='${token}' AND status='SENT'`) !== '0');
   const d = sql(`SELECT d.channel||' '||d.status||' '||d.attempts FROM "NotificationDelivery" d JOIN "Notification" n ON n.id=d."notificationId" WHERE d.destination='${token}' ORDER BY n."createdAt" DESC LIMIT 1`);
   check('push queued then sent by the delivery worker (stub adapter)', d === 'PUSH SENT 1' || d === 'PUSH PENDING 0', d);
   check('device token moves to a new account on re-register', (await call('POST', '/devices', { token: B, body: { token, platform: 'android' } })).status === 204 && sql(`SELECT "userId"=(SELECT id FROM "User" WHERE phone='${buyerPhone}') FROM "DeviceToken" WHERE token='${token}'`) === 't');
@@ -45,7 +45,7 @@ export default async function run() {
   // retry: force a failing delivery and watch it back off
   sql(`INSERT INTO "Notification"(id,"userId",category,type,title,body,"dedupeKey") SELECT gen_random_uuid(),id,'ORDERS','test','T','B','retry-'||gen_random_uuid() FROM "User" WHERE phone='${buyerPhone}'`);
   sql(`INSERT INTO "NotificationDelivery"(id,"notificationId",channel,destination,status,attempts,"nextAttemptAt") SELECT gen_random_uuid(),id,'SMS','+254700000000','PENDING',0,now() FROM "Notification" WHERE type='test' ORDER BY "createdAt" DESC LIMIT 1`);
-  await wait(17000);
+  await eventually(() => sql(`SELECT count(*) FROM "NotificationDelivery" WHERE destination='+254700000000' AND status='SENT'`) !== '0', 60_000);
   const r = sql(`SELECT status||' '||attempts||' '||("nextAttemptAt" > now() + interval '30 seconds') FROM "NotificationDelivery" WHERE destination='+254700000000'`);
   check('a queued SMS is sent by the delivery worker (console adapter, never a real provider)', r.startsWith('SENT 1'), r);
 
@@ -70,7 +70,7 @@ export default async function run() {
   check('reputation totals and Bayesian score stored', /^1 5 375 \d+$/.test(rep), rep);
   const pub = await call('GET', `/providers/${provId}`, { token: B });
   check('public provider profile carries rating and completed orders', pub.status === 200 && pub.body.completedOrders >= 1 && pub.body.rating.count === 1, JSON.stringify(pub.body));
-  await wait(2500); // notifications are created by the outbox relay, which polls about once a second
+  await eventually(() => Number(sql(`SELECT count(*) FROM "Notification" WHERE type='review.received' AND "userId"='${provId}'`)) >= 1);
   check('provider got a review notification', Number(sql(`SELECT count(*) FROM "Notification" WHERE type='review.received' AND "userId"='${provId}'`)) >= 1);
   const buyerId = sql(`SELECT "buyerId" FROM "Order" WHERE id='${orderId}'`);
   check('reviews written about a buyer are not public', (await call('GET', `/providers/${buyerId}/reviews`, { token: S })).status === 404);
@@ -86,7 +86,7 @@ export default async function run() {
   check('buyer cannot choose Chinese', (await call('PUT', '/profile', { token: B, body: { displayName: 'Amina', countryCode: 'KE', locale: 'zh' } })).status === 400);
   check('provider can choose Chinese', (await call('PUT', '/profile', { token: S, body: { displayName: 'Shenzhen Solar', countryCode: 'CN', locale: 'zh' } })).status === 200);
   await call('POST', `/threads/${msgRow}/messages`, { token: B, idem: true, body: { body: 'One more thing' } });
-  await wait(3500);
+  await eventually(() => sql(`SELECT title FROM "Notification" WHERE "userId"='${provId}' AND type='message.sent' ORDER BY "createdAt" DESC LIMIT 1`) === '新消息');
   check('provider notified in Chinese', sql(`SELECT title FROM "Notification" WHERE "userId"='${provId}' AND type='message.sent' ORDER BY "createdAt" DESC LIMIT 1`) === '新消息');
 
 }

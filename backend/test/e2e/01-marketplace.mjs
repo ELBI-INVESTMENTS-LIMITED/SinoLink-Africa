@@ -1,6 +1,6 @@
 // Registration, KYC, request, routing, quotation, chat, accept, payment webhook, shipping, delivery, completion, dispute freeze.
 import { createHmac } from 'node:crypto';
-import { call, check, sql } from './lib.mjs';
+import { call, check, eventually, sql } from './lib.mjs';
 
 export default async function run() {
   const suffix = Date.now().toString().slice(-6);
@@ -61,7 +61,8 @@ export default async function run() {
   check('publish needs idempotency key', (await call('POST', `/requests/${reqId}/publish`, { token: B.token })).status === 400);
   const pubr = await call('POST', `/requests/${reqId}/publish`, { token: B.token, idem: true });
   check('publish', pubr.status === 200 && pubr.body.status === 'OPEN', JSON.stringify(pubr.body));
-  await new Promise((r) => setTimeout(r, 3500)); // outbox relay -> routing worker
+  // The outbox relay hands the event to the routing worker within about a second.
+  await eventually(async () => (await call('GET', '/inbox', { token: S.token })).body.items?.length >= 1);
   const inbox = await call('GET', '/inbox', { token: S.token });
   check('request routed to supplier inbox', inbox.status === 200 && inbox.body.items?.length === 1, JSON.stringify(inbox.body));
   check('buyer cannot read the inbox', (await call('GET', '/inbox', { token: B.token })).status === 403);
@@ -142,7 +143,7 @@ export default async function run() {
   // --- dispute path on a second order ---
   const rq2 = await call('POST', '/requests', { token: B.token, body: { title: 'Dispute test item', description: 'second order for dispute path', quantity: 1, currency: 'USD', destinationCountry: 'KE' } });
   await call('POST', `/requests/${rq2.body.id}/publish`, { token: B.token, idem: true });
-  await new Promise((r) => setTimeout(r, 3500));
+  await eventually(async () => (await call('GET', '/inbox', { token: S.token })).body.items?.some((i) => i.requestId === rq2.body.id));
   const q2 = await call('POST', `/inbox/${rq2.body.id}/quotation`, { token: S.token, idem: true, body: { currency: 'USD', itemMinor: '5000', shippingMinor: '0', otherMinor: '0', leadTimeDays: 3, validUntil: new Date(Date.now() + 864e5).toISOString() } });
   const acc2 = await call('POST', `/quotations/${q2.body.id}/accept`, { token: B.token, idem: true, body: { version: 1 } });
   const o2 = acc2.body.id;

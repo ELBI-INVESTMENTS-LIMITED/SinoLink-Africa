@@ -1,5 +1,5 @@
 // Every report, role and format, figures checked against the database, reconciliation, injection safety.
-import { adminLogin, API, check, ensureAdmin, ExcelJS, get, sql, wait } from './lib.mjs';
+import { adminLogin, API, check, ensureAdmin, eventually, ExcelJS, get, sql } from './lib.mjs';
 
 export default async function run() {
   const FROM = new Date(Date.now() - 300 * 86_400_000).toISOString().slice(0, 10);
@@ -69,7 +69,8 @@ export default async function run() {
   check('reconciliation runs and reports a result', typeof rec.note === 'string');
 
   // --- audit trail and validation ---
-  await wait(1500); // audit entries are chained by a background writer within about half a second
+  // Audit entries are chained by a background writer within about half a second.
+  await eventually(() => Number(sql(`SELECT count(*) FROM "AuditLog" WHERE action='REPORT_EXPORTED'`)) >= 24);
   check('exports were audited', Number(sql(`SELECT count(*) FROM "AuditLog" WHERE action='REPORT_EXPORTED'`)) >= 24);
   check('bad date rejected', (await get('/admin/reports/sales?from=2026-02-31', T.super)).status === 400);
   check('range over a year rejected', (await get('/admin/reports/sales?from=2024-01-01&to=2026-10-01', T.super)).status === 400);

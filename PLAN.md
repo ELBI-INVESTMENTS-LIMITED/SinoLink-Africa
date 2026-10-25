@@ -9,7 +9,7 @@ Updated 2026-10-25. Phases 0 to 5 are built. Phase 6 (hardening and release) is 
 
 | Phase | State |
 |---|---|
-| 0 Repo and CI | Done. CI runs lint, typecheck, unit tests, an **end-to-end suite against a real database** (~240 checks), image builds with vulnerability scans, secret scan, SAST |
+| 0 Repo and CI | Done. CI runs lint, typecheck, unit tests, an **end-to-end suite against a real database** (250+ checks), image builds with vulnerability scans, secret scan, SAST |
 | 1 Platform core | Done: error envelope, idempotency, pagination, outbox, audit (tamper-evident chain), config store, adapters, account security |
 | 2 Identity, profiles, KYC | Done, backend, admin and mobile |
 | 3 Requests, quotations, messaging | Done, backend, admin fee rules and mobile |
