@@ -2,6 +2,7 @@ import 'package:dio/dio.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/api/api_client.dart';
 import '../../core/api/token_store.dart';
+import '../../core/auth/flavor.dart';
 import '../../core/auth/role.dart';
 
 final tokenStoreProvider = Provider((_) => TokenStore());
@@ -45,6 +46,15 @@ class AuthController extends Notifier<AuthState> {
     });
     final role = Role.parse(res.data['role'] as String?);
     if (role == null) throw StateError('unsupported role');
+    if (!roleAllowedInFlavor(role, currentFlavor)) {
+      // Signing in worked on the server, so end that session rather than leave it open, and keep nothing locally.
+      try {
+        await ref.read(dioProvider).post('/auth/logout', options: Options(headers: {'Authorization': 'Bearer ${res.data['accessToken']}'}));
+      } on DioException {
+        // the session expires on its own; the account is still kept out of this app
+      }
+      throw WrongAppException(currentFlavor!);
+    }
     await store.write(Tokens(
       access: res.data['accessToken'] as String,
       refresh: res.data['refreshToken'] as String,

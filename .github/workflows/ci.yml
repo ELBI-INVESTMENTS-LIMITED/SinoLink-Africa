@@ -190,6 +190,39 @@ jobs:
       - run: flutter analyze
       - run: flutter test
 
+  # Builds both Android apps (debug and release) and inspects what actually ships: permissions, backups, cleartext
+  # rules, debuggable flag. A plugin update that quietly adds a permission fails here, not in a store review.
+  android:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: mobile
+    steps:
+      - uses: actions/checkout@v4
+      # The build uses Android Gradle Plugin 8.x with Gradle 8.14, which needs JDK 17 (not a newer default).
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+      - run: flutter pub get
+      - run: flutter gen-l10n
+      - name: Build both flavours, debug and release
+        run: |
+          for flavor in buyer partner; do
+            flutter build apk --debug --flavor "$flavor"
+            flutter build apk --release --flavor "$flavor" --dart-define=API_BASE_URL=https://api.example.com/api/v1 --obfuscate --split-debug-info="build/symbols/$flavor"
+          done
+      - name: Inspect the built apps
+        run: |
+          for flavor in buyer partner; do
+            ../ops/check-apk.sh "build/app/outputs/flutter-apk/app-$flavor-release.apk" release
+            ../ops/check-apk.sh "build/app/outputs/flutter-apk/app-$flavor-debug.apk" debug
+          done
+
   secrets-scan:
     runs-on: ubuntu-latest
     permissions:

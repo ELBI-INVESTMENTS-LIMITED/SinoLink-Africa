@@ -212,5 +212,7 @@
   "language": "Language",
   "downloadReceipt": "Download receipt",
   "downloadStatement": "Download sale statement",
-  "receiptFailed": "Could not open the receipt. Try again."
+  "receiptFailed": "Could not open the receipt. Try again.",
+  "wrongAppBuyer": "This is the SinoLink buyer app. Providers sign in with the SinoLink Partner app.",
+  "wrongAppPartner": "This is the SinoLink Partner app for providers. Buyers sign in with the SinoLink app."
 }

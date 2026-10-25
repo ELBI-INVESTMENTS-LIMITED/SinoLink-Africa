@@ -1,10 +1,11 @@
 # Mobile security checklist (OWASP MASVS v2, Level 1)
 
 Status of the Android apps against MASVS L1. "Done" means it is in the code and checked; "Open" means it still has to
-happen. The `android/` project now exists with two flavours (Buyer and Partner), a hardened manifest and release signing
-configuration. It was written on a machine without the Android command-line tools, so **those items are done in the
-configuration but not yet verified on a built, signed bundle**. Re-run this checklist on the first release candidate
-(see the verification steps at the end) and before the penetration test.
+happen. The `android/` project exists with two flavours (Buyer and Partner), a hardened manifest and release signing
+configuration. On 2026-10-25 the debug and release builds of both flavours were built and **their merged manifests and
+network configuration were inspected with `aapt2`**; those results are marked "verified on the built app" below.
+What could not be checked without a device (screenshot blocking) or a signing key (a signed bundle) is marked as such.
+Re-run the verification steps at the end on each release candidate and before the penetration test.
 
 ## MASVS-STORAGE
 
@@ -13,8 +14,8 @@ configuration but not yet verified on a built, signed bundle**. Re-run this chec
 | Sensitive data is not stored in plain text | Done | Access and refresh tokens live in `flutter_secure_storage` (Android Keystore backed): `mobile/lib/core/api/token_store.dart`. Nothing else secret is persisted; the delivery code is derived on the server and fetched on demand |
 | Sensitive data is not written to logs | Done | No `print` / `debugPrint` in `mobile/lib`. API errors surface as codes, never bodies |
 | Sensitive data is not shared with other apps (clipboard) | Done | The delivery code has no copy button (`order_detail_screen.dart`) |
-| Sensitive data is excluded from backups | Configured, verify on build | `allowBackup="false"`, `fullBackupContent` and `dataExtractionRules` exclude everything: `android/app/src/main/AndroidManifest.xml`, `res/xml/backup_rules.xml`, `res/xml/data_extraction_rules.xml` |
-| Sensitive data is hidden from screenshots and the recents list | Configured, verify on device | `FLAG_SECURE` through `MainActivity.kt` and `lib/core/secure_screen.dart`; applied to the KYC screen and the order screen (address, delivery code). Behaviour of the wrapper is unit-tested (`test/secure_screen_test.dart`); the native flag needs a device check |
+| Sensitive data is excluded from backups | Done, verified on the built app (release and debug) | `allowBackup="false"`, `fullBackupContent` and `dataExtractionRules` exclude everything: `android/app/src/main/AndroidManifest.xml`, `res/xml/backup_rules.xml`, `res/xml/data_extraction_rules.xml` |
+| Sensitive data is hidden from screenshots and the recents list | Configured, **needs a device check** | `FLAG_SECURE` through `MainActivity.kt` and `lib/core/secure_screen.dart`; applied to the KYC screen and the order screen (address, delivery code). Behaviour of the wrapper is unit-tested (`test/secure_screen_test.dart`); the native flag needs a device check |
 | Files picked for upload are not kept | Done | Documents are read into memory, uploaded to storage with a presigned policy and not written to app storage. Receipts are written to the app's temporary folder, which the OS may clear |
 
 ## MASVS-CRYPTO
@@ -39,7 +40,7 @@ configuration but not yet verified on a built, signed bundle**. Re-run this chec
 
 | Control | Status | Evidence |
 |---|---|---|
-| All traffic uses TLS | Done | `requireSecureBaseUrl` makes a release build refuse a non-https `API_BASE_URL` at start-up (`api_client.dart`, `test/secure_url_test.dart`). The manifest sets `usesCleartextTraffic="false"` with a network security config that trusts system authorities only; the plain-http exception for the emulator exists in the **debug** source set only |
+| All traffic uses TLS | Done, verified on the built app | `requireSecureBaseUrl` makes a release build refuse a non-https `API_BASE_URL` at start-up (`api_client.dart`, `test/secure_url_test.dart`). The built release app has `usesCleartextTraffic=false` and a network security config with `cleartextTrafficPermitted=false` and no domain exceptions; the emulator exception (10.0.2.2, localhost) is present in the debug build only. The release build also contains no trace of the development URL |
 | The app does not trust user-installed or bad certificates | Done | No custom `badCertificateCallback` or trust overrides; the platform defaults apply |
 | Certificate pinning | Not required at L1 (L2) | Decide with the client; if added, pin two keys and plan rotation |
 | The upload host never receives our token | Done | Presigned uploads use a separate HTTP client with no auth header (`presigned_upload.dart`) |
@@ -48,8 +49,8 @@ configuration but not yet verified on a built, signed bundle**. Re-run this chec
 
 | Control | Status | Evidence / task |
 |---|---|---|
-| Minimal permissions | Configured, verify on build | Only `INTERNET` is requested; files come from the system picker. Plugins can add permissions when merged, so check the merged manifest (verification step 1) |
-| No exported components without need | Configured, verify on build | The launcher activity is the only exported component the app declares; plugins may add providers, so check the merged manifest |
+| Minimal permissions | Done, verified on the built app | The merged manifest asked for `READ_EXTERNAL_STORAGE` and `READ_MEDIA_IMAGES/VIDEO/AUDIO` because `file_picker` declares them. They are removed in `AndroidManifest.xml` (`tools:node="remove"`); the system picker needs none. The built release app now requests only `INTERNET` (plus AndroidX's own signature-level receiver permission) |
+| No exported components without need | Done, verified on the built app | Two exported components: the launcher activity, and AndroidX's `ProfileInstallReceiver`, which only the system shell can trigger (protected by the `DUMP` permission). All providers are not exported |
 | Deep links validated | Done (none) | The app registers no deep links yet. Add validation with them |
 | WebViews are safe | Done (none) | The app has no WebView. Payment checkout opens in the system browser (`url_launcher`, external application) |
 | UI does not leak data through overlays | **Open** | Covered by the `FLAG_SECURE` task above |
@@ -60,7 +61,7 @@ configuration but not yet verified on a built, signed bundle**. Re-run this chec
 |---|---|---|
 | Dependencies are tracked and updated | Done | Dependabot, `npm audit` and image scanning in CI. Add `flutter pub outdated` review to the release checklist |
 | Input is validated | Done | The server validates everything; the app validates for convenience only. Amounts are parsed to integer minor units (`core/money.dart`, tested) |
-| Release build is not debuggable | Configured | Release is non-debuggable by default; shrinking is on; the release procedure uses `--obfuscate --split-debug-info` (`docs/runbooks/mobile-release.md`) |
+| Release build is not debuggable | Done, verified on the built app | Release is non-debuggable by default; shrinking is on; the release procedure uses `--obfuscate --split-debug-info` (`docs/runbooks/mobile-release.md`) |
 | Errors do not expose internals | Done | Server errors use a stable envelope with codes; the app maps them to messages |
 
 ## MASVS-RESILIENCE

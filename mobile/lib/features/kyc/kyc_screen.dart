@@ -2,6 +2,7 @@ import 'package:dio/dio.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../core/secure_screen.dart';
 import '../../core/api/presigned_upload.dart';
 import '../../l10n/app_localizations.dart';
 import '../auth/auth_controller.dart';
@@ -58,8 +59,11 @@ class _KycScreenState extends ConsumerState<KycScreen> {
     }
   }
 
+  // Identity documents: hidden from screenshots, screen recording and the recent-apps preview while open.
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => SecureScreen(child: _buildContent(context));
+
+  Widget _buildContent(BuildContext context) {
     final l = AppLocalizations.of(context);
     final kycCase = ref.watch(kycCaseProvider);
     final checklist = ref.watch(kycChecklistProvider);

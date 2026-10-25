@@ -1,18 +1,30 @@
 import 'package:dio/dio.dart';
+import 'package:flutter/foundation.dart';
 import 'token_store.dart';
 
 /// 10.0.2.2 is the host machine from the Android emulator.
 /// Override with: flutter run --dart-define=API_BASE_URL=https://api.example.com/api/v1
 const apiBaseUrl = String.fromEnvironment('API_BASE_URL', defaultValue: 'http://10.0.2.2:3000/api/v1');
 
+/// A release build must talk to the API over TLS only (MASVS-NETWORK-1). Debug builds may use plain http so the
+/// Android emulator can reach a local server. Returns the URL unchanged, or throws so a misconfigured release fails
+/// at start-up instead of sending tokens in the clear.
+String requireSecureBaseUrl(String url, {required bool release}) {
+  final uri = Uri.tryParse(url);
+  if (uri == null || !uri.hasAuthority) throw StateError('API_BASE_URL is not a valid URL');
+  if (release && uri.scheme != 'https') throw StateError('Release builds require an https API_BASE_URL');
+  return url;
+}
+
 /// Dio client that attaches the access token and transparently rotates the refresh token on 401.
 Dio buildDio(TokenStore store, {void Function()? onSessionExpired}) {
+  final baseUrl = requireSecureBaseUrl(apiBaseUrl, release: kReleaseMode);
   final dio = Dio(BaseOptions(
-    baseUrl: apiBaseUrl,
+    baseUrl: baseUrl,
     connectTimeout: const Duration(seconds: 15),
     receiveTimeout: const Duration(seconds: 30),
   ));
-  final refreshDio = Dio(BaseOptions(baseUrl: apiBaseUrl));
+  final refreshDio = Dio(BaseOptions(baseUrl: baseUrl));
   Future<bool>? refreshing;
 
   Future<bool> refresh() async {

@@ -15,7 +15,7 @@ Updated 2026-10-25. Phases 0 to 5 are built. Phase 6 (hardening and release) is 
 | 3 Requests, quotations, messaging | Done, backend, admin fee rules and mobile |
 | 4 Orders, payments, escrow, disputes | Done against a **stub** payment gateway. Missing: real gateway, logistics partner quotes, admin Orders page, KYC expiry job |
 | 5 Notifications, reviews, reports | Done, with exports and ledger reconciliation. Missing: real push (needs Firebase), the optional catalogue and AI assistant |
-| 6 Hardening and release | Done: Docker images, load tests and the first bottleneck fix, backup and restore drill, runbooks, security checklist, Terraform (written, not applied), Android project with Buyer/Partner flavours. **Open:** apply Terraform to staging, penetration test and ZAP scan on staging, first signed bundle, consent screens in the app, real malware scanner, replication/WAF in the infrastructure |
+| 6 Hardening and release | Done and verified: Docker images (run and tested), load tests and the audit bottleneck fix, backup and restore drill, runbooks, access-control and account-security tests, first ZAP scan, Terraform (validates; not applied), Android project with Buyer/Partner flavours (debug and release APKs built and inspected). **Open:** apply Terraform to staging, penetration test and ZAP scans on staging, first signed bundle (needs an upload key) and on-device checks, consent screens in the app, real malware scanner, replication/WAF in the infrastructure |
 
 ### Decisions that still need the client
 

@@ -4,9 +4,20 @@ One codebase, two apps: **SinoLink** (buyers, flavour `buyer`, id `africa.sinoli
 (providers, flavour `partner`, id `africa.sinolink.partner`). Each has its own store listing. An account signs in only
 to its own app: the other app signs it straight back out and says where to go (`lib/core/auth/flavor.dart`).
 
-> **Status.** The Android project, flavours, hardened manifest and signing configuration are in place. They were
-> written on a machine without the Android command-line tools, so check the first `flutter build appbundle` on a build
-> machine and fix whatever it reports before relying on this page.
+> **Status.** The Android project, flavours, hardened manifest and signing configuration are in place. Debug and
+> release **APKs of both flavours have been built** and their manifests inspected (see the MASVS checklist). A signed
+> `.aab` has not been produced yet because no upload key exists; do that on the first release candidate.
+
+## Build requirements
+
+- **JDK 17** for Gradle. The project uses Android Gradle Plugin 8.11 with Gradle 8.14, which do not run on Java 25. If
+  Flutter picks up a newer Java, either run `flutter config --jdk-dir=<JDK 17 path>` or, for one command, set
+  `GRADLE_OPTS=-Dorg.gradle.java.home="<JDK 17 path>"`.
+- **Android Gradle Plugin 8.x, not 9.** `file_picker` leaves Kotlin compilation to AGP 9's built-in Kotlin, which
+  Flutter's template switches off, so on AGP 9 its classes were never compiled and the build failed. Move to AGP 9 only
+  when every plugin supports it.
+- The first build downloads Gradle, the Android SDK platform and the NDK (several GB, 10 to 40 minutes on a slow link).
+  Cache `~/.gradle` and the SDK in CI.
 
 ## One-time set-up
 
@@ -67,4 +78,5 @@ Run the checks at the end of `docs/security/masvs-l1-checklist.md` on the **sign
 - Push notifications (Firebase): add `google-services.json` per flavour and the Firebase plugin; the API side
   (device tokens, delivery worker) is ready. Until then Partner users rely on the in-app notification list and email.
 - Fonts and icons per flavour (both use the default launcher icon for now).
+- A signed bundle and the on-device checks (screenshot blocking, picking files on a low-end phone without the removed storage permissions).
 - iOS: out of scope for Phase 1.

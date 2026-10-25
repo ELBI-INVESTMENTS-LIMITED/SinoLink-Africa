@@ -62,6 +62,7 @@ Test names: `unit` = Jest in `backend/src/**/*.spec.ts`, `e2e` = `backend/test/e
 | Purchase history and earnings | `orders/order-summary.ts` | unit `order-summary.spec.ts`; e2e `03` |
 | Reports and exports (CSV, XLSX, PDF), reconciliation | `backend/src/reports` | unit `report-format.spec.ts`, `reports.service.spec.ts`; e2e `04` (figures vs database, injection safety) |
 | Receipts | `orders/receipt.ts` | unit `receipt.spec.ts`, `orders.service.spec.ts` |
+| Access control on other users' data (BRL-04, FR-AUTH-05) | every controller; ownership checks in the services (for example `owned()` in `requests.service.ts`, `load()` in `orders.service.ts`) | e2e `06-access-control`: 36 routes tried by a stranger buyer and an unrelated supplier, all answer 404, nothing changes |
 | Audit trail, tamper-evident (FR-AUD) | `backend/src/audit` | unit `hash-chain.spec.ts`, `audit.service.spec.ts`; e2e `02` (chain verifies after the run) |
 | Idempotency, error envelope, pagination, outbox | `backend/src/common`, `backend/src/events` | unit `idempotency.interceptor.spec.ts`, `error.filter.spec.ts`, `event-bus.spec.ts` |
 | Consent records | `backend/src/legal`, `auth.service.ts` | unit `legal.spec.ts`; e2e `01` |
@@ -76,7 +77,7 @@ Not built or not verified, so that nobody assumes otherwise:
 - A real malware scanner (a stub marks every file clean).
 - Logistics partner quotes; admin Orders page; KYC document-expiry job (FR-KYC-08) and buyer verification (FR-KYC-09).
 - Self-service recovery for an administrator's lost authenticator.
-- Android project (`android/`), Buyer and Partner flavours, signing, and the MASVS items that depend on it (see `docs/security/masvs-l1-checklist.md`).
+- A signed release bundle and on-device checks (screenshot blocking, file picking). The Android project, the Buyer and Partner flavours and the hardened manifest exist and were built and inspected (see `docs/security/masvs-l1-checklist.md`, `docs/runbooks/mobile-release.md`).
 - Admin UI tests and mobile widget/device tests; automated test of WebSocket delivery.
-- Penetration test and OWASP ZAP scan against staging (needs a deployed environment).
+- Penetration test, and ZAP scans against staging with provider and administrator tokens. A first authenticated ZAP scan of a local API found nothing above Low (`docs/security/dast.md`).
 - The optional catalogue and AI assistant.

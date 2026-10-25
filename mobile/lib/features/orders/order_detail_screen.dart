@@ -3,8 +3,8 @@ import 'dart:io';
 import 'package:dio/dio.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../core/secure_screen.dart';
 import 'package:open_filex/open_filex.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -239,8 +239,11 @@ class _OrderDetailScreenState extends ConsumerState<OrderDetailScreen> {
     });
   }
 
+  // Hidden from screenshots, screen recording and the recent-apps preview while open (MASVS-PLATFORM).
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => SecureScreen(child: _buildContent(context));
+
+  Widget _buildContent(BuildContext context) {
     final l = AppLocalizations.of(context);
     final detail = ref.watch(orderDetailProvider(widget.id));
     final currencies = ref.watch(currenciesProvider).value;
@@ -305,7 +308,7 @@ class _OrderDetailScreenState extends ConsumerState<OrderDetailScreen> {
                           ? OutlinedButton(onPressed: _busy ? null : _showCode, child: Text(l.showCode))
                           : Row(children: [
                               Text(_code!, style: Theme.of(context).textTheme.headlineMedium?.copyWith(letterSpacing: 4)),
-                              IconButton(icon: const Icon(Icons.copy), onPressed: () => Clipboard.setData(ClipboardData(text: _code!))),
+                              // No copy button: anything on the clipboard can be read by other apps (MASVS-STORAGE-2).
                             ]),
                     ]),
                   ),

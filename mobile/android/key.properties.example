@@ -1,0 +1,7 @@
+# Copy to key.properties (git-ignored) on the machine or CI job that builds releases. Never commit the real file or the keystore.
+# Create the upload key once:
+#   keytool -genkeypair -v -keystore upload-keystore.jks -storetype JKS -keyalg RSA -keysize 2048 -validity 10000 -alias upload
+storeFile=/secure/path/upload-keystore.jks
+storePassword=CHANGE-ME
+keyAlias=upload
+keyPassword=CHANGE-ME
