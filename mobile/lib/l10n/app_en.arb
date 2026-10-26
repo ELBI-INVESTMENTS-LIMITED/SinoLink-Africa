@@ -314,5 +314,34 @@
         "type": "int"
       }
     }
+  },
+  "forgotPassword": "Forgot password?",
+  "resetTitle": "Reset password",
+  "resetIntro": "We will send a reset code to this contact. The code expires in 10 minutes.",
+  "sendResetCode": "Send reset code",
+  "resetCodeSent": "Code sent. Check your messages, then enter the code below.",
+  "newPassword": "New password",
+  "resetPasswordAction": "Reset password",
+  "passwordChanged": "Password changed. Log in with your new password.",
+  "backToLogin": "Back to log in",
+  "settings": "Settings",
+  "languageEnglish": "English",
+  "notifyBy": "Notify me by",
+  "signedInDevices": "Signed-in devices",
+  "thisPhone": "This phone",
+  "activeNow": "Active now",
+  "signOutOthers": "Sign out other devices",
+  "othersSignedOut": "Other devices signed out.",
+  "noOtherDevices": "No other devices are signed in.",
+  "signedInSince": "Signed in {date}",
+  "statements": "Statements and receipts",
+  "receiptPdf": "Receipt (PDF)",
+  "noStatementsYet": "Paid orders appear here with their receipts.",
+  "@signedInSince": {
+    "placeholders": {
+      "date": {
+        "type": "String"
+      }
+    }
   }
 }

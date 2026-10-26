@@ -1,12 +1,8 @@
-import 'dart:io';
-
 import 'package:dio/dio.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/secure_screen.dart';
-import 'package:open_filex/open_filex.dart';
-import 'package:path_provider/path_provider.dart';
 import 'package:url_launcher/url_launcher.dart';
 import '../../core/api/api_client.dart';
 import '../../core/api/presigned_upload.dart';
@@ -16,6 +12,7 @@ import '../auth/auth_controller.dart';
 import '../profile/profile_repository.dart';
 import '../requests/requests_repository.dart';
 import 'orders_repository.dart';
+import 'receipt.dart';
 import 'orders_screen.dart';
 
 /// One order, with the actions the viewer's side may take at this stage. The server decides what is allowed;
@@ -162,21 +159,14 @@ class _OrderDetailScreenState extends ConsumerState<OrderDetailScreen> {
     ]);
   }
 
-  /// Fetches the PDF receipt (buyer) or sale statement (provider) and opens it in the device's viewer.
+  /// Opens the PDF receipt (buyer) or sale statement (provider) in the device's viewer.
   Future<void> _receipt() async {
     final l = AppLocalizations.of(context);
     setState(() => _busy = true);
-    try {
-      final r = await ref.read(dioProvider).get<List<int>>('/orders/${widget.id}/receipt', options: Options(responseType: ResponseType.bytes));
-      final name = RegExp(r'filename="([^"]+)"').firstMatch(r.headers.value('content-disposition') ?? '')?.group(1) ?? 'receipt-${widget.id.substring(0, 8)}.pdf';
-      final file = File('${(await getTemporaryDirectory()).path}/$name');
-      await file.writeAsBytes(r.data!, flush: true);
-      await OpenFilex.open(file.path, type: 'application/pdf');
-    } catch (_) {
-      if (mounted) _toast(l.receiptFailed);
-    } finally {
-      if (mounted) setState(() => _busy = false);
-    }
+    final ok = await openReceipt(ref, widget.id);
+    if (!mounted) return;
+    setState(() => _busy = false);
+    if (!ok) _toast(l.receiptFailed);
   }
 
   Future<void> _dispute() async {

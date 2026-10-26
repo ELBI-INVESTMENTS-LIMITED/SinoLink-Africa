@@ -18,6 +18,13 @@ final meProvider = FutureProvider<Json>((ref) async {
   return Map<String, dynamic>.from(r.data as Map);
 });
 
+/// Devices this account is signed in on.
+final sessionsProvider = FutureProvider.autoDispose<List<Json>>((ref) async {
+  ref.watch(authProvider.select((a) => a.epoch));
+  final r = await ref.watch(dioProvider).get('/auth/sessions');
+  return [for (final x in r.data as List) Map<String, dynamic>.from(x as Map)];
+});
+
 final countriesProvider = FutureProvider<List<Json>>((ref) async {
   final r = await ref.watch(dioProvider).get('/countries');
   return [for (final c in r.data as List) Map<String, dynamic>.from(c as Map)];

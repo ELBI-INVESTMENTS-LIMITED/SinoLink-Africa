@@ -4,12 +4,13 @@ import '../../core/auth/role.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/theme/widgets.dart';
 import '../../l10n/app_localizations.dart';
-import '../auth/auth_controller.dart';
 import '../auth/register_screen.dart' show roleLabel;
 import '../notifications/notifications_screen.dart';
+import '../orders/statements_screen.dart';
 import 'addresses_screen.dart';
 import 'profile_repository.dart';
 import 'profile_screen.dart';
+import 'settings_screen.dart';
 
 /// Profile tab for buyers (design BA-19): who you are, your business and address at a glance, then the places you can go.
 class ProfileHomeScreen extends ConsumerWidget {
@@ -87,15 +88,11 @@ class ProfileHomeScreen extends ConsumerWidget {
               ]),
       ),
       const SizedBox(height: 14),
-      OutlinedButton(onPressed: () => open(ProfileScreen(role: role)), child: Text(l.myProfile)),
+      OutlinedButton(onPressed: () => open(const StatementsScreen()), child: Text(l.statements)),
       const SizedBox(height: 10),
       OutlinedButton(onPressed: () => open(NotificationsScreen(role: role)), child: Text(l.notifications)),
       const SizedBox(height: 10),
-      OutlinedButton(
-        onPressed: () => ref.read(authProvider.notifier).signOut(),
-        style: OutlinedButton.styleFrom(foregroundColor: AppColors.error, side: const BorderSide(color: AppColors.error, width: 2)),
-        child: Text(l.signOut),
-      ),
+      OutlinedButton(onPressed: () => open(const SettingsScreen()), child: Text(l.settings)),
     ]);
   }
 }

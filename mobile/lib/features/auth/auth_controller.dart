@@ -76,6 +76,13 @@ class AuthController extends Notifier<AuthState> {
     await ref.read(dioProvider).post('/auth/verify-otp', data: {'identifier': identifier, 'code': code});
   }
 
+  /// Sends a reset code to the contact. The server answers the same whether or not an account exists.
+  Future<void> forgotPassword(String identifier) => ref.read(dioProvider).post('/auth/forgot-password', data: {'identifier': identifier});
+
+  /// Sets a new password with the code that was sent. Throws a DioException (400 wrong or expired code, 429 too many tries).
+  Future<void> resetPassword({required String identifier, required String code, required String newPassword}) =>
+      ref.read(dioProvider).post('/auth/reset-password', data: {'identifier': identifier, 'code': code, 'newPassword': newPassword});
+
   Future<void> signOut() async {
     try {
       await ref.read(dioProvider).post('/auth/logout');

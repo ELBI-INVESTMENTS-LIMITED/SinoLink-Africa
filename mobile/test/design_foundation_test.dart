@@ -262,7 +262,9 @@ void main() {
       expect(find.text('Tax number on file'), findsOneWidget);
       expect(find.text('Home · Mombasa'), findsOneWidget, reason: 'the default address');
       expect(find.text('Plot 9, Nyali'), findsOneWidget);
-      expect(find.text('Sign out'), findsOneWidget);
+      expect(find.text('Statements and receipts'), findsOneWidget);
+      expect(find.text('Notifications'), findsOneWidget);
+      expect(find.text('Settings'), findsOneWidget);
     });
 
     testWidgets('an individual buyer has no business details', (tester) async {

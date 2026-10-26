@@ -304,5 +304,34 @@
         "type": "int"
       }
     }
+  },
+  "forgotPassword": "忘记密码？",
+  "resetTitle": "重置密码",
+  "resetIntro": "我们会向该联系方式发送重置验证码，验证码 10 分钟内有效。",
+  "sendResetCode": "发送重置验证码",
+  "resetCodeSent": "验证码已发送。请查看消息，然后在下方输入。",
+  "newPassword": "新密码",
+  "resetPasswordAction": "重置密码",
+  "passwordChanged": "密码已更改。请使用新密码登录。",
+  "backToLogin": "返回登录",
+  "settings": "设置",
+  "languageEnglish": "English",
+  "notifyBy": "通知方式",
+  "signedInDevices": "已登录的设备",
+  "thisPhone": "这部手机",
+  "activeNow": "当前使用中",
+  "signOutOthers": "退出其他设备",
+  "othersSignedOut": "其他设备已退出登录。",
+  "noOtherDevices": "没有其他已登录的设备。",
+  "signedInSince": "登录于 {date}",
+  "statements": "对账单和收据",
+  "receiptPdf": "收据（PDF）",
+  "noStatementsYet": "已付款的订单及其收据会显示在这里。",
+  "@signedInSince": {
+    "placeholders": {
+      "date": {
+        "type": "String"
+      }
+    }
   }
 }

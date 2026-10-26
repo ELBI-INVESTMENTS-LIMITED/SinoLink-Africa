@@ -4,6 +4,7 @@ import '../../core/theme/app_theme.dart';
 import '../../core/theme/widgets.dart';
 import '../../l10n/app_localizations.dart';
 import 'auth_controller.dart';
+import 'forgot_password_screen.dart';
 import 'register_screen.dart';
 
 /// Log in (design BA-04): phone or email, password, one filled action.
@@ -67,6 +68,11 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                 FilledButton(
                   onPressed: _busy ? null : _submit,
                   child: _busy ? const SizedBox(height: 20, width: 20, child: CircularProgressIndicator(strokeWidth: 2)) : Text(l.logIn),
+                ),
+                const SizedBox(height: 10),
+                OutlinedButton(
+                  onPressed: _busy ? null : () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => ForgotPasswordScreen(identifier: _id.text.trim()))),
+                  child: Text(l.forgotPassword),
                 ),
                 const SizedBox(height: 8),
                 TextButton(
