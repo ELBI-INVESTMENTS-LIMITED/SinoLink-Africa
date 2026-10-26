@@ -24,6 +24,8 @@ function submittedCase(userId, scan) {
 }
 
 export default async function run() {
+  // This scenario runs before the marketplace one, which would otherwise be the first to create the country.
+  sql(`INSERT INTO "Country"(code,name,active) VALUES ('CN','China',true) ON CONFLICT DO NOTHING`);
   ensureAdmin('kyca@e2e.test', 'ADMIN_COMPLIANCE');
   ensureAdmin('kycb@e2e.test', 'ADMIN_COMPLIANCE');
   ensureAdmin('kycs@e2e.test', 'ADMIN_SUPPORT');
