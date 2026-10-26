@@ -1,6 +1,7 @@
 import { Body, Controller, Get, HttpCode, NotFoundException, Param, Post, Put, Query, Req, UseGuards } from '@nestjs/common';
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 import { JwtGuard, Roles } from '../auth/jwt.guard';
+import { Idempotent } from '../common/idempotency.interceptor';
 import { Actor, AdminService } from './admin.service';
 import { KycAdminService } from './kyc-admin.service';
 import { isResource, MasterDataService } from './master-data.service';
@@ -48,6 +49,7 @@ export class AdminController {
   }
 
   @Post('admins')
+  @Idempotent()
   @Roles('ADMIN_SUPER')
   createAdmin(@Req() req: any, @Body() dto: CreateAdminDto) {
     return this.admin.createAdmin(actor(req), dto);

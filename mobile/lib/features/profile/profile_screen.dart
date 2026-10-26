@@ -1,0 +1,221 @@
+import 'package:file_picker/file_picker.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../core/api/presigned_upload.dart';
+import '../../core/auth/role.dart';
+import '../../l10n/app_localizations.dart';
+import '../auth/auth_controller.dart';
+import 'profile_repository.dart';
+
+/// Used both for first-run onboarding (`onboarding: true`, no back button) and for later edits.
+class ProfileScreen extends ConsumerStatefulWidget {
+  const ProfileScreen({super.key, required this.role, this.onboarding = false});
+  final Role role;
+  final bool onboarding;
+
+  @override
+  ConsumerState<ProfileScreen> createState() => _ProfileScreenState();
+}
+
+class _ProfileScreenState extends ConsumerState<ProfileScreen> {
+  final _form = GlobalKey<FormState>();
+  final _name = TextEditingController();
+  final _business = TextEditingController();
+  final _city = TextEditingController();
+  final _bio = TextEditingController();
+  final _languages = TextEditingController();
+  String? _country;
+  String _availability = 'AVAILABLE';
+  String _locale = 'en';
+  String? _avatarUrl;
+  bool _busy = false;
+  bool _loaded = false;
+
+  @override
+  void dispose() {
+    for (final c in [_name, _business, _city, _bio, _languages]) {
+      c.dispose();
+    }
+    super.dispose();
+  }
+
+  void _fill(Json? p) {
+    if (_loaded || p == null) return;
+    _loaded = true;
+    _name.text = p['displayName'] ?? '';
+    _business.text = p['businessName'] ?? '';
+    _city.text = p['city'] ?? '';
+    _bio.text = p['bio'] ?? '';
+    _languages.text = ((p['languages'] as List?) ?? []).join(', ');
+    _country = p['countryCode'] as String?;
+    _availability = p['availability'] as String? ?? 'AVAILABLE';
+    _locale = p['locale'] as String? ?? 'en';
+    _avatarUrl = p['avatarUrl'] as String?;
+  }
+
+  void _toast(String msg) => ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(msg)));
+
+  String? _opt(TextEditingController c) => c.text.trim().isEmpty ? null : c.text.trim();
+
+  Future<void> _save() async {
+    final l = AppLocalizations.of(context);
+    if (!_form.currentState!.validate()) return;
+    setState(() => _busy = true);
+    try {
+      final dio = ref.read(dioProvider);
+      await dio.put('/profile', data: {
+        'displayName': _name.text.trim(),
+        if (_opt(_business) != null) 'businessName': _opt(_business),
+        'countryCode': _country,
+        if (_opt(_city) != null) 'city': _opt(_city),
+        if (_opt(_bio) != null) 'bio': _opt(_bio),
+        if (widget.role.isProvider) 'locale': _locale,
+        'languages': [for (final s in _languages.text.split(',')) if (s.trim().isNotEmpty) s.trim()],
+      });
+      if (widget.role.isProvider) await dio.put('/profile/availability', data: {'availability': _availability});
+      ref.invalidate(profileProvider);
+      if (!mounted) return;
+      _toast(l.saved);
+      if (!widget.onboarding) Navigator.of(context).pop();
+    } catch (_) {
+      if (mounted) _toast(l.saveFailed);
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _pickAvatar() async {
+    final l = AppLocalizations.of(context);
+    final res = await FilePicker.pickFiles(type: FileType.image, withData: true);
+    final f = res?.files.single;
+    if (f == null || f.bytes == null) return;
+    final type = contentTypeFor(f.name);
+    if (type == null || f.size > 5 * 1024 * 1024) {
+      _toast(l.uploadFailed);
+      return;
+    }
+    setState(() => _busy = true);
+    try {
+      final dio = ref.read(dioProvider);
+      // The avatar belongs to the profile row, so the profile must exist first.
+      if (!_loaded || ref.read(profileProvider).valueOrNull == null) {
+        if (!_form.currentState!.validate()) return;
+        await _save();
+      }
+      final r = await dio.post('/profile/avatar/upload-url', data: {'contentType': type, 'sizeBytes': f.size});
+      await uploadPresigned(
+          upload: Map<String, dynamic>.from(r.data['upload'] as Map), bytes: f.bytes!, filename: f.name, contentType: type);
+      final done = await dio.post('/profile/avatar', data: {'key': r.data['key']});
+      ref.invalidate(profileProvider);
+      if (mounted) setState(() => _avatarUrl = done.data['avatarUrl'] as String?);
+    } catch (_) {
+      if (mounted) _toast(l.uploadFailed);
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final l = AppLocalizations.of(context);
+    final profile = ref.watch(profileProvider);
+    final countries = ref.watch(countriesProvider);
+    profile.whenData(_fill);
+
+    return Scaffold(
+      appBar: AppBar(
+        title: Text(widget.onboarding ? l.completeProfile : l.myProfile),
+        automaticallyImplyLeading: !widget.onboarding,
+        actions: widget.onboarding
+            ? [TextButton(onPressed: () => ref.read(authProvider.notifier).signOut(), child: Text(l.signOut))]
+            : null,
+      ),
+      body: profile.isLoading || countries.isLoading
+          ? const Center(child: CircularProgressIndicator())
+          : profile.hasError || countries.hasError
+              ? Center(
+                  child: TextButton(
+                    onPressed: () {
+                      ref.invalidate(profileProvider);
+                      ref.invalidate(countriesProvider);
+                    },
+                    child: Text(l.retry),
+                  ),
+                )
+              : Form(
+                  key: _form,
+                  child: ListView(padding: const EdgeInsets.all(20), children: [
+                    if (widget.onboarding) Padding(padding: const EdgeInsets.only(bottom: 16), child: Text(l.completeProfileHint)),
+                    Center(
+                      child: Column(children: [
+                        CircleAvatar(
+                          radius: 44,
+                          backgroundImage: _avatarUrl == null ? null : NetworkImage(_avatarUrl!),
+                          child: _avatarUrl == null ? const Icon(Icons.person, size: 44) : null,
+                        ),
+                        TextButton(onPressed: _busy ? null : _pickAvatar, child: Text(l.changePhoto)),
+                      ]),
+                    ),
+                    const SizedBox(height: 8),
+                    TextFormField(
+                      controller: _name,
+                      decoration: InputDecoration(labelText: l.displayName),
+                      validator: (v) => (v ?? '').trim().length < 2 ? l.required : null,
+                    ),
+                    if (widget.role == Role.buyerBusiness || widget.role.isProvider) ...[
+                      const SizedBox(height: 12),
+                      TextFormField(controller: _business, decoration: InputDecoration(labelText: l.businessName)),
+                    ],
+                    const SizedBox(height: 12),
+                    DropdownButtonFormField<String>(
+                      initialValue: _country,
+                      decoration: InputDecoration(labelText: l.country),
+                      items: [
+                        for (final c in countries.value ?? <Json>[])
+                          DropdownMenuItem(value: c['code'] as String, child: Text(c['name'] as String)),
+                      ],
+                      onChanged: (v) => setState(() => _country = v),
+                      validator: (v) => v == null ? l.required : null,
+                    ),
+                    const SizedBox(height: 12),
+                    TextFormField(controller: _city, decoration: InputDecoration(labelText: l.city)),
+                    const SizedBox(height: 12),
+                    TextFormField(controller: _bio, maxLines: 3, maxLength: 1000, decoration: InputDecoration(labelText: l.bio)),
+                    const SizedBox(height: 4),
+                    TextFormField(controller: _languages, decoration: InputDecoration(labelText: l.languages)),
+                    if (widget.role.allowsChinese) ...[
+                      const SizedBox(height: 16),
+                      Text(l.language, style: Theme.of(context).textTheme.labelLarge),
+                      const SizedBox(height: 8),
+                      SegmentedButton<String>(
+                        segments: const [ButtonSegment(value: 'en', label: Text('English')), ButtonSegment(value: 'zh', label: Text('中文'))],
+                        selected: {_locale},
+                        onSelectionChanged: (s) => setState(() => _locale = s.first),
+                      ),
+                    ],
+                    if (widget.role.isProvider) ...[
+                      const SizedBox(height: 16),
+                      Text(l.availability, style: Theme.of(context).textTheme.labelLarge),
+                      const SizedBox(height: 8),
+                      SegmentedButton<String>(
+                        segments: [
+                          ButtonSegment(value: 'AVAILABLE', label: Text(l.availabilityAvailable)),
+                          ButtonSegment(value: 'BUSY', label: Text(l.availabilityBusy)),
+                          ButtonSegment(value: 'AWAY', label: Text(l.availabilityAway)),
+                        ],
+                        selected: {_availability},
+                        onSelectionChanged: (s) => setState(() => _availability = s.first),
+                      ),
+                    ],
+                    const SizedBox(height: 24),
+                    FilledButton(
+                      onPressed: _busy ? null : _save,
+                      child: _busy
+                          ? const SizedBox(height: 20, width: 20, child: CircularProgressIndicator(strokeWidth: 2))
+                          : Text(l.save),
+                    ),
+                  ]),
+                ),
+    );
+  }
+}

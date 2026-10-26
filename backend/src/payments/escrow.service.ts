@@ -1,0 +1,85 @@
+import { Injectable } from '@nestjs/common';
+import { Prisma } from '@prisma/client';
+import { randomUUID } from 'crypto';
+import { AppError } from '../common/app-error';
+import { ConfigStore } from '../config/config-store.module';
+import { assertBalanced, capturePostings, payoutPostings, Posting, refundPostings, ReleaseMilestone, ReleaseScheme, releaseDue, releasePostings, splitEscrow } from './ledger';
+
+interface OrderMoney {
+  id: string;
+  providerId: string;
+  buyerCurrency: string;
+  buyerTotalMinor: bigint;
+  totalMinor: bigint;
+  feeMinor: bigint;
+  releasedMinor: bigint;
+  escrowFrozen: boolean;
+}
+
+// Every movement of money goes through here, inside the caller's transaction, so ledger rows and order state
+// commit together (BRL-10). The database also rejects an unbalanced transaction at commit.
+@Injectable()
+export class EscrowService {
+  constructor(private config: ConfigStore) {}
+
+  private async post(tx: Prisma.TransactionClient, order: OrderMoney, postings: Posting[]) {
+    assertBalanced(postings);
+    const txnId = randomUUID();
+    await tx.ledgerEntry.createMany({
+      data: postings.map((p) => ({ txnId, orderId: order.id, account: p.account, side: p.side, amountMinor: p.amountMinor, currency: order.buyerCurrency, memo: p.memo })),
+    });
+  }
+
+  payout(tx: Prisma.TransactionClient, order: OrderMoney, amount: bigint) {
+    return this.post(tx, order, payoutPostings(amount));
+  }
+
+  capture(tx: Prisma.TransactionClient, order: OrderMoney, amount: bigint) {
+    return this.post(tx, order, capturePostings(amount));
+  }
+
+  private async scheme(): Promise<ReleaseScheme> {
+    const c = await this.config.get<{ scheme?: string; upfrontBps?: number }>('escrow.release', { scheme: 'RS-1' });
+    return c.scheme === 'RS-2' ? { scheme: 'RS-2', upfrontBps: c.upfrontBps ?? 3_000 } : { scheme: 'RS-1' };
+  }
+
+  // Releases whatever the configured scheme owes at this milestone. Returns the amount released (0 if nothing was due).
+  // Every release path funnels through here, so the dispute freeze is enforced in exactly one place.
+  async release(tx: Prisma.TransactionClient, order: OrderMoney, milestone: ReleaseMilestone): Promise<bigint> {
+    if (order.escrowFrozen) throw new AppError('ESCROW_FROZEN', 'Funds for this order are frozen by a dispute.', 409);
+    const due = releaseDue(order.buyerTotalMinor, order.releasedMinor, await this.scheme(), milestone);
+    if (due === 0n) return 0n;
+    const split = splitEscrow(order.buyerTotalMinor, order.totalMinor, order.feeMinor);
+    const postings = releasePostings(due, split, order.releasedMinor, order.releasedMinor + due === order.buyerTotalMinor);
+    // The released total in the WHERE stops two concurrent releases from both paying out the same slice.
+    const claimed = await tx.order.updateMany({
+      where: { id: order.id, releasedMinor: order.releasedMinor, escrowFrozen: false },
+      data: { releasedMinor: order.releasedMinor + due },
+    });
+    if (claimed.count !== 1) throw new AppError('ORDER_CHANGED', 'This order just changed. Refresh and try again.', 409);
+    await this.post(tx, order, postings);
+    const providerShare = postings.filter((p) => p.account === 'PROVIDER_PAYABLE').reduce((a, p) => a + p.amountMinor, 0n);
+    if (providerShare > 0n) {
+      await tx.payout.create({ data: { orderId: order.id, providerId: order.providerId, amountMinor: providerShare, currency: order.buyerCurrency } });
+    }
+    return due;
+  }
+
+  // A capture for an order that cannot take it (already paid or cancelled): only that payment goes back, and the
+  // order's own escrow and release counters are left alone.
+  async refundStray(tx: Prisma.TransactionClient, order: OrderMoney, paymentId: string, amount: bigint) {
+    await this.post(tx, order, refundPostings(amount));
+    await tx.payment.update({ where: { id: paymentId }, data: { status: 'REFUNDED' } });
+  }
+
+  // Returns what is still in escrow to the buyer. `releasedMinor` then counts it as settled, so nothing can be released after. The caller asks the gateway to pay it back after the commit.
+  async refund(tx: Prisma.TransactionClient, order: OrderMoney): Promise<bigint> {
+    const remaining = order.buyerTotalMinor - order.releasedMinor;
+    if (remaining <= 0n) return 0n;
+    const claimed = await tx.order.updateMany({ where: { id: order.id, releasedMinor: order.releasedMinor }, data: { releasedMinor: order.buyerTotalMinor } });
+    if (claimed.count !== 1) throw new AppError('ORDER_CHANGED', 'This order just changed. Refresh and try again.', 409);
+    await this.post(tx, order, refundPostings(remaining));
+    await tx.payment.updateMany({ where: { orderId: order.id, status: 'CAPTURED' }, data: { status: 'REFUNDED' } });
+    return remaining;
+  }
+}

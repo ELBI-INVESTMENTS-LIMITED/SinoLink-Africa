@@ -39,7 +39,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
-          node-version: 20
+          node-version: 22
           cache: npm
           cache-dependency-path: backend/package-lock.json
       - run: npm ci
@@ -59,6 +59,104 @@ jobs:
       - run: npm test -- --ci --passWithNoTests
       - run: npm audit --audit-level=high --omit=dev
 
+  # Starts the real API against a fresh Postgres and Redis and drives it over HTTP: payments, escrow, disputes,
+  # notifications, reviews and reports. These are the flows where a mocked unit test cannot see a bad query,
+  # a missing migration or a database trigger.
+  e2e:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: backend
+    env:
+      DATABASE_URL: postgresql://sinolink:sinolink@localhost:5432/sinolink
+      REDIS_URL: redis://localhost:6379
+      JWT_ACCESS_SECRET: ci-secret
+      PORT: 3100
+      API_URL: http://localhost:3100/api/v1
+      # The suite signs in from one address many times; the limits themselves are covered by its own checks.
+      THROTTLE_LIMIT: "100000"
+      THROTTLE_AUTH_MULTIPLIER: "100"
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: sinolink
+          POSTGRES_PASSWORD: sinolink
+          POSTGRES_DB: sinolink
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U sinolink" --health-interval 5s --health-timeout 5s --health-retries 10
+      redis:
+        image: redis:7-alpine
+        ports: ["6379:6379"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: backend/package-lock.json
+      - run: npm ci
+      - run: npx prisma generate
+      - run: npm run build
+      - run: npx prisma migrate deploy
+      - name: Migrations and schema agree
+        run: |
+          createdb_url="postgresql://sinolink:sinolink@localhost:5432/postgres"
+          psql "$createdb_url" -c "CREATE DATABASE shadow_check"
+          npx prisma migrate diff --from-migrations prisma/migrations --to-schema-datamodel prisma/schema.prisma             --shadow-database-url "postgresql://sinolink:sinolink@localhost:5432/shadow_check" --exit-code
+      - name: Start the API
+        run: |
+          nohup node dist/main.js > api.log 2>&1 &
+      - name: End-to-end suite
+        run: npm run test:e2e
+      - name: API log
+        if: failure()
+        run: tail -n 200 api.log
+
+  # The images must build, and must not ship known critical vulnerabilities that already have a fix.
+  docker:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker build -t sinolink-api:ci backend
+      - run: docker build -t sinolink-admin:ci admin
+      - name: Scan the API image
+        uses: aquasecurity/trivy-action@v0.36.0
+        with:
+          image-ref: sinolink-api:ci
+          severity: CRITICAL
+          ignore-unfixed: true
+          exit-code: "1"
+      - name: Scan the admin image
+        uses: aquasecurity/trivy-action@v0.36.0
+        with:
+          image-ref: sinolink-admin:ci
+          severity: CRITICAL
+          ignore-unfixed: true
+          exit-code: "1"
+      - name: The API image starts as a non-root user
+        run: |
+          test "$(docker run --rm --entrypoint id sinolink-api:ci -u)" != "0"
+          docker run --rm --entrypoint test sinolink-api:ci -f /usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc
+
+  # The infrastructure code must stay formatted and valid. This does not touch any cloud account.
+  terraform:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: infra/terraform
+    steps:
+      - uses: actions/checkout@v4
+      - uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: 1.9.8
+      - run: terraform fmt -check -recursive
+      - run: terraform init -backend=false -input=false
+      - run: terraform validate
+
   admin:
     runs-on: ubuntu-latest
     defaults:
@@ -68,7 +166,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
-          node-version: 20
+          node-version: 22
           cache: npm
           cache-dependency-path: admin/package-lock.json
       - run: npm ci
@@ -91,6 +189,45 @@ jobs:
       - run: flutter gen-l10n
       - run: flutter analyze
       - run: flutter test
+
+  # Builds both Android apps (debug and release) and inspects what actually ships: permissions, backups, cleartext
+  # rules, debuggable flag. A plugin update that quietly adds a permission fails here, not in a store review.
+  android:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: mobile
+    steps:
+      # Four release and debug builds fill the runner's disk. Remove toolchains this job never uses.
+      - name: Free disk space
+        working-directory: .
+        run: |
+          sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/lib/android/sdk/ndk /opt/hostedtoolcache/CodeQL /usr/local/share/boost
+          df -h /
+      - uses: actions/checkout@v4
+      # The build uses Android Gradle Plugin 8.x with Gradle 8.14, which needs JDK 17 (not a newer default).
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+      - run: flutter pub get
+      - run: flutter gen-l10n
+      - name: Build both flavours, debug and release
+        run: |
+          for flavor in buyer partner; do
+            flutter build apk --debug --flavor "$flavor"
+            flutter build apk --release --flavor "$flavor" --dart-define=API_BASE_URL=https://api.example.com/api/v1 --obfuscate --split-debug-info="build/symbols/$flavor"
+          done
+      - name: Inspect the built apps
+        run: |
+          for flavor in buyer partner; do
+            ../ops/check-apk.sh "build/app/outputs/flutter-apk/app-$flavor-release.apk" release
+            ../ops/check-apk.sh "build/app/outputs/flutter-apk/app-$flavor-debug.apk" debug
+          done
 
   secrets-scan:
     runs-on: ubuntu-latest

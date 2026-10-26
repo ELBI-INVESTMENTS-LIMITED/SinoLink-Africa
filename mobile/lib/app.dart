@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'core/theme/app_theme.dart';
 import 'features/auth/auth_controller.dart';
 import 'features/auth/login_screen.dart';
+import 'features/profile/profile_repository.dart';
 import 'features/shell/role_shell.dart';
 import 'l10n/app_localizations.dart';
 
@@ -20,7 +21,11 @@ class SinoLinkApp extends ConsumerWidget {
             ? const LoginScreen()
             : RoleShell(key: ValueKey(auth.role), role: auth.role!);
 
+    // A provider who chose Chinese gets it everywhere; everyone else follows the device.
+    final locale = ref.watch(profileProvider).valueOrNull?['locale'] == 'zh' && (auth.role?.allowsChinese ?? false) ? const Locale('zh') : null;
+
     return MaterialApp(
+      locale: locale,
       onGenerateTitle: (c) => AppLocalizations.of(c).appName,
       theme: buildTheme(),
       localizationsDelegates: const [

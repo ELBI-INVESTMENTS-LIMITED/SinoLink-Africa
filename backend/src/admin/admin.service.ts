@@ -4,6 +4,8 @@ import * as argon2 from 'argon2';
 import { AuditService } from '../audit/audit.service';
 import { AppError } from '../common/app-error';
 import { decodeCursor, toPage } from '../common/pagination';
+import { ConfigStore } from '../config/config-store.module';
+import { OutboxService } from '../events/outbox.service';
 import { PrismaService } from '../prisma/prisma.module';
 import { AuditQuery, CreateAdminDto, ALL_ADMIN_ROLES, SetStatusDto, UserListQuery } from './admin.dto';
 
@@ -18,7 +20,12 @@ const USER_SELECT = { id: true, email: true, phone: true, role: true, status: tr
 
 @Injectable()
 export class AdminService {
-  constructor(private prisma: PrismaService, private audit: AuditService) {}
+  constructor(
+    private prisma: PrismaService,
+    private audit: AuditService,
+    private configStore: ConfigStore,
+    private outbox: OutboxService,
+  ) {}
 
   // FR-ADM-01. Only figures backed by existing tables are real; the rest are 0 until their modules land.
   async metrics() {
@@ -154,6 +161,7 @@ export class AdminService {
       ...(q.actorId ? { actorId: q.actorId } : {}),
       ...(q.cursor ? { seq: { lt: BigInt(q.cursor) } } : {}),
     };
+    await this.audit.flush(); // show entries that have not been chained yet, so the screen never lags a change
     const rows = await this.prisma.auditLog.findMany({
       where, orderBy: { seq: 'desc' }, take: limit + 1,
       select: { seq: true, id: true, ts: true, actorId: true, actorRole: true, action: true, entityType: true, entityId: true, correlationId: true },
@@ -163,6 +171,7 @@ export class AdminService {
   }
 
   async verifyAudit() {
+    await this.audit.flush();
     const first = await this.prisma.auditLog.findFirst({ orderBy: { seq: 'asc' }, select: { seq: true } });
     if (!first) return { ok: true, brokenAt: null };
     const brokenAt = await this.audit.verify(first.seq, 10_000);
@@ -174,10 +183,10 @@ export class AdminService {
   }
 
   async setConfig(actor: Actor, key: string, value: Record<string, unknown>) {
-    return this.prisma.$transaction(async (tx) => {
+    const row = await this.prisma.$transaction(async (tx) => {
       const prev = await tx.configSetting.findUnique({ where: { key } });
       const json = value as Prisma.InputJsonValue;
-      const row = prev
+      const saved = prev
         ? await tx.configSetting.update({ where: { key }, data: { value: json, version: { increment: 1 }, changedBy: actor.id, effectiveFrom: new Date() } })
         : await tx.configSetting.create({ data: { key, value: json, changedBy: actor.id } });
       await this.audit.record(
@@ -187,7 +196,10 @@ export class AdminService {
         },
         tx,
       );
-      return row;
+      await this.outbox.enqueue('config.changed', { key }, tx);
+      return saved;
     });
+    await this.configStore.invalidate(key);
+    return row;
   }
 }

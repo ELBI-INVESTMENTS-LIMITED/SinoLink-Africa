@@ -16,6 +16,12 @@ dependencies:
   go_router: ^14.2.0
   dio: ^5.5.0
   flutter_secure_storage: ^9.2.2
+  file_picker: ^11.0.3
+  socket_io_client: ^3.1.6
+  uuid: ^4.6.0
+  url_launcher: ^6.3.3
+  path_provider: ^2.1.6
+  open_filex: ^5.0.0
 
 dev_dependencies:
   flutter_test:

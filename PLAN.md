@@ -4,14 +4,25 @@ Derived from SLA-SRS-001 and SLA-SDD-001 (v1.0, 7 Oct 2026). Scope is Phase 1 (M
 
 ## Where we are
 
-| Area | Done | Gap against the docs |
-|---|---|---|
-| AUTH | Register, OTP verify, login with lockout, rotating refresh with reuse detection, sessions | Password reset (FR-AUTH-04), admin TOTP MFA (-07), super-admin seed and create-admin (-08), account status enforcement on every call (-09), RBAC policy module and role-by-endpoint test matrix (-05) |
-| Data model | `User`, `OtpCode`, `Session` only | Everything else in SDD section 5 (about 40 tables) |
-| Platform core | Prisma, Redis, config, Swagger, health | Outbox and domain events, BullMQ workers, adapter registry and stubs, audit module, idempotency keys, error envelope, cursor pagination, config store |
-| Admin | Login and shell | All pages |
-| Mobile | Login and role shell | One flavour only (SDD wants Buyer and Partner flavours); no drift, FCM or router yet |
-| Repo and DevOps | Local docker-compose | CI, branch rules, OpenAPI export into `contracts/`, Terraform |
+Updated 2026-10-25. Phases 0 to 5 are built. Phase 6 (hardening and release) is under way. See
+`docs/traceability.md` for what is verified and `docs/runbooks/` for how it is run.
+
+| Phase | State |
+|---|---|
+| 0 Repo and CI | Done. CI runs lint, typecheck, unit tests, an **end-to-end suite against a real database** (250+ checks), image builds with vulnerability scans, secret scan, SAST |
+| 1 Platform core | Done: error envelope, idempotency, pagination, outbox, audit (tamper-evident chain), config store, adapters, account security |
+| 2 Identity, profiles, KYC | Done, backend, admin and mobile |
+| 3 Requests, quotations, messaging | Done, backend, admin fee rules and mobile |
+| 4 Orders, payments, escrow, disputes | Done against a **stub** payment gateway. Missing: real gateway, logistics partner quotes, admin Orders page, KYC expiry job |
+| 5 Notifications, reviews, reports | Done, with exports and ledger reconciliation. Missing: real push (needs Firebase), the optional catalogue and AI assistant |
+| 6 Hardening and release | Done and verified: Docker images (run and tested), load tests and the audit bottleneck fix, backup and restore drill, runbooks, access-control and account-security tests, first ZAP scan, Terraform (validates; not applied), Android project with Buyer/Partner flavours (debug and release APKs built and inspected). **Open:** apply Terraform to staging, penetration test and ZAP scans on staging, first signed bundle (needs an upload key) and on-device checks, consent screens in the app, real malware scanner, replication/WAF in the infrastructure |
+
+### Decisions that still need the client
+
+- Payment gateway provider (OI-03) and the real release-scheme definitions (RS-1 / RS-2 were assumed).
+- Cloud region and provider (written for AWS `af-south-1`), retention periods, recovery objectives.
+- Push provider, SMS provider, malware scanner.
+- Whether the mobile apps must meet MASVS Level 2 (certificate pinning, root detection).
 
 ## Decisions to make before coding
 

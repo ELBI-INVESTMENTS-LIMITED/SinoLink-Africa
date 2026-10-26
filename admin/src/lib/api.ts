@@ -1,6 +1,5 @@
 // Thin fetch client for /api/v1 with automatic refresh-token rotation.
 // Tokens live in sessionStorage for now; move to httpOnly cookies when the backend supports it.
-import { DEMO_TOKEN, demoResponse } from './demo'
 
 const BASE = '/api/v1'
 const KEY = 'sla_admin_tokens'
@@ -57,11 +56,12 @@ async function refresh(): Promise<boolean> {
 
 export async function api<T>(path: string, init: RequestInit = {}, retry = true): Promise<T> {
   const t = tokenStore.get()
-  if (import.meta.env.DEV && t?.accessToken === DEMO_TOKEN) return demoResponse(path) as T
   const res = await fetch(BASE + path, {
     ...init,
     headers: {
       'Content-Type': 'application/json',
+      // Every mutating call carries a key so a network retry can never run twice (SDD 6.1).
+      ...(init.method && init.method !== 'GET' ? { 'Idempotency-Key': crypto.randomUUID() } : {}),
       ...(t ? { Authorization: `Bearer ${t.accessToken}` } : {}),
       ...init.headers,
     },
@@ -73,4 +73,25 @@ export async function api<T>(path: string, init: RequestInit = {}, retry = true)
     throw new ApiError(res.status, body.error?.message ?? body.message ?? 'Request failed')
   }
   return res.status === 204 ? (undefined as T) : res.json()
+}
+
+// Saves a file the API generates (report exports). The token travels in the header, so this cannot be a plain link.
+export async function download(path: string, retry = true): Promise<void> {
+  const t = tokenStore.get()
+  const res = await fetch(BASE + path, { headers: t ? { Authorization: `Bearer ${t.accessToken}` } : {} })
+  if (res.status === 401 && retry && t && (await refresh())) return download(path, false)
+  if (res.status === 401) tokenStore.set(null)
+  if (!res.ok) {
+    const body = await res.json().catch(() => ({}))
+    throw new ApiError(res.status, body.error?.message ?? 'Download failed')
+  }
+  const name = /filename="([^"]+)"/.exec(res.headers.get('Content-Disposition') ?? '')?.[1] ?? 'report'
+  const url = URL.createObjectURL(await res.blob())
+  const a = document.createElement('a')
+  a.href = url
+  a.download = name
+  document.body.appendChild(a)
+  a.click()
+  a.remove()
+  URL.revokeObjectURL(url)
 }

@@ -62,3 +62,15 @@ describe('audit masking', () => {
     });
   });
 });
+
+describe('audit masking of non-plain values', () => {
+  it('keeps Dates, Decimal-like and BigInt values in their JSON form instead of emptying them', () => {
+    const decimalLike = { d: [5205], e: 2, s: 1, toJSON: () => '520.5' };
+    expect(mask({ at: new Date('2026-10-20T00:00:00Z'), rate: decimalLike, n: 10n, none: undefined })).toEqual({
+      at: '2026-10-20T00:00:00.000Z',
+      rate: '520.5',
+      n: '10',
+    });
+    expect(mask(undefined)).toBeNull();
+  });
+});

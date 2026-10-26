@@ -8,7 +8,7 @@ const mk = (target: { role: string; status: string } | null) => {
     $transaction: (fn: (t: unknown) => unknown) => fn(tx),
   };
   const audit: any = { record: jest.fn() };
-  return { svc: new AdminService(prisma, audit), tx, audit };
+  return { svc: new AdminService(prisma, audit, { invalidate: jest.fn() } as any, { enqueue: jest.fn() } as any), tx, audit };
 };
 const dto = { status: 'SUSPENDED' as const, reason: 'fraud report' };
 

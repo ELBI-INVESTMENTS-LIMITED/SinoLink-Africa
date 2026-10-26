@@ -9,7 +9,9 @@
     "test": "node --experimental-vm-modules node_modules/jest/bin/jest.js",
     "seed:admin": "node dist/seed-admin.js",
     "prisma:generate": "prisma generate",
-    "prisma:migrate": "prisma migrate dev"
+    "prisma:migrate": "prisma migrate dev",
+    "email:test": "node dist/email-test.js",
+    "test:e2e": "node test/e2e/run.mjs"
   },
   "jest": {
     "moduleFileExtensions": [
@@ -52,16 +54,26 @@
     "@nestjs/core": "^12.1.2",
     "@nestjs/jwt": "^12.0.3",
     "@nestjs/platform-express": "^12.1.2",
+    "@nestjs/platform-socket.io": "^12.2.0",
     "@nestjs/swagger": "^12.0.2",
     "@nestjs/throttler": "^6.7.1",
+    "@nestjs/websockets": "^12.2.0",
     "@prisma/client": "^6.19.3",
+    "@socket.io/redis-adapter": "^8.3.0",
     "argon2": "^0.45.1",
     "class-transformer": "^0.5.1",
     "class-validator": "^0.15.1",
+    "dotenv": "^18.0.8",
+    "exceljs": "^4.4.0",
     "helmet": "^8.3.0",
     "ioredis": "^6.0.0",
+    "nodemailer": "^10.1.7",
+    "pdfkit": "^0.20.2",
+    "prisma": "^6.19.3",
     "reflect-metadata": "^0.2.2",
-    "rxjs": "^7.8.2"
+    "rxjs": "^7.8.2",
+    "sharp": "^0.35.5",
+    "socket.io": "^4.8.4"
   },
   "devDependencies": {
     "@nestjs/cli": "^12.0.8",
@@ -69,12 +81,15 @@
     "@types/express": "^5.0.6",
     "@types/jest": "^30.0.0",
     "@types/node": "^26.6.5",
+    "@types/nodemailer": "^8.0.2",
+    "@types/pdfkit": "^0.17.7",
     "jest": "^30.5.2",
-    "prisma": "^6.19.3",
     "ts-jest": "^29.4.14",
     "typescript": "^5.9.3"
   },
   "overrides": {
-    "deepmerge-ts": "^8.0.2"
+    "deepmerge-ts": "^8.0.2",
+    "multer": "^2.5.0",
+    "body-parser": "^2.3.1"
   }
 }

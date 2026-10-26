@@ -1,0 +1,8 @@
+# Provider plug-ins downloaded by `terraform init` (hundreds of MB), local state, and real variable files.
+.terraform/
+*.tfstate
+*.tfstate.*
+crash.log
+*.tfvars
+!*.tfvars.example
+backend.hcl

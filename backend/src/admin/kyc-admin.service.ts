@@ -108,6 +108,7 @@ export class KycAdminService {
       if (status === 'APPROVED' || status === 'REJECTED') {
         await this.outbox.enqueue(status === 'APPROVED' ? 'kyc.approved' : 'kyc.rejected', { caseId: id, userId: c.userId }, tx);
       }
+      if (status === 'MORE_INFO_REQUESTED') await this.outbox.enqueue('kyc.info_requested', { caseId: id, userId: c.userId }, tx);
       return updated;
     });
   }

@@ -1,0 +1,156 @@
+// Pure rules for turning domain events into user notifications (FR-NOT): who is told, in which category, and what
+// it says in each language. No framework imports, so wording and routing are unit-tested without a database.
+import { Locale } from './templates';
+
+export type Category = 'ORDERS' | 'PAYMENTS' | 'QUOTES' | 'MESSAGES' | 'ACCOUNT';
+export type Channel = 'EMAIL' | 'SMS' | 'PUSH';
+export type Audience = 'BUYER' | 'PROVIDER' | 'USER';
+
+export interface Recipient {
+  userId: string;
+  audience: Audience;
+}
+
+interface Rule {
+  category: Category;
+  recipients: (p: any) => Recipient[];
+  copy: Partial<Record<Audience, Record<Locale, { title: string; body: string }>>>;
+}
+
+const both = (p: any): Recipient[] => [{ userId: p.buyerId, audience: 'BUYER' }, { userId: p.providerId, audience: 'PROVIDER' }];
+const buyer = (p: any): Recipient[] => [{ userId: p.buyerId, audience: 'BUYER' }];
+const provider = (p: any): Recipient[] => [{ userId: p.providerId, audience: 'PROVIDER' }];
+const user = (p: any): Recipient[] => [{ userId: p.userId, audience: 'USER' }];
+
+const same = (title: string, body: string, zhTitle: string, zhBody: string) => ({ en: { title, body }, zh: { title: zhTitle, body: zhBody } });
+
+export const RULES: Record<string, Rule> = {
+  'quotation.submitted': {
+    category: 'QUOTES', recipients: buyer,
+    copy: { BUYER: same('New quotation', 'A provider sent you a quotation. Compare it with the others.', '收到新报价', '有服务商向您发送了报价，可与其他报价对比。') },
+  },
+  'request.expired': {
+    category: 'QUOTES', recipients: buyer,
+    copy: { BUYER: same('Request expired', 'Your request reached its deadline. You can post it again.', '需求已过期', '您的需求已到截止时间，可以重新发布。') },
+  },
+  'order.created': {
+    category: 'ORDERS', recipients: provider,
+    copy: { PROVIDER: same('Quotation accepted', 'A buyer accepted your quotation. You will be told when they pay.', '报价已被接受', '买家已接受您的报价，付款后我们会通知您。') },
+  },
+  'payment.captured': {
+    category: 'PAYMENTS', recipients: both,
+    copy: {
+      BUYER: same('Payment received', 'Your payment is held safely until you confirm delivery.', '付款已收到', '您的付款将被安全托管，直到您确认收货。'),
+      PROVIDER: same('Order paid', 'The buyer has paid. Ship the goods and add proof of shipment.', '订单已付款', '买家已付款，请发货并上传发货凭证。'),
+    },
+  },
+  'order.shipped': {
+    category: 'ORDERS', recipients: buyer,
+    copy: { BUYER: same('Your order has shipped', 'Keep your delivery code ready for when it arrives.', '订单已发货', '货物送达时请准备好您的收货码。') },
+  },
+  'order.tracking': {
+    category: 'ORDERS', recipients: buyer,
+    copy: { BUYER: same('Tracking update', 'There is a new update on your parcel.', '物流更新', '您的包裹有新的物流动态。') },
+  },
+  'order.delivered': {
+    category: 'ORDERS', recipients: both,
+    copy: {
+      BUYER: same('Delivered', 'Please confirm everything is right to release payment.', '已送达', '请确认无误后放款。'),
+      PROVIDER: same('Delivered', 'The order was delivered. Payment is released once the buyer confirms.', '已送达', '订单已送达，买家确认后将放款。'),
+    },
+  },
+  'order.completed': {
+    category: 'PAYMENTS', recipients: provider,
+    copy: { PROVIDER: same('Order completed', 'Your payout is on its way.', '订单已完成', '您的款项即将发放。') },
+  },
+  'order.cancelled': {
+    category: 'ORDERS', recipients: both,
+    copy: {
+      BUYER: same('Order cancelled', 'This order was cancelled. Any payment is refunded.', '订单已取消', '该订单已取消，已付款项将退还。'),
+      PROVIDER: same('Order cancelled', 'This order was cancelled.', '订单已取消', '该订单已取消。'),
+    },
+  },
+  'dispute.opened': {
+    category: 'ORDERS', recipients: both,
+    copy: {
+      BUYER: same('Dispute opened', 'The funds are on hold while our team reviews the order.', '已发起争议', '平台审核期间款项已冻结。'),
+      PROVIDER: same('Dispute opened', 'A dispute was opened on an order. The funds are on hold.', '已发起争议', '订单已发起争议，款项已冻结。'),
+    },
+  },
+  'dispute.resolved': {
+    category: 'ORDERS', recipients: both,
+    copy: {
+      BUYER: same('Dispute resolved', 'Our team has decided. Open the order to see the outcome.', '争议已处理', '平台已作出裁决，请打开订单查看结果。'),
+      PROVIDER: same('Dispute resolved', 'Our team has decided. Open the order to see the outcome.', '争议已处理', '平台已作出裁决，请打开订单查看结果。'),
+    },
+  },
+  'payout.paid': {
+    category: 'PAYMENTS', recipients: provider,
+    copy: { PROVIDER: same('Payout sent', 'We have sent your payout. It can take a little while to arrive.', '款项已发放', '我们已发放您的款项，到账可能需要一些时间。') },
+  },
+  'message.sent': {
+    category: 'MESSAGES', recipients: (p) => [{ userId: p.recipientId, audience: 'USER' }],
+    copy: { USER: same('New message', 'You have a new message.', '新消息', '您有一条新消息。') },
+  },
+  'kyc.approved': {
+    category: 'ACCOUNT', recipients: user,
+    copy: { USER: same('You are verified', 'Your account is approved. You can now receive requests.', '认证通过', '您的账户已通过认证，现在可以接收需求了。') },
+  },
+  'kyc.rejected': {
+    category: 'ACCOUNT', recipients: user,
+    copy: { USER: same('Verification not approved', 'Open Verification to see why and send new documents.', '认证未通过', '请打开“认证”查看原因并重新提交文件。') },
+  },
+  'kyc.info_requested': {
+    category: 'ACCOUNT', recipients: user,
+    copy: { USER: same('More information needed', 'We need a few more documents to finish verifying you.', '需要补充资料', '我们需要您补充一些文件才能完成认证。') },
+  },
+  'review.received': {
+    category: 'ORDERS', recipients: (p) => [{ userId: p.revieweeId, audience: 'USER' }],
+    copy: { USER: same('New review', 'You received a new review.', '收到新评价', '您收到了一条新评价。') },
+  },
+};
+
+export const EVENT_TYPES = Object.keys(RULES);
+
+export function recipientsFor(type: string, payload: unknown): Recipient[] {
+  const rule = RULES[type];
+  if (!rule) return [];
+  // Skip any recipient the payload did not name, and never notify the same person twice for one event.
+  const seen = new Set<string>();
+  return rule.recipients(payload).filter((r) => !!r.userId && !seen.has(r.userId) && !!seen.add(r.userId));
+}
+
+export function renderEvent(type: string, audience: Audience, locale: Locale): { category: Category; title: string; body: string } | null {
+  const rule = RULES[type];
+  const copy = rule?.copy[audience];
+  return rule && copy ? { category: rule.category, ...copy[locale] } : null;
+}
+
+// Default channels per category (FR-NOT preferences). The in-app centre is always on and is not a channel here.
+export const DEFAULT_CHANNELS: Record<Category, Channel[]> = {
+  ORDERS: ['PUSH', 'EMAIL'],
+  PAYMENTS: ['PUSH', 'EMAIL'],
+  QUOTES: ['PUSH'],
+  MESSAGES: ['PUSH'],
+  ACCOUNT: ['PUSH', 'EMAIL'],
+};
+
+export const CATEGORIES = Object.keys(DEFAULT_CHANNELS) as Category[];
+export const CHANNELS: Channel[] = ['EMAIL', 'SMS', 'PUSH'];
+
+// Explicit user choices override the defaults; anything not chosen follows the default.
+export function enabledChannels(category: Category, saved: { category: string; channel: string; enabled: boolean }[]): Channel[] {
+  return CHANNELS.filter((ch) => {
+    const s = saved.find((x) => x.category === category && x.channel === ch);
+    return s ? s.enabled : DEFAULT_CHANNELS[category].includes(ch);
+  });
+}
+
+// Retry schedule for outside channels: 1 min, 5 min, 30 min, 2 h, then give up.
+export const RETRY_DELAYS_MS = [60_000, 300_000, 1_800_000, 7_200_000];
+export const MAX_ATTEMPTS = RETRY_DELAYS_MS.length + 1;
+
+export function nextAttemptAt(attemptsSoFar: number, now = new Date()): Date | null {
+  const delay = RETRY_DELAYS_MS[attemptsSoFar - 1];
+  return delay === undefined ? null : new Date(now.getTime() + delay);
+}
