@@ -11,6 +11,13 @@ final profileProvider = FutureProvider<Json?>((ref) async {
   return r.data is Map ? Map<String, dynamic>.from(r.data as Map) : null;
 });
 
+/// Sign-in details of the account: contact, role.
+final meProvider = FutureProvider<Json>((ref) async {
+  ref.watch(authProvider.select((a) => a.epoch));
+  final r = await ref.watch(dioProvider).get('/auth/me');
+  return Map<String, dynamic>.from(r.data as Map);
+});
+
 final countriesProvider = FutureProvider<List<Json>>((ref) async {
   final r = await ref.watch(dioProvider).get('/countries');
   return [for (final c in r.data as List) Map<String, dynamic>.from(c as Map)];

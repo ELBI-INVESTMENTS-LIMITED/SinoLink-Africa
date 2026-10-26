@@ -1,0 +1,211 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../core/theme/app_theme.dart';
+import '../../core/theme/widgets.dart';
+import '../../l10n/app_localizations.dart';
+import '../notifications/notifications_repository.dart';
+import '../orders/order_detail_screen.dart';
+import '../orders/orders_repository.dart';
+import '../orders/orders_screen.dart';
+import '../profile/profile_repository.dart';
+import '../requests/request_detail_screen.dart';
+import '../requests/request_wizard_screen.dart';
+import '../requests/requests_repository.dart';
+
+const _finishedOrder = {'COMPLETED', 'CANCELLED', 'REFUNDED'};
+
+/// Tone of an order's status chip (design: colour, dot and label together).
+Tone orderTone(String status) => switch (status) {
+      'AWAITING_PAYMENT' => Tone.warn,
+      'PAID' || 'SHIPPED' => Tone.info,
+      'DELIVERED' || 'COMPLETED' => Tone.ok,
+      'DISPUTED' => Tone.bad,
+      _ => Tone.mute,
+    };
+
+/// What needs the buyer's decision, worked out from their own requests and orders.
+class HomeSummary {
+  const HomeSummary({required this.activeOrders, required this.quotationsWaiting, this.attention, this.activeOrder});
+  final int activeOrders;
+  final int quotationsWaiting;
+
+  /// The open request with the most quotations waiting, if any.
+  final Json? attention;
+
+  /// The most recent order still in progress, if any.
+  final Json? activeOrder;
+
+  factory HomeSummary.of(List<Json> requests, List<Json> orders) {
+    int quotes(Json r) => ((r['_count'] as Map?)?['quotations'] as num?)?.toInt() ?? 0;
+    final open = [for (final r in requests) if (r['status'] == 'OPEN') r];
+    final withQuotes = [for (final r in open) if (quotes(r) > 0) r]..sort((a, b) => quotes(b).compareTo(quotes(a)));
+    final active = [for (final o in orders) if (!_finishedOrder.contains(o['status'])) o];
+    return HomeSummary(
+      activeOrders: active.length,
+      quotationsWaiting: open.fold(0, (sum, r) => sum + quotes(r)),
+      attention: withQuotes.isEmpty ? null : withQuotes.first,
+      activeOrder: active.isEmpty ? null : active.first,
+    );
+  }
+}
+
+/// Home for buyers (design BA-05): a dark header with the one call to act, then only what waits on the buyer.
+class BuyerHomeScreen extends ConsumerWidget {
+  const BuyerHomeScreen({super.key, required this.onOpenNotifications});
+  final VoidCallback onOpenNotifications;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final l = AppLocalizations.of(context);
+    final requests = ref.watch(myRequestsProvider);
+    final orders = ref.watch(ordersProvider);
+    final unread = ref.watch(unreadCountProvider).valueOrNull ?? 0;
+    final name = ((ref.watch(profileProvider).valueOrNull?['displayName'] as String?) ?? '').trim().split(' ').first;
+    final summary = requests.hasValue && orders.hasValue ? HomeSummary.of(requests.value!, orders.value!) : null;
+    final failed = requests.hasError || orders.hasError;
+
+    Future<void> refresh() async {
+      ref.invalidate(myRequestsProvider);
+      ref.invalidate(ordersProvider);
+      await Future.wait([ref.read(myRequestsProvider.future).catchError((_) => <Json>[]), ref.read(ordersProvider.future).catchError((_) => <Json>[])]);
+    }
+
+    return Column(children: [
+      Container(
+        width: double.infinity,
+        color: AppColors.dark,
+        padding: EdgeInsets.fromLTRB(20, MediaQuery.paddingOf(context).top + 18, 12, 24),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Row(children: [
+            Expanded(
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                if (name.isNotEmpty) Text(l.homeGreeting(name), style: const TextStyle(fontSize: 14, color: AppColors.onDarkMuted)),
+                const SizedBox(height: 2),
+                Text(l.homeQuestion, style: displayStyle(26, color: Colors.white)),
+              ]),
+            ),
+            IconButton(
+              tooltip: l.notifications,
+              onPressed: onOpenNotifications,
+              icon: Badge(
+                isLabelVisible: unread > 0,
+                backgroundColor: AppColors.amber,
+                textColor: AppColors.text,
+                label: Text(unread > 99 ? '99+' : '$unread'),
+                child: const Icon(Icons.notifications_outlined, color: Colors.white, size: 26),
+              ),
+            ),
+          ]),
+          const SizedBox(height: 18),
+          FilledButton.icon(
+            onPressed: () async {
+              await Navigator.of(context).push(MaterialPageRoute(builder: (_) => const RequestWizardScreen()));
+              ref.invalidate(myRequestsProvider);
+            },
+            style: FilledButton.styleFrom(backgroundColor: AppColors.amber, foregroundColor: AppColors.text, textStyle: const TextStyle(fontSize: 17, fontWeight: FontWeight.w600)),
+            icon: const Icon(Icons.add, size: 22),
+            label: Text(l.newRequest),
+          ),
+        ]),
+      ),
+      Expanded(
+        child: RefreshIndicator(
+          onRefresh: refresh,
+          child: ListView(padding: const EdgeInsets.all(16), physics: const AlwaysScrollableScrollPhysics(), children: [
+            if (summary == null && !failed) const Padding(padding: EdgeInsets.only(top: 40), child: Center(child: CircularProgressIndicator()))
+            else if (summary == null)
+              Padding(padding: const EdgeInsets.only(top: 24), child: Center(child: Text(l.tryAgainLater, style: const TextStyle(color: AppColors.muted))))
+            else ...[
+              Row(children: [
+                Expanded(child: _Stat(label: l.activeOrders, value: summary.activeOrders)),
+                const SizedBox(width: 12),
+                Expanded(child: _Stat(label: l.quotationsWaiting, value: summary.quotationsWaiting)),
+              ]),
+              const SizedBox(height: 14),
+              Eyebrow(l.needsAttention),
+              const SizedBox(height: 8),
+              if (summary.attention != null)
+                _AttentionCard(request: summary.attention!)
+              else
+                PCard(child: Text(requests.value!.isEmpty ? l.noRequestsYet : l.nothingWaiting, style: const TextStyle(color: AppColors.muted))),
+              if (summary.activeOrder != null) ...[
+                const SizedBox(height: 14),
+                Eyebrow(l.activeOrder),
+                const SizedBox(height: 8),
+                _OrderCard(order: summary.activeOrder!),
+              ],
+            ],
+          ]),
+        ),
+      ),
+    ]);
+  }
+}
+
+class _Stat extends StatelessWidget {
+  const _Stat({required this.label, required this.value});
+  final String label;
+  final int value;
+
+  @override
+  Widget build(BuildContext context) => PCard(
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Text(label, style: const TextStyle(fontSize: 14, color: AppColors.muted)),
+          const SizedBox(height: 2),
+          Text('$value', style: displayStyle(32)),
+        ]),
+      );
+}
+
+class _AttentionCard extends ConsumerWidget {
+  const _AttentionCard({required this.request});
+  final Json request;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final l = AppLocalizations.of(context);
+    final count = ((request['_count'] as Map)['quotations'] as num).toInt();
+    return PCard(
+      borderColor: AppColors.amber,
+      borderWidth: 1.5,
+      onTap: () async {
+        await Navigator.of(context).push(MaterialPageRoute(builder: (_) => RequestDetailScreen(id: request['id'] as String)));
+        ref.invalidate(myRequestsProvider);
+      },
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        StatusChip(l.quotationsReceived(count), Tone.warn),
+        const SizedBox(height: 8),
+        Text(request['title'] as String, style: Theme.of(context).textTheme.titleMedium),
+        const SizedBox(height: 4),
+        Text(l.compareHint, style: const TextStyle(fontSize: 14, color: AppColors.muted)),
+      ]),
+    );
+  }
+}
+
+class _OrderCard extends ConsumerWidget {
+  const _OrderCard({required this.order});
+  final Json order;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final l = AppLocalizations.of(context);
+    final status = order['status'] as String;
+    final id = (order['id'] as String).substring(0, 8).toUpperCase();
+    return PCard(
+      onTap: () async {
+        await Navigator.of(context).push(MaterialPageRoute(builder: (_) => OrderDetailScreen(id: order['id'] as String)));
+        ref.invalidate(ordersProvider);
+      },
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Expanded(child: Text(order['title'] as String? ?? l.tabOrders, style: Theme.of(context).textTheme.titleMedium, maxLines: 2, overflow: TextOverflow.ellipsis)),
+          const SizedBox(width: 8),
+          StatusChip(orderStatusLabel(l, status), orderTone(status)),
+        ]),
+        const SizedBox(height: 8),
+        Text('#$id', style: monoStyle(size: 13, color: AppColors.muted)),
+      ]),
+    );
+  }
+}

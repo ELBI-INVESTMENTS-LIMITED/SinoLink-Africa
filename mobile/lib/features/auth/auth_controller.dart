@@ -65,6 +65,12 @@ class AuthController extends Notifier<AuthState> {
     });
   }
 
+  /// Asks for a fresh code. Returns how many seconds to wait before asking again.
+  Future<int> resendCode(String identifier) async {
+    final r = await ref.read(dioProvider).post('/auth/resend-otp', data: {'identifier': identifier});
+    return (r.data['retryAfterSeconds'] as num?)?.toInt() ?? 60;
+  }
+
   /// Confirms the code. Throws a DioException (400) when it is wrong or expired.
   Future<void> verifyCode(String identifier, String code) async {
     await ref.read(dioProvider).post('/auth/verify-otp', data: {'identifier': identifier, 'code': code});

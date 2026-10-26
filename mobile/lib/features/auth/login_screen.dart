@@ -1,9 +1,12 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../core/theme/app_theme.dart';
+import '../../core/theme/widgets.dart';
 import '../../l10n/app_localizations.dart';
 import 'auth_controller.dart';
 import 'register_screen.dart';
 
+/// Log in (design BA-04): phone or email, password, one filled action.
 class LoginScreen extends ConsumerStatefulWidget {
   const LoginScreen({super.key});
 
@@ -25,12 +28,15 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
   }
 
   Future<void> _submit() async {
+    final nav = Navigator.of(context);
     setState(() {
       _busy = true;
       _failed = false;
     });
     try {
       await ref.read(authProvider.notifier).signIn(_id.text.trim(), _pw.text);
+      // Signing in swaps the home screen for the person's own view; close this screen and the ones under it.
+      nav.popUntil((r) => r.isFirst);
     } catch (_) {
       if (mounted) setState(() => _failed = true);
     } finally {
@@ -42,48 +48,32 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
   Widget build(BuildContext context) {
     final l = AppLocalizations.of(context);
     return Scaffold(
+      appBar: AppBar(title: Text(l.logIn)),
       body: SafeArea(
         child: Center(
           child: SingleChildScrollView(
-            padding: const EdgeInsets.all(24),
+            padding: const EdgeInsets.all(16),
             child: ConstrainedBox(
               constraints: const BoxConstraints(maxWidth: 400),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Text(l.appName, style: Theme.of(context).textTheme.headlineMedium),
-                  const SizedBox(height: 32),
-                  TextField(
-                    controller: _id,
-                    keyboardType: TextInputType.emailAddress,
-                    autofillHints: const [AutofillHints.username],
-                    decoration: InputDecoration(labelText: l.emailOrPhone),
-                  ),
-                  const SizedBox(height: 16),
-                  TextField(
-                    controller: _pw,
-                    obscureText: true,
-                    autofillHints: const [AutofillHints.password],
-                    decoration: InputDecoration(labelText: l.password),
-                    onSubmitted: (_) => _submit(),
-                  ),
-                  if (_failed) ...[
-                    const SizedBox(height: 12),
-                    Text(l.signInFailed, style: TextStyle(color: Theme.of(context).colorScheme.error)),
-                  ],
-                  const SizedBox(height: 24),
-                  FilledButton(
-                    onPressed: _busy ? null : _submit,
-                    child: _busy
-                        ? const SizedBox(height: 20, width: 20, child: CircularProgressIndicator(strokeWidth: 2))
-                        : Text(l.signIn),
-                  ),
-                  TextButton(
-                    onPressed: _busy ? null : () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const RegisterScreen())),
-                    child: Text(l.noAccountYet),
-                  ),
+              child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                LabeledField(label: l.emailOrPhone, controller: _id, keyboardType: TextInputType.emailAddress, autofillHints: const [AutofillHints.username]),
+                const SizedBox(height: 14),
+                LabeledField(label: l.password, controller: _pw, obscure: true, autofillHints: const [AutofillHints.password], onSubmitted: (_) => _submit()),
+                if (_failed) ...[
+                  const SizedBox(height: 12),
+                  Text(l.signInFailed, style: const TextStyle(color: AppColors.error, fontSize: 14, fontWeight: FontWeight.w600)),
                 ],
-              ),
+                const SizedBox(height: 20),
+                FilledButton(
+                  onPressed: _busy ? null : _submit,
+                  child: _busy ? const SizedBox(height: 20, width: 20, child: CircularProgressIndicator(strokeWidth: 2)) : Text(l.logIn),
+                ),
+                const SizedBox(height: 8),
+                TextButton(
+                  onPressed: _busy ? null : () => Navigator.of(context).pushReplacement(MaterialPageRoute(builder: (_) => const RegisterScreen())),
+                  child: Text(l.noAccountYet),
+                ),
+              ]),
             ),
           ),
         ),

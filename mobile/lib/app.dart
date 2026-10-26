@@ -3,7 +3,7 @@ import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'core/theme/app_theme.dart';
 import 'features/auth/auth_controller.dart';
-import 'features/auth/login_screen.dart';
+import 'features/auth/welcome_screen.dart';
 import 'features/profile/profile_repository.dart';
 import 'features/shell/role_shell.dart';
 import 'l10n/app_localizations.dart';
@@ -18,7 +18,7 @@ class SinoLinkApp extends ConsumerWidget {
     final Widget home = auth.loading
         ? const Scaffold(body: Center(child: CircularProgressIndicator()))
         : auth.role == null
-            ? const LoginScreen()
+            ? const WelcomeScreen()
             : RoleShell(key: ValueKey(auth.role), role: auth.role!);
 
     // A provider who chose Chinese gets it everywhere; everyone else follows the device.

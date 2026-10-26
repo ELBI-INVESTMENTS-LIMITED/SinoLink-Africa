@@ -1,7 +1,7 @@
 {
   "@@locale": "en",
   "appName": "SinoLinkAfrica",
-  "signIn": "Sign in",
+  "signIn": "Log in",
   "signOut": "Sign out",
   "emailOrPhone": "Email or phone",
   "password": "Password",
@@ -232,8 +232,8 @@
   "invalidEmailOrPhone": "Enter an email address, or a phone number with country code such as +254700000000.",
   "accountExists": "An account with these details already exists. Try signing in.",
   "registerFailed": "Could not create the account. Check your details and try again.",
-  "verifyTitle": "Enter your code",
-  "verifySent": "We sent a 6-digit code to {destination}. It expires in 10 minutes.",
+  "verifyTitle": "Verify your contact",
+  "verifySent": "We sent a 6-digit code to {destination}.",
   "@verifySent": {
     "placeholders": {
       "destination": {
@@ -261,5 +261,58 @@
   "quotedIn": "Quoted total",
   "fastest": "Fastest",
   "note": "Note",
-  "total": "Total"
+  "total": "Total",
+  "logIn": "Log in",
+  "welcomeTitle1": "Source from China with confidence",
+  "welcomeBody1": "Verified agents and suppliers, in one place.",
+  "welcomeTitle2": "See every cost before you pay",
+  "welcomeBody2": "Itemised quotations, shown in your currency.",
+  "welcomeTitle3": "Your money stays safe in escrow",
+  "welcomeBody3": "Released only when you confirm receipt.",
+  "resendIn": "Resend available in {time}",
+  "resendCode": "Resend code",
+  "codeResent": "A new code is on its way.",
+  "changeContact": "Change contact",
+  "verifyContinue": "Verify and continue",
+  "enterSixDigits": "Enter the 6 digits from your message.",
+  "chooseYourGroup": "Choose how you will use SinoLinkAfrica",
+  "@resendIn": {
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "tabHome": "Home",
+  "tabProfile": "Profile",
+  "homeGreeting": "Hello, {name}",
+  "homeQuestion": "What are you sourcing?",
+  "activeOrders": "Active orders",
+  "quotationsWaiting": "Quotations waiting",
+  "needsAttention": "Needs your attention",
+  "activeOrder": "Active order",
+  "quotationsReceived": "{count} quotations received",
+  "compareHint": "Compare the offers and choose one.",
+  "nothingWaiting": "Nothing needs your attention right now.",
+  "noRequestsYet": "No requests yet. Start your first one.",
+  "businessDetails": "Business details",
+  "taxOnFile": "Tax number on file",
+  "noAddressYet": "No delivery address yet. Add one to check out faster.",
+  "profileTitle": "Profile",
+  "accountType": "Account type",
+  "tryAgainLater": "Could not load this. Pull down to try again.",
+  "@homeGreeting": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "@quotationsReceived": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  }
 }

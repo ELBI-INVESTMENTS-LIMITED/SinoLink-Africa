@@ -53,7 +53,9 @@ export class AuthService {
       });
       return u;
     });
-    await this.issueOtp(user.id, (dto.email ?? dto.phone)!, 'VERIFY');
+    const contact = (dto.email ?? dto.phone)!;
+    await this.issueOtp(user.id, contact, 'VERIFY');
+    await this.startResendWindow(contact); // the first code counts toward the resend wait
     return { userId: user.id, status: user.status };
   }
 
@@ -68,6 +70,16 @@ export class AuthService {
       },
     });
     await this.sender.send(isEmail(destination) ? 'email' : 'phone', destination, code, purpose as 'VERIFY' | 'PASSWORD_RESET');
+  }
+
+  private resendKey(identifier: string) {
+    return `otp:resend:${identifier.toLowerCase()}`;
+  }
+
+  // One code per contact per window. Keyed on the contact, not the account, so asking about a contact with no account
+  // behaves exactly like asking about one with an account.
+  private async startResendWindow(identifier: string): Promise<boolean> {
+    return (await this.redis.set(this.resendKey(identifier), '1', 'EX', this.num('OTP_RESEND_SECONDS', 60), 'NX')) === 'OK';
   }
 
   private findByIdentifier(identifier: string) {
@@ -182,6 +194,18 @@ export class AuthService {
   }
 
   // FR-AUTH-04. Always answers the same way so the endpoint cannot be used to discover accounts.
+  // Sends a fresh verification code to someone who has registered but not yet confirmed their contact (the earlier code
+  // may have expired). Always answers in the same shape, so it cannot be used to find out who has an account.
+  async resendVerification(dto: ForgotPasswordDto) {
+    const wait = this.num('OTP_RESEND_SECONDS', 60);
+    if (!(await this.startResendWindow(dto.identifier))) {
+      return { sent: false, retryAfterSeconds: Math.max(1, await this.redis.ttl(this.resendKey(dto.identifier))) };
+    }
+    const user = await this.findByIdentifier(dto.identifier);
+    if (user?.status === 'PENDING_VERIFICATION') await this.issueOtp(user.id, dto.identifier, 'VERIFY');
+    return { sent: true, retryAfterSeconds: wait };
+  }
+
   async forgotPassword(dto: ForgotPasswordDto) {
     const user = await this.findByIdentifier(dto.identifier);
     if (user?.status === 'ACTIVE') await this.issueOtp(user.id, dto.identifier, 'PASSWORD_RESET');

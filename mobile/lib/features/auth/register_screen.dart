@@ -2,6 +2,8 @@ import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/auth/role.dart';
+import '../../core/theme/app_theme.dart';
+import '../../core/theme/widgets.dart';
 import '../../l10n/app_localizations.dart';
 import 'auth_controller.dart';
 import 'verify_screen.dart';
@@ -21,6 +23,7 @@ String roleLabel(AppLocalizations l, Role r) => switch (r) {
       Role.logistics => l.roleLogistics,
     };
 
+/// Create account (design BA-02). The person chooses their group once; it decides which app views they get.
 class RegisterScreen extends ConsumerStatefulWidget {
   const RegisterScreen({super.key});
 
@@ -34,6 +37,7 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
   final _pw = TextEditingController();
   final _pw2 = TextEditingController();
   Role? _role;
+  bool _roleMissing = false;
   bool _terms = false;
   bool _termsMissing = false;
   bool _busy = false;
@@ -50,8 +54,11 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
   Future<void> _submit() async {
     final l = AppLocalizations.of(context);
     final valid = _form.currentState!.validate();
-    setState(() => _termsMissing = !_terms);
-    if (!valid || !_terms) return;
+    setState(() {
+      _roleMissing = _role == null;
+      _termsMissing = !_terms;
+    });
+    if (!valid || _role == null || !_terms) return;
     final id = _id.text.trim();
     setState(() {
       _busy = true;
@@ -73,77 +80,70 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
   @override
   Widget build(BuildContext context) {
     final l = AppLocalizations.of(context);
-    final scheme = Theme.of(context).colorScheme;
+    const errorStyle = TextStyle(color: AppColors.error, fontSize: 14, fontWeight: FontWeight.w600);
     return Scaffold(
       appBar: AppBar(title: Text(l.createAccount)),
       body: SafeArea(
         child: Center(
           child: SingleChildScrollView(
-            padding: const EdgeInsets.all(24),
+            padding: const EdgeInsets.all(16),
             child: ConstrainedBox(
               constraints: const BoxConstraints(maxWidth: 400),
               child: Form(
                 key: _form,
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    Text(l.signUpTitle, style: Theme.of(context).textTheme.headlineSmall),
-                    const SizedBox(height: 24),
-                    DropdownButtonFormField<Role>(
-                      initialValue: _role,
-                      isExpanded: true,
-                      decoration: InputDecoration(labelText: l.iAmA),
-                      items: [for (final r in Role.values) DropdownMenuItem(value: r, child: Text(roleLabel(l, r)))],
-                      onChanged: (r) => setState(() => _role = r),
-                      validator: (r) => r == null ? l.iAmA : null,
-                    ),
-                    const SizedBox(height: 16),
-                    TextFormField(
-                      controller: _id,
-                      keyboardType: TextInputType.emailAddress,
-                      autofillHints: const [AutofillHints.username],
-                      decoration: InputDecoration(labelText: l.emailOrPhone),
-                      validator: (v) => isValidIdentifier((v ?? '').trim()) ? null : l.invalidEmailOrPhone,
-                    ),
-                    const SizedBox(height: 16),
-                    TextFormField(
-                      controller: _pw,
-                      obscureText: true,
-                      autofillHints: const [AutofillHints.newPassword],
-                      decoration: InputDecoration(labelText: l.password, helperText: l.passwordHelp),
-                      validator: (v) => (v ?? '').length >= 10 ? null : l.passwordTooShort,
-                    ),
-                    const SizedBox(height: 16),
-                    TextFormField(
-                      controller: _pw2,
-                      obscureText: true,
-                      decoration: InputDecoration(labelText: l.confirmPassword),
-                      validator: (v) => v == _pw.text ? null : l.passwordsDontMatch,
-                    ),
+                child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                  Text(l.iAmA, style: Theme.of(context).textTheme.labelMedium),
+                  const SizedBox(height: 8),
+                  Wrap(spacing: 8, runSpacing: 8, children: [
+                    for (final r in Role.values)
+                      Pill(label: roleLabel(l, r), selected: _role == r, onTap: () => setState(() {
+                            _role = r;
+                            _roleMissing = false;
+                          })),
+                  ]),
+                  if (_roleMissing) Padding(padding: const EdgeInsets.only(top: 6), child: Text(l.chooseYourGroup, style: errorStyle)),
+                  const SizedBox(height: 16),
+                  LabeledField(
+                    label: l.emailOrPhone,
+                    controller: _id,
+                    keyboardType: TextInputType.emailAddress,
+                    autofillHints: const [AutofillHints.username],
+                    validator: (v) => isValidIdentifier((v ?? '').trim()) ? null : l.invalidEmailOrPhone,
+                  ),
+                  const SizedBox(height: 14),
+                  LabeledField(
+                    label: l.password,
+                    controller: _pw,
+                    obscure: true,
+                    autofillHints: const [AutofillHints.newPassword],
+                    helper: l.passwordHelp,
+                    validator: (v) => (v ?? '').length >= 10 ? null : l.passwordTooShort,
+                  ),
+                  const SizedBox(height: 14),
+                  LabeledField(label: l.confirmPassword, controller: _pw2, obscure: true, validator: (v) => v == _pw.text ? null : l.passwordsDontMatch),
+                  const SizedBox(height: 8),
+                  CheckboxListTile(
+                    contentPadding: EdgeInsets.zero,
+                    controlAffinity: ListTileControlAffinity.leading,
+                    value: _terms,
+                    onChanged: (v) => setState(() {
+                      _terms = v ?? false;
+                      _termsMissing = false;
+                    }),
+                    title: Text(l.acceptTermsLabel, style: const TextStyle(fontSize: 15)),
+                    subtitle: _termsMissing ? Text(l.mustAcceptTerms, style: errorStyle) : null,
+                  ),
+                  if (_error != null) ...[
                     const SizedBox(height: 8),
-                    CheckboxListTile(
-                      contentPadding: EdgeInsets.zero,
-                      controlAffinity: ListTileControlAffinity.leading,
-                      value: _terms,
-                      onChanged: (v) => setState(() {
-                        _terms = v ?? false;
-                        _termsMissing = false;
-                      }),
-                      title: Text(l.acceptTermsLabel),
-                      subtitle: _termsMissing ? Text(l.mustAcceptTerms, style: TextStyle(color: scheme.error)) : null,
-                    ),
-                    if (_error != null) ...[
-                      const SizedBox(height: 8),
-                      Text(_error!, style: TextStyle(color: scheme.error)),
-                    ],
-                    const SizedBox(height: 16),
-                    FilledButton(
-                      onPressed: _busy ? null : _submit,
-                      child: _busy ? const SizedBox(height: 20, width: 20, child: CircularProgressIndicator(strokeWidth: 2)) : Text(l.createAccount),
-                    ),
-                    TextButton(onPressed: _busy ? null : () => Navigator.of(context).pop(), child: Text(l.haveAccount)),
+                    Text(_error!, style: errorStyle),
                   ],
-                ),
+                  const SizedBox(height: 12),
+                  FilledButton(
+                    onPressed: _busy ? null : _submit,
+                    child: _busy ? const SizedBox(height: 20, width: 20, child: CircularProgressIndicator(strokeWidth: 2)) : Text(l.createAccount),
+                  ),
+                  TextButton(onPressed: _busy ? null : () => Navigator.of(context).pop(), child: Text(l.haveAccount)),
+                ]),
               ),
             ),
           ),

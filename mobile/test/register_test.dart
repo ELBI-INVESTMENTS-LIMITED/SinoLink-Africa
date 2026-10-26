@@ -2,7 +2,6 @@ import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:sinolink/core/auth/role.dart';
 import 'package:sinolink/features/auth/auth_controller.dart';
 import 'package:sinolink/features/auth/register_screen.dart';
 import 'package:sinolink/l10n/app_localizations.dart';
@@ -46,12 +45,11 @@ void main() {
     await tester.pump();
     expect(rec.calls, isEmpty);
     expect(find.text('You must accept the Terms and the Privacy Notice.'), findsOneWidget);
+    expect(find.text('Choose how you will use SinoLinkAfrica'), findsOneWidget);
 
     // A complete form without the terms still sends nothing.
-    await tester.tap(find.byType(DropdownButtonFormField<Role>));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Supplier').last);
-    await tester.pumpAndSettle();
+    await tester.tap(find.text('Supplier'));
+    await tester.pump();
     final fields = find.byType(TextFormField);
     await tester.enterText(fields.at(0), 'supplier@example.com');
     await tester.enterText(fields.at(1), 'correct-horse-battery');
@@ -69,10 +67,8 @@ void main() {
     addTearDown(tester.view.reset);
     await tester.pumpWidget(_app(dio));
 
-    await tester.tap(find.byType(DropdownButtonFormField<Role>));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Logistics provider').last);
-    await tester.pumpAndSettle();
+    await tester.tap(find.text('Logistics provider'));
+    await tester.pump();
     final fields = find.byType(TextFormField);
     await tester.enterText(fields.at(0), '+254700000001');
     await tester.enterText(fields.at(1), 'correct-horse-battery');
