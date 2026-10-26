@@ -177,7 +177,7 @@
   "payNow": "Pay now",
   "paymentHint": "Your payment is held safely until you confirm delivery.",
   "chooseAddress": "Delivery address",
-  "addAddressFirst": "Add a delivery address in Account before paying.",
+  "addAddressFirst": "Add a delivery address in Profile before paying.",
   "notifications": "Notifications",
   "markAllRead": "Mark all as read",
   "noNotifications": "You are all caught up.",
@@ -521,5 +521,31 @@
         "type": "String"
       }
     }
-  }
+  },
+  "orderScreenTitle": "Order",
+  "escrowHeldTitle": "Funds held in escrow.",
+  "escrowHeldBody": "Released when you confirm receipt.",
+  "checkoutTitle": "Checkout",
+  "toPay": "To pay",
+  "checkoutEscrowTitle": "Your money is held in escrow.",
+  "checkoutEscrowBody": "The seller is paid only after you confirm receipt.",
+  "paymentConfirmedTitle": "Payment confirmed",
+  "paymentConfirmedBody": "Your funds are safe in escrow. The provider has been told to start.",
+  "confirmReceiptHint": "Available once your order is delivered. It completes by itself after 7 days with no issue.",
+  "reportAnIssue": "Report an issue",
+  "issueWhatWrong": "What went wrong?",
+  "issueNotDelivered": "Not delivered",
+  "issueDamaged": "Arrived damaged",
+  "issueNotAsDescribed": "Not as described",
+  "issueWrongItem": "Wrong item or quantity",
+  "issueOther": "Something else",
+  "issueDescribe": "Describe the problem",
+  "issueNextTitle": "What happens next:",
+  "issueNextBody": "escrow release is frozen, the seller can respond, and an administrator decides.",
+  "submitReport": "Submit report",
+  "issueChooseCategory": "Choose what went wrong.",
+  "trackingReference": "Tracking reference",
+  "evidenceFromProvider": "Evidence from your provider",
+  "disputeSent": "Dispute opened.",
+  "payAddressLabel": "Deliver to"
 }

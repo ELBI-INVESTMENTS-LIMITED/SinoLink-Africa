@@ -167,7 +167,7 @@
   "payNow": "立即支付",
   "paymentHint": "您的付款会被安全托管，直到您确认收货。",
   "chooseAddress": "收货地址",
-  "addAddressFirst": "请先在“账户”中添加收货地址再付款。",
+  "addAddressFirst": "请先在“我的”中添加收货地址再付款。",
   "notifications": "通知",
   "markAllRead": "全部标为已读",
   "noNotifications": "暂无新通知。",
@@ -511,5 +511,31 @@
         "type": "String"
       }
     }
-  }
+  },
+  "orderScreenTitle": "订单",
+  "escrowHeldTitle": "资金由托管保管。",
+  "escrowHeldBody": "确认收货后放款。",
+  "checkoutTitle": "结账",
+  "toPay": "应付",
+  "checkoutEscrowTitle": "您的资金由托管保管。",
+  "checkoutEscrowBody": "确认收货后，卖家才会收到款项。",
+  "paymentConfirmedTitle": "付款已确认",
+  "paymentConfirmedBody": "您的资金已安全托管。已通知服务商开始处理。",
+  "confirmReceiptHint": "订单送达后可确认。若 7 天内无异议，将自动完成。",
+  "reportAnIssue": "报告问题",
+  "issueWhatWrong": "出了什么问题？",
+  "issueNotDelivered": "未送达",
+  "issueDamaged": "到货损坏",
+  "issueNotAsDescribed": "与描述不符",
+  "issueWrongItem": "商品或数量错误",
+  "issueOther": "其他",
+  "issueDescribe": "描述问题",
+  "issueNextTitle": "接下来：",
+  "issueNextBody": "暂停放款，卖家可以回应，由管理员裁决。",
+  "submitReport": "提交报告",
+  "issueChooseCategory": "请选择问题类型。",
+  "trackingReference": "物流单号",
+  "evidenceFromProvider": "服务商提供的凭证",
+  "disputeSent": "已发起争议。",
+  "payAddressLabel": "送达"
 }
