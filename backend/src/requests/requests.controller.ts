@@ -151,6 +151,12 @@ class AcceptDto {
   @IsInt() @Min(1) version: number;
 }
 
+// A buyer's comment when turning a quotation down or asking for changes (FR-QUO-05). A comment is required.
+class FeedbackDto {
+  @IsInt() @Min(1) version: number;
+  @IsString() @Length(3, 1000) comment: string;
+}
+
 @ApiTags('quotations')
 @ApiBearerAuth()
 @UseGuards(JwtGuard)
@@ -169,6 +175,22 @@ export class QuotationsController {
   @HttpCode(204)
   async withdraw(@Req() req: any, @Param('id') id: string) {
     await this.quotations.withdraw(req.user.sub, id);
+  }
+
+  @Post(':id/reject')
+  @Idempotent()
+  @Roles('BUYER_INDIVIDUAL', 'BUYER_BUSINESS')
+  @HttpCode(200)
+  reject(@Req() req: any, @Param('id') id: string, @Body() dto: FeedbackDto) {
+    return this.quotations.reject(req.user.sub, id, dto.version, dto.comment);
+  }
+
+  @Post(':id/request-changes')
+  @Idempotent()
+  @Roles('BUYER_INDIVIDUAL', 'BUYER_BUSINESS')
+  @HttpCode(200)
+  requestChanges(@Req() req: any, @Param('id') id: string, @Body() dto: FeedbackDto) {
+    return this.quotations.requestChanges(req.user.sub, id, dto.version, dto.comment);
   }
 
   @Post(':id/accept')

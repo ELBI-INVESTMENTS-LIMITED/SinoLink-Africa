@@ -351,16 +351,35 @@ enum QuotationStatus {
   EXPIRED
 }
 
+// What the buyer said about a quotation when they turned it down or asked for changes (FR-QUO-05). One row per message.
+enum QuotationFeedbackKind {
+  REJECTION
+  CHANGES_REQUESTED
+}
+
+model QuotationFeedback {
+  id          String                @id @default(uuid())
+  quotationId String
+  quotation   Quotation             @relation(fields: [quotationId], references: [id], onDelete: Cascade)
+  version     Int // the version of the quotation the comment is about
+  kind        QuotationFeedbackKind
+  comment     String
+  createdAt   DateTime              @default(now())
+
+  @@index([quotationId, createdAt])
+}
+
 model Quotation {
-  id             String             @id @default(uuid())
+  id             String              @id @default(uuid())
   requestId      String
-  request        SourcingRequest    @relation(fields: [requestId], references: [id], onDelete: Cascade)
+  request        SourcingRequest     @relation(fields: [requestId], references: [id], onDelete: Cascade)
   providerId     String
-  status         QuotationStatus    @default(SUBMITTED)
-  currentVersion Int                @default(1)
-  createdAt      DateTime           @default(now())
-  updatedAt      DateTime           @updatedAt
+  status         QuotationStatus     @default(SUBMITTED)
+  currentVersion Int                 @default(1)
+  createdAt      DateTime            @default(now())
+  updatedAt      DateTime            @updatedAt
   versions       QuotationVersion[]
+  feedback       QuotationFeedback[]
 
   @@unique([requestId, providerId])
   @@index([providerId])

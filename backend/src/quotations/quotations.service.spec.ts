@@ -4,7 +4,7 @@ import { QuotationsService } from './quotations.service';
 type Fn = (...a: any[]) => Promise<any>;
 const future = (days: number) => new Date(Date.now() + days * 86_400_000);
 
-function setup(o: { request?: any; existing?: any; fx?: any; quotation?: any; version?: any; claim?: number; fee?: any } = {}) {
+function setup(o: { request?: any; existing?: any; fx?: any; quotation?: any; version?: any; claim?: number; fee?: any; priorAsk?: any; asks?: any[] } = {}) {
   const prisma: any = {
     requestRecipient: { findUnique: jest.fn<Fn>().mockResolvedValue({ declinedAt: null }) },
     sourcingRequest: {
@@ -23,6 +23,12 @@ function setup(o: { request?: any; existing?: any; fx?: any; quotation?: any; ve
       create: jest.fn<Fn>().mockResolvedValue({}),
       findUniqueOrThrow: jest.fn<Fn>().mockResolvedValue(o.version ?? { currency: 'USD', totalMinor: 1000n, buyerCurrency: 'USD', buyerTotalMinor: 1000n, validUntil: future(5) }),
     },
+    quotationFeedback: {
+      create: jest.fn<Fn>().mockResolvedValue({}),
+      findFirst: jest.fn<Fn>().mockResolvedValue(o.priorAsk ?? null),
+      findMany: jest.fn<Fn>().mockResolvedValue(o.asks ?? []),
+    },
+    profile: { findMany: jest.fn<Fn>().mockResolvedValue([{ userId: 'p1', displayName: 'Shenzhen Solar', countryCode: 'CN' }]) },
     reputation: { findMany: jest.fn<Fn>().mockResolvedValue([]) },
     order: { create: jest.fn<Fn>().mockResolvedValue({ id: 'o1' }) },
     $transaction: (fn: (t: unknown) => unknown) => fn(prisma),
@@ -91,5 +97,69 @@ describe('QuotationsService.accept', () => {
   });
   it('does not accept on a request that is already closed', async () => {
     await expect(setup({ quotation: { ...quote, request: { buyerId: 'b1', status: 'ACCEPTED' } } }).svc.accept('b1', 'q1', 2)).rejects.toThrow();
+  });
+});
+
+const open = { id: 'q1', requestId: 'r1', providerId: 'p1', status: 'SUBMITTED', currentVersion: 2, request: { id: 'r1', buyerId: 'b1', status: 'OPEN' } };
+
+describe('QuotationsService.reject', () => {
+  it('turns the quotation down, keeps the comment for the provider, and tells them', async () => {
+    const { svc, prisma, outbox } = setup({ quotation: open });
+    expect(await svc.reject('b1', 'q1', 2, '  Too slow for our deadline  ')).toEqual({ id: 'q1', status: 'REJECTED' });
+    expect(prisma.quotation.updateMany.mock.calls[0][0]).toMatchObject({ where: { id: 'q1', status: 'SUBMITTED', currentVersion: 2 }, data: { status: 'REJECTED' } });
+    expect(prisma.quotationFeedback.create.mock.calls[0][0].data).toEqual({ quotationId: 'q1', version: 2, kind: 'REJECTION', comment: 'Too slow for our deadline' });
+    expect(outbox.enqueue).toHaveBeenCalledWith('quotation.rejected', { quotationId: 'q1', requestId: 'r1', providerId: 'p1', buyerId: 'b1' }, expect.anything());
+  });
+  it("is refused for another buyer's quotation, a closed one, a closed request, or terms the buyer has not seen", async () => {
+    await expect(setup({ quotation: open }).svc.reject('other', 'q1', 2, 'no thanks')).rejects.toMatchObject({ code: 'NOT_FOUND' });
+    await expect(setup({ quotation: { ...open, status: 'ACCEPTED' } }).svc.reject('b1', 'q1', 2, 'no thanks')).rejects.toMatchObject({ code: 'QUOTATION_LOCKED' });
+    await expect(setup({ quotation: { ...open, request: { ...open.request, status: 'ACCEPTED' } } }).svc.reject('b1', 'q1', 2, 'no thanks')).rejects.toMatchObject({ code: 'REQUEST_CLOSED' });
+    await expect(setup({ quotation: open }).svc.reject('b1', 'q1', 1, 'no thanks')).rejects.toMatchObject({ code: 'QUOTATION_CHANGED' });
+  });
+  it('loses cleanly to a concurrent accept or revision, recording nothing', async () => {
+    const { svc, prisma, outbox } = setup({ quotation: open });
+    prisma.quotation.updateMany.mockResolvedValue({ count: 0 });
+    await expect(svc.reject('b1', 'q1', 2, 'no thanks')).rejects.toMatchObject({ code: 'QUOTATION_LOCKED' });
+    expect(prisma.quotationFeedback.create).not.toHaveBeenCalled();
+    expect(outbox.enqueue).not.toHaveBeenCalled();
+  });
+});
+
+describe('QuotationsService.requestChanges', () => {
+  it('records the request for the current version, leaves the quotation open, and tells the provider', async () => {
+    const { svc, prisma, outbox } = setup({ quotation: open });
+    expect(await svc.requestChanges('b1', 'q1', 2, 'Can you include inspection?')).toEqual({ id: 'q1', status: 'SUBMITTED', version: 2 });
+    expect(prisma.quotation.updateMany).not.toHaveBeenCalled();
+    expect(prisma.quotationFeedback.create.mock.calls[0][0].data).toEqual({ quotationId: 'q1', version: 2, kind: 'CHANGES_REQUESTED', comment: 'Can you include inspection?' });
+    expect(outbox.enqueue).toHaveBeenCalledWith('quotation.changes_requested', { quotationId: 'q1', requestId: 'r1', providerId: 'p1', buyerId: 'b1' }, expect.anything());
+  });
+  it('does not ask twice for the same version', async () => {
+    const { svc, prisma } = setup({ quotation: open, priorAsk: { id: 'f1' } });
+    await expect(svc.requestChanges('b1', 'q1', 2, 'Again please')).rejects.toMatchObject({ code: 'CHANGES_ALREADY_REQUESTED' });
+    expect(prisma.quotationFeedback.create).not.toHaveBeenCalled();
+  });
+  it('shares the same guards as every other decision on a quotation', async () => {
+    await expect(setup({ quotation: open }).svc.requestChanges('other', 'q1', 2, 'change it')).rejects.toMatchObject({ code: 'NOT_FOUND' });
+    await expect(setup({ quotation: { ...open, status: 'REJECTED' } }).svc.requestChanges('b1', 'q1', 2, 'change it')).rejects.toMatchObject({ code: 'QUOTATION_LOCKED' });
+    await expect(setup({ quotation: open }).svc.requestChanges('b1', 'q1', 1, 'change it')).rejects.toMatchObject({ code: 'QUOTATION_CHANGED' });
+  });
+});
+
+describe('QuotationsService.compare change requests', () => {
+  const version = { quotationId: 'q1', version: 2, currency: 'USD', itemMinor: 1n, shippingMinor: 1n, otherMinor: 0n, feeMinor: 1n, totalMinor: 3n, buyerCurrency: 'USD', buyerTotalMinor: 3n, fxRate: null, leadTimeDays: 7, validUntil: future(5), note: null };
+  const run = async (asks: any[]) => {
+    const { svc, prisma } = setup({ asks, request: { id: 'r1', buyerId: 'b1' } });
+    prisma.sourcingRequest.findUnique = jest.fn<Fn>().mockResolvedValue({ id: 'r1', buyerId: 'b1' });
+    prisma.quotation.findMany = jest.fn<Fn>().mockResolvedValue([{ id: 'q1', providerId: 'p1', status: 'SUBMITTED', currentVersion: 2 }]);
+    prisma.quotationVersion.findMany = jest.fn<Fn>().mockResolvedValue([version]);
+    return svc.compare('b1', 'r1');
+  };
+  it('shows the open change request for the version being looked at', async () => {
+    const items = await run([{ quotationId: 'q1', version: 2, comment: 'Add inspection', createdAt: new Date('2026-10-26') }]);
+    expect(items[0].changeRequest).toEqual({ comment: 'Add inspection', createdAt: new Date('2026-10-26') });
+  });
+  it('shows none once the provider has answered with a newer version', async () => {
+    const items = await run([{ quotationId: 'q1', version: 1, comment: 'Old ask', createdAt: new Date('2026-10-20') }]);
+    expect(items[0].changeRequest).toBeNull();
   });
 });

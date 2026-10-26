@@ -104,6 +104,8 @@ export class QuotationsService {
       where: { OR: quotes.map((q) => ({ quotationId: q.id, version: q.currentVersion })) },
     });
     const profiles = await this.prisma.profile.findMany({ where: { userId: { in: quotes.map((q) => q.providerId) } }, select: { userId: true, displayName: true, countryCode: true } });
+    // What the buyer last asked this provider to change, if the provider has not answered it with a new version yet.
+    const asks = await this.prisma.quotationFeedback.findMany({ where: { quotationId: { in: quotes.map((q) => q.id) }, kind: 'CHANGES_REQUESTED' }, orderBy: { createdAt: 'desc' } });
     const reps = await this.prisma.reputation.findMany({ where: { userId: { in: quotes.map((q) => q.providerId) } } });
     const now = new Date();
     const items = quotes.flatMap((q) => {
@@ -116,6 +118,10 @@ export class QuotationsService {
         currency: v.currency, itemMinor: v.itemMinor, shippingMinor: v.shippingMinor, otherMinor: v.otherMinor, feeMinor: v.feeMinor,
         totalMinor: v.totalMinor, buyerCurrency: v.buyerCurrency, buyerTotalMinor: v.buyerTotalMinor, fxRate: v.fxRate?.toFixed(10) ?? null,
         leadTimeDays: v.leadTimeDays, validUntil: v.validUntil, expired: v.validUntil <= now, note: v.note,
+        changeRequest: (() => {
+          const a = asks.find((x) => x.quotationId === q.id && x.version === q.currentVersion);
+          return a ? { comment: a.comment, createdAt: a.createdAt } : null;
+        })(),
       }];
     });
     return items.sort((a, b) => (a.buyerTotalMinor < b.buyerTotalMinor ? -1 : a.buyerTotalMinor > b.buyerTotalMinor ? 1 : 0));
@@ -126,13 +132,54 @@ export class QuotationsService {
       where: { providerId },
       orderBy: { updatedAt: 'desc' },
       take: 100,
-      include: { request: { select: { id: true, title: true, status: true } }, versions: { orderBy: { version: 'desc' }, take: 1 } },
+      include: {
+        request: { select: { id: true, title: true, status: true } },
+        versions: { orderBy: { version: 'desc' }, take: 1 },
+        feedback: { orderBy: { createdAt: 'desc' }, take: 1 }, // the buyer's latest comment, if any
+      },
     });
   }
 
   async withdraw(providerId: string, quotationId: string) {
     const res = await this.prisma.quotation.updateMany({ where: { id: quotationId, providerId, status: 'SUBMITTED' }, data: { status: 'WITHDRAWN' } });
     if (res.count !== 1) throw new AppError('NOT_FOUND', 'Quotation not found or already closed.', 404);
+  }
+
+  // The checks every buyer decision on a quotation shares: it is theirs, still open, and the version they read is current.
+  private async openQuotationFor(tx: Prisma.TransactionClient, buyerId: string, quotationId: string, version: number) {
+    const q = await tx.quotation.findUnique({ where: { id: quotationId }, include: { request: true } });
+    if (!q || q.request.buyerId !== buyerId) throw new AppError('NOT_FOUND', 'Quotation not found.', 404);
+    if (q.status !== 'SUBMITTED') throw new AppError('QUOTATION_LOCKED', 'This quotation is no longer available.', 409);
+    if (!acceptsQuotations(q.request.status as RequestStatus)) throw new AppError('REQUEST_CLOSED', 'This request is no longer open.', 409);
+    if (q.currentVersion !== version) throw new AppError('QUOTATION_CHANGED', 'The provider updated this quotation. Review the new terms.', 409);
+    return q;
+  }
+
+  // FR-QUO-05: the buyer turns a quotation down, and the provider is told why.
+  async reject(buyerId: string, quotationId: string, version: number, comment: string) {
+    return this.prisma.$transaction(async (tx) => {
+      const q = await this.openQuotationFor(tx, buyerId, quotationId, version);
+      // The status and version in the WHERE mean a provider revision or a concurrent accept cannot be overwritten.
+      const res = await tx.quotation.updateMany({ where: { id: quotationId, status: 'SUBMITTED', currentVersion: version }, data: { status: 'REJECTED' } });
+      if (res.count !== 1) throw new AppError('QUOTATION_LOCKED', 'This quotation is no longer available.', 409);
+      await tx.quotationFeedback.create({ data: { quotationId, version, kind: 'REJECTION', comment: comment.trim() } });
+      await this.audit.record({ actorId: buyerId, action: 'QUOTATION_REJECTED', entityType: 'Quotation', entityId: quotationId, after: { version } }, tx);
+      await this.outbox.enqueue('quotation.rejected', { quotationId, requestId: q.requestId, providerId: q.providerId, buyerId }, tx);
+      return { id: quotationId, status: 'REJECTED' as const };
+    });
+  }
+
+  // FR-QUO-05: the buyer asks the provider to revise. The quotation stays open; a new version answers the request.
+  async requestChanges(buyerId: string, quotationId: string, version: number, comment: string) {
+    return this.prisma.$transaction(async (tx) => {
+      const q = await this.openQuotationFor(tx, buyerId, quotationId, version);
+      if (await tx.quotationFeedback.findFirst({ where: { quotationId, version, kind: 'CHANGES_REQUESTED' } }))
+        throw new AppError('CHANGES_ALREADY_REQUESTED', 'You already asked for changes to this version. Wait for the provider to revise it.', 409);
+      await tx.quotationFeedback.create({ data: { quotationId, version, kind: 'CHANGES_REQUESTED', comment: comment.trim() } });
+      await this.audit.record({ actorId: buyerId, action: 'QUOTATION_CHANGES_REQUESTED', entityType: 'Quotation', entityId: quotationId, after: { version } }, tx);
+      await this.outbox.enqueue('quotation.changes_requested', { quotationId, requestId: q.requestId, providerId: q.providerId, buyerId }, tx);
+      return { id: quotationId, status: 'SUBMITTED' as const, version };
+    });
   }
 
   // FR-QUO accept: marks the winner, rejects the rest, closes the request and creates the order in one transaction.
