@@ -42,9 +42,10 @@ export default async function run() {
   const pb = sql(`SELECT COALESCE(SUM(CASE WHEN side='CREDIT' THEN "amountMinor" ELSE -"amountMinor" END),0) FROM "LedgerEntry" WHERE "orderId"='${po.orderId}' AND account='PROVIDER_PAYABLE'`);
   check('provider payable cleared by the payout', pb === '0', pb);
   // Audit entries are written by the background chain writer, so wait for them.
-  const audited = () => Number(sql(`SELECT count(*) FROM "AuditLog" WHERE action IN ('DISPUTE_DECISION_PROPOSED','DISPUTE_RESOLVED','PAYOUT_PAID')`));
-  await eventually(() => audited() >= 3);
-  check('audit trail has the actions', audited() >= 3, String(audited()));
+  const wanted = ['DISPUTE_DECISION_PROPOSED', 'DISPUTE_RESOLVED', 'PAYOUT_PAID'];
+  const logged = () => sql(`SELECT action FROM "AuditLog" WHERE action IN ('${wanted.join("','")}')`).split('\n').filter(Boolean);
+  await eventually(() => wanted.every((a) => logged().includes(a)));
+  check('audit trail has the actions', wanted.every((a) => logged().includes(a)), `logged=[${logged()}] waiting in inbox=${sql('SELECT count(*) FROM "AuditInbox"')}`);
   ensureAdmin('auditor@e2e.test', 'ADMIN_SUPER');
   const chain = await call('GET', '/admin/audit/verify', { token: await adminLogin('auditor@e2e.test') });
   check('audit hash chain still verifies after all of this', chain.status === 200 && chain.body.ok === true, JSON.stringify(chain.body));
