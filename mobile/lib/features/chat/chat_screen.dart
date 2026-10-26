@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/api/presigned_upload.dart';
 import '../../core/money.dart';
+import '../../core/theme/app_theme.dart';
 import '../../l10n/app_localizations.dart';
 import '../auth/auth_controller.dart';
 import '../profile/profile_repository.dart';
@@ -133,11 +134,14 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
                       itemBuilder: (_, i) => _Bubble(m: _messages[i]),
                     ),
         ),
-        SafeArea(
+        Container(
+          decoration: const BoxDecoration(color: Colors.white, border: Border(top: BorderSide(color: AppColors.border))),
+          child: SafeArea(
           child: Padding(
-            padding: const EdgeInsets.fromLTRB(8, 4, 8, 8),
+            padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
             child: Row(children: [
-              IconButton(onPressed: _sending ? null : _attach, icon: const Icon(Icons.attach_file)),
+              IconButton(onPressed: _sending ? null : _attach, icon: const Icon(Icons.attach_file), style: IconButton.styleFrom(side: const BorderSide(color: AppColors.field, width: 1.5))),
+              const SizedBox(width: 8),
               Expanded(
                 child: TextField(
                   controller: _input,
@@ -146,12 +150,14 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
                   maxLength: 4000,
                   buildCounter: (_, {required currentLength, required isFocused, maxLength}) => null,
                   textInputAction: TextInputAction.newline,
-                  decoration: InputDecoration(hintText: l.typeMessage, border: const OutlineInputBorder()),
+                  decoration: InputDecoration(hintText: l.typeMessage),
                 ),
               ),
-              IconButton.filled(onPressed: _sending ? null : _send, icon: const Icon(Icons.send)),
+              const SizedBox(width: 8),
+              FilledButton(onPressed: _sending ? null : _send, style: FilledButton.styleFrom(minimumSize: const Size(64, 48)), child: Text(l.sendMessage)),
             ]),
           ),
+        ),
         ),
       ]),
     );
@@ -165,19 +171,23 @@ class _Bubble extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final mine = m['mine'] == true;
-    final scheme = Theme.of(context).colorScheme;
     final url = m['attachmentUrl'] as String?;
     final body = m['body'] as String;
     return Align(
       alignment: mine ? Alignment.centerRight : Alignment.centerLeft,
       child: Container(
         margin: const EdgeInsets.symmetric(vertical: 3),
-        padding: const EdgeInsets.all(10),
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
         constraints: BoxConstraints(maxWidth: MediaQuery.of(context).size.width * 0.78),
-        decoration: BoxDecoration(color: mine ? scheme.primaryContainer : scheme.surfaceContainerHighest, borderRadius: BorderRadius.circular(12)),
+        // Own messages in jade with a square bottom-right corner, theirs white with a hairline and a square bottom-left.
+        decoration: BoxDecoration(
+          color: mine ? AppColors.primary : Colors.white,
+          border: mine ? null : Border.all(color: AppColors.border),
+          borderRadius: BorderRadius.only(topLeft: const Radius.circular(16), topRight: const Radius.circular(16), bottomLeft: Radius.circular(mine ? 16 : 4), bottomRight: Radius.circular(mine ? 4 : 16)),
+        ),
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           if (url != null) ClipRRect(borderRadius: BorderRadius.circular(8), child: Image.network(url, width: 200, fit: BoxFit.cover)),
-          if (body.isNotEmpty) Padding(padding: EdgeInsets.only(top: url != null ? 6 : 0), child: Text(body)),
+          if (body.isNotEmpty) Padding(padding: EdgeInsets.only(top: url != null ? 6 : 0), child: Text(body, style: TextStyle(fontSize: 15, height: 1.4, color: mine ? Colors.white : AppColors.text))),
         ]),
       ),
     );

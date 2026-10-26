@@ -547,5 +547,20 @@
   "trackingReference": "Tracking reference",
   "evidenceFromProvider": "Evidence from your provider",
   "disputeSent": "Dispute opened.",
-  "payAddressLabel": "Deliver to"
+  "payAddressLabel": "Deliver to",
+  "newChip": "New",
+  "sendMessage": "Send",
+  "howWasExperience": "How was your experience with this provider?",
+  "chooseStars": "Choose a star rating first.",
+  "submitReview": "Submit review",
+  "reviewThanks": "Thank you. Your review is on its way to the provider.",
+  "starLabel": "{count, plural, =1{1 star} other{{count} stars}}",
+  "reviewPlaceholder": "What went well or badly?",
+  "@starLabel": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  }
 }

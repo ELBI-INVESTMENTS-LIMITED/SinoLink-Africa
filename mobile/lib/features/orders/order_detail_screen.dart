@@ -16,6 +16,7 @@ import '../../core/theme/widgets.dart';
 import '../home/buyer_home_screen.dart' show orderTone;
 import 'issue_screen.dart';
 import 'order_timeline.dart';
+import 'review_screen.dart';
 import 'orders_repository.dart';
 import 'receipt.dart';
 import 'orders_screen.dart';
@@ -116,34 +117,9 @@ class _OrderDetailScreenState extends ConsumerState<OrderDetailScreen> {
 
   Future<void> _review() async {
     final l = AppLocalizations.of(context);
-    var stars = 5;
-    final comment = TextEditingController();
-    final ok = await showDialog<bool>(
-      context: context,
-      builder: (d) => StatefulBuilder(
-        builder: (d, setD) => AlertDialog(
-          title: Text(l.rateOrder),
-          content: Column(mainAxisSize: MainAxisSize.min, children: [
-            Row(mainAxisAlignment: MainAxisAlignment.center, children: [
-              for (var i = 1; i <= 5; i++)
-                IconButton(
-                  tooltip: '$i',
-                  icon: Icon(i <= stars ? Icons.star : Icons.star_border, color: Colors.amber[700]),
-                  onPressed: () => setD(() => stars = i),
-                ),
-            ]),
-            TextField(controller: comment, maxLines: 3, maxLength: 1000, decoration: InputDecoration(labelText: l.reviewComment)),
-          ]),
-          actions: [
-            TextButton(onPressed: () => Navigator.pop(d, false), child: Text(l.cancel)),
-            FilledButton(onPressed: () => Navigator.pop(d, true), child: Text(l.submit)),
-          ],
-        ),
-      ),
-    );
-    if (ok != true) return;
-    await _run((dio) => dio.post('/orders/${widget.id}/review', options: idempotent(), data: {'rating': stars, if (comment.text.trim().isNotEmpty) 'comment': comment.text.trim()}));
+    final sent = await Navigator.of(context).push<bool>(MaterialPageRoute(builder: (_) => ReviewScreen(orderId: widget.id)));
     ref.invalidate(orderReviewProvider(widget.id));
+    if (sent == true && mounted) _toast(l.reviewThanks);
   }
 
   Widget _reviews(AppLocalizations l, Json o) {

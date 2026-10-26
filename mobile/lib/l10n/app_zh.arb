@@ -537,5 +537,20 @@
   "trackingReference": "物流单号",
   "evidenceFromProvider": "服务商提供的凭证",
   "disputeSent": "已发起争议。",
-  "payAddressLabel": "送达"
+  "payAddressLabel": "送达",
+  "newChip": "新",
+  "sendMessage": "发送",
+  "howWasExperience": "您对这位服务商的体验如何？",
+  "chooseStars": "请先选择星级。",
+  "submitReview": "提交评价",
+  "reviewThanks": "谢谢。您的评价将送达服务商。",
+  "starLabel": "{count} 星",
+  "reviewPlaceholder": "哪些做得好，哪些不好？",
+  "@starLabel": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  }
 }
