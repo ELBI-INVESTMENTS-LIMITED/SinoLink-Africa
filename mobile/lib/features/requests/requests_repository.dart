@@ -36,6 +36,18 @@ final requestQuotationsProvider = FutureProvider.autoDispose.family<List<Json>, 
   return [for (final q in r.data as List) Map<String, dynamic>.from(q as Map)];
 });
 
+/// A provider's public page: what any buyer may see.
+final providerProfileProvider = FutureProvider.autoDispose.family<Json, String>((ref, id) async {
+  final r = await ref.watch(dioProvider).get('/providers/$id');
+  return Map<String, dynamic>.from(r.data as Map);
+});
+
+/// Reviews buyers left for a provider, newest first, with the rating summary.
+final providerReviewsProvider = FutureProvider.autoDispose.family<Json, String>((ref, id) async {
+  final r = await ref.watch(dioProvider).get('/providers/$id/reviews', queryParameters: {'limit': 10});
+  return Map<String, dynamic>.from(r.data as Map);
+});
+
 final inboxProvider = FutureProvider.autoDispose<List<Json>>((ref) async {
   final r = await ref.watch(dioProvider).get('/inbox', queryParameters: {'limit': 50});
   return [for (final i in r.data['items'] as List) Map<String, dynamic>.from(i as Map)];

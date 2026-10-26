@@ -398,5 +398,118 @@
     }
   },
   "draftNotSubmitted": "尚未提交",
-  "noRequestsInFilter": "这里没有需求。"
+  "noRequestsInFilter": "这里没有需求。",
+  "quotationTitle": "报价",
+  "verifiedChip": "已验证",
+  "validFor": "有效期还剩 {time}",
+  "durationDaysHours": "{days} 天 {hours} 小时",
+  "durationHoursMinutes": "{hours} 小时 {minutes} 分钟",
+  "durationMinutes": "{minutes} 分钟",
+  "estimatedTotal": "预估合计",
+  "indicativeRate": "参考价，按今日汇率",
+  "viewProvider": "查看服务商资料",
+  "acceptAndPay": "接受并付款",
+  "requestChanges": "要求修改",
+  "rejectQuotation": "拒绝此报价",
+  "changesAsked": "您要求修改：{comment}",
+  "changesAskedWait": "正在等待服务商发送修改后的报价。",
+  "feedbackCommentLabel": "您的留言",
+  "feedbackTooShort": "请至少用 3 个字说明您的要求。",
+  "changesSheetTitle": "需要修改什么？",
+  "sendChangeRequest": "发送请求",
+  "rejectSheetTitle": "为什么拒绝？",
+  "rejectAction": "拒绝报价",
+  "rejectWarning": "服务商将看到您的留言，且无法撤销。",
+  "changesSent": "已向 {name} 发送您的请求。",
+  "quotationRejectedDone": "报价已拒绝。",
+  "ratingStars": "评分 {stars}",
+  "noRatingYet": "暂无评分",
+  "recentReviews": "最近评价",
+  "noReviewsYet": "暂无评价。",
+  "providerTitle": "服务商",
+  "providerLoadFailed": "无法加载该服务商。",
+  "leaveReviewHint": "评价来自已完成订单的买家。",
+  "askChangesFirstHint": "您的请求已发送。",
+  "@durationDaysHours": {
+    "placeholders": {
+      "days": {
+        "type": "int"
+      },
+      "hours": {
+        "type": "int"
+      }
+    }
+  },
+  "@durationHoursMinutes": {
+    "placeholders": {
+      "hours": {
+        "type": "int"
+      },
+      "minutes": {
+        "type": "int"
+      }
+    }
+  },
+  "@durationMinutes": {
+    "placeholders": {
+      "minutes": {
+        "type": "int"
+      }
+    }
+  },
+  "@validFor": {
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "@changesAsked": {
+    "placeholders": {
+      "comment": {
+        "type": "String"
+      }
+    }
+  },
+  "@changesSent": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "@ratingStars": {
+    "placeholders": {
+      "stars": {
+        "type": "String"
+      }
+    }
+  },
+  "changesRequestedChip": "已要求修改",
+  "viewQuotation": "查看报价",
+  "providerCompletedOrders": "{count} 笔已完成订单",
+  "@providerCompletedOrders": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "buyerAskedChanges": "买家要求修改：{comment}",
+  "buyerDeclined": "买家拒绝了此报价：{comment}",
+  "reviseQuotation": "修改报价",
+  "@buyerAskedChanges": {
+    "placeholders": {
+      "comment": {
+        "type": "String"
+      }
+    }
+  },
+  "@buyerDeclined": {
+    "placeholders": {
+      "comment": {
+        "type": "String"
+      }
+    }
+  }
 }

@@ -408,5 +408,118 @@
     }
   },
   "draftNotSubmitted": "Not submitted yet",
-  "noRequestsInFilter": "No requests here."
+  "noRequestsInFilter": "No requests here.",
+  "quotationTitle": "Quotation",
+  "verifiedChip": "Verified",
+  "validFor": "Valid for {time}",
+  "durationDaysHours": "{days, plural, =1{1 day} other{{days} days}} {hours, plural, =1{1 hour} other{{hours} hours}}",
+  "durationHoursMinutes": "{hours, plural, =1{1 hour} other{{hours} hours}} {minutes, plural, =1{1 minute} other{{minutes} minutes}}",
+  "durationMinutes": "{minutes, plural, =1{1 minute} other{{minutes} minutes}}",
+  "estimatedTotal": "Estimated total",
+  "indicativeRate": "Indicative, at today's rate",
+  "viewProvider": "View provider profile",
+  "acceptAndPay": "Accept and pay",
+  "requestChanges": "Request changes",
+  "rejectQuotation": "Reject this quotation",
+  "changesAsked": "You asked for changes: {comment}",
+  "changesAskedWait": "Waiting for the provider to send a revised version.",
+  "feedbackCommentLabel": "Your comment",
+  "feedbackTooShort": "Say what you need, in at least 3 characters.",
+  "changesSheetTitle": "What should change?",
+  "sendChangeRequest": "Send request",
+  "rejectSheetTitle": "Why are you rejecting it?",
+  "rejectAction": "Reject quotation",
+  "rejectWarning": "The provider will see your comment. This cannot be undone.",
+  "changesSent": "We sent your request to {name}.",
+  "quotationRejectedDone": "Quotation rejected.",
+  "ratingStars": "{stars} rating",
+  "noRatingYet": "No rating yet",
+  "recentReviews": "Recent reviews",
+  "noReviewsYet": "No reviews yet.",
+  "providerTitle": "Provider",
+  "providerLoadFailed": "Could not load this provider.",
+  "leaveReviewHint": "Reviews come from buyers who completed an order.",
+  "askChangesFirstHint": "Your request was sent.",
+  "@durationDaysHours": {
+    "placeholders": {
+      "days": {
+        "type": "int"
+      },
+      "hours": {
+        "type": "int"
+      }
+    }
+  },
+  "@durationHoursMinutes": {
+    "placeholders": {
+      "hours": {
+        "type": "int"
+      },
+      "minutes": {
+        "type": "int"
+      }
+    }
+  },
+  "@durationMinutes": {
+    "placeholders": {
+      "minutes": {
+        "type": "int"
+      }
+    }
+  },
+  "@validFor": {
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "@changesAsked": {
+    "placeholders": {
+      "comment": {
+        "type": "String"
+      }
+    }
+  },
+  "@changesSent": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "@ratingStars": {
+    "placeholders": {
+      "stars": {
+        "type": "String"
+      }
+    }
+  },
+  "changesRequestedChip": "Changes requested",
+  "viewQuotation": "View quotation",
+  "providerCompletedOrders": "{count, plural, =1{1 completed order} other{{count} completed orders}}",
+  "@providerCompletedOrders": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "buyerAskedChanges": "The buyer asked for changes: {comment}",
+  "buyerDeclined": "The buyer declined this quotation: {comment}",
+  "reviseQuotation": "Revise quotation",
+  "@buyerAskedChanges": {
+    "placeholders": {
+      "comment": {
+        "type": "String"
+      }
+    }
+  },
+  "@buyerDeclined": {
+    "placeholders": {
+      "comment": {
+        "type": "String"
+      }
+    }
+  }
 }
