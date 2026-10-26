@@ -203,6 +203,35 @@
   "downloadReceipt": "下载收据",
   "downloadStatement": "下载销售对账单",
   "receiptFailed": "无法打开收据，请重试。",
-  "wrongAppBuyer": "这是 SinoLink 买家应用。服务商请使用 SinoLink 合作伙伴应用登录。",
-  "wrongAppPartner": "这是面向服务商的 SinoLink 合作伙伴应用。买家请使用 SinoLink 应用登录。"
+  "createAccount": "创建账号",
+  "noAccountYet": "新用户？创建账号",
+  "haveAccount": "已有账号？登录",
+  "signUpTitle": "创建您的账号",
+  "iAmA": "我是…",
+  "roleBuyerIndividual": "买家（个人）",
+  "roleBuyerBusiness": "买家（企业）",
+  "roleAgent": "采购代理",
+  "roleSupplier": "供应商",
+  "roleLogistics": "物流服务商",
+  "passwordHelp": "至少 10 个字符",
+  "passwordTooShort": "请至少使用 10 个字符。",
+  "confirmPassword": "确认密码",
+  "passwordsDontMatch": "两次输入的密码不一致。",
+  "acceptTermsLabel": "我接受服务条款和隐私声明",
+  "mustAcceptTerms": "您必须接受服务条款和隐私声明。",
+  "invalidEmailOrPhone": "请输入邮箱，或带国家区号的手机号，例如 +254700000000。",
+  "accountExists": "该信息已注册账号，请尝试登录。",
+  "registerFailed": "无法创建账号，请检查信息后重试。",
+  "verifyTitle": "输入验证码",
+  "verifySent": "我们已向 {destination} 发送 6 位验证码，10 分钟内有效。",
+  "@verifySent": {
+    "placeholders": {
+      "destination": {
+        "type": "String"
+      }
+    }
+  },
+  "codeLabel": "6 位验证码",
+  "verifyCode": "验证",
+  "invalidCode": "验证码无效或已过期。"
 }

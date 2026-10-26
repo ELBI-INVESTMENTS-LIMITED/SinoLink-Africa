@@ -1,8 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import '../../core/auth/flavor.dart';
 import '../../l10n/app_localizations.dart';
 import 'auth_controller.dart';
+import 'register_screen.dart';
 
 class LoginScreen extends ConsumerStatefulWidget {
   const LoginScreen({super.key});
@@ -16,7 +16,6 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
   final _pw = TextEditingController();
   bool _busy = false;
   bool _failed = false;
-  bool _wrongApp = false;
 
   @override
   void dispose() {
@@ -29,12 +28,9 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
     setState(() {
       _busy = true;
       _failed = false;
-      _wrongApp = false;
     });
     try {
       await ref.read(authProvider.notifier).signIn(_id.text.trim(), _pw.text);
-    } on WrongAppException {
-      if (mounted) setState(() => _wrongApp = true);
     } catch (_) {
       if (mounted) setState(() => _failed = true);
     } finally {
@@ -71,10 +67,6 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                     decoration: InputDecoration(labelText: l.password),
                     onSubmitted: (_) => _submit(),
                   ),
-                  if (_wrongApp) ...[
-                    const SizedBox(height: 12),
-                    Text(currentFlavor == 'buyer' ? l.wrongAppBuyer : l.wrongAppPartner, style: TextStyle(color: Theme.of(context).colorScheme.error)),
-                  ],
                   if (_failed) ...[
                     const SizedBox(height: 12),
                     Text(l.signInFailed, style: TextStyle(color: Theme.of(context).colorScheme.error)),
@@ -85,6 +77,10 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                     child: _busy
                         ? const SizedBox(height: 20, width: 20, child: CircularProgressIndicator(strokeWidth: 2))
                         : Text(l.signIn),
+                  ),
+                  TextButton(
+                    onPressed: _busy ? null : () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const RegisterScreen())),
+                    child: Text(l.noAccountYet),
                   ),
                 ],
               ),

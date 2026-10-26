@@ -213,6 +213,35 @@
   "downloadReceipt": "Download receipt",
   "downloadStatement": "Download sale statement",
   "receiptFailed": "Could not open the receipt. Try again.",
-  "wrongAppBuyer": "This is the SinoLink buyer app. Providers sign in with the SinoLink Partner app.",
-  "wrongAppPartner": "This is the SinoLink Partner app for providers. Buyers sign in with the SinoLink app."
+  "createAccount": "Create account",
+  "noAccountYet": "New here? Create an account",
+  "haveAccount": "Already have an account? Sign in",
+  "signUpTitle": "Create your account",
+  "iAmA": "I am a…",
+  "roleBuyerIndividual": "Buyer (individual)",
+  "roleBuyerBusiness": "Buyer (business)",
+  "roleAgent": "Sourcing agent",
+  "roleSupplier": "Supplier",
+  "roleLogistics": "Logistics provider",
+  "passwordHelp": "At least 10 characters",
+  "passwordTooShort": "Use at least 10 characters.",
+  "confirmPassword": "Confirm password",
+  "passwordsDontMatch": "The passwords do not match.",
+  "acceptTermsLabel": "I accept the Terms and the Privacy Notice",
+  "mustAcceptTerms": "You must accept the Terms and the Privacy Notice.",
+  "invalidEmailOrPhone": "Enter an email address, or a phone number with country code such as +254700000000.",
+  "accountExists": "An account with these details already exists. Try signing in.",
+  "registerFailed": "Could not create the account. Check your details and try again.",
+  "verifyTitle": "Enter your code",
+  "verifySent": "We sent a 6-digit code to {destination}. It expires in 10 minutes.",
+  "@verifySent": {
+    "placeholders": {
+      "destination": {
+        "type": "String"
+      }
+    }
+  },
+  "codeLabel": "6-digit code",
+  "verifyCode": "Verify",
+  "invalidCode": "That code is invalid or has expired."
 }
