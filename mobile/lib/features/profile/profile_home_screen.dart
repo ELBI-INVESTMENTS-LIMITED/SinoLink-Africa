@@ -4,6 +4,7 @@ import '../../core/auth/role.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/theme/widgets.dart';
 import '../../l10n/app_localizations.dart';
+import '../auth/auth_controller.dart';
 import '../auth/register_screen.dart' show roleLabel;
 import '../notifications/notifications_screen.dart';
 import '../orders/statements_screen.dart';
@@ -92,7 +93,13 @@ class ProfileHomeScreen extends ConsumerWidget {
       const SizedBox(height: 10),
       OutlinedButton(onPressed: () => open(NotificationsScreen(role: role)), child: Text(l.notifications)),
       const SizedBox(height: 10),
-      OutlinedButton(onPressed: () => open(const SettingsScreen()), child: Text(l.settings)),
+      OutlinedButton(onPressed: () => open(SettingsScreen(role: role)), child: Text(l.settings)),
+      const SizedBox(height: 10),
+      OutlinedButton(
+        onPressed: () => ref.read(authProvider.notifier).signOut(),
+        style: OutlinedButton.styleFrom(foregroundColor: AppColors.error, side: const BorderSide(color: AppColors.error, width: 2)),
+        child: Text(l.signOut),
+      ),
     ]);
   }
 }

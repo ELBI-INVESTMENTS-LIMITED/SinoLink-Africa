@@ -71,7 +71,7 @@ class ProviderProfileScreen extends ConsumerWidget {
               data: (r) {
                 final items = [for (final i in (r['items'] as List)) Map<String, dynamic>.from(i as Map)];
                 if (items.isEmpty) return PCard(child: Text(l.noReviewsYet, style: const TextStyle(color: AppColors.muted)));
-                return Column(children: [for (final i in items) Padding(padding: const EdgeInsets.only(bottom: 10), child: _Review(i))]);
+                return Column(children: [for (final i in items) Padding(padding: const EdgeInsets.only(bottom: 10), child: ReviewCard(i))]);
               },
             ),
           ]);
@@ -81,8 +81,8 @@ class ProviderProfileScreen extends ConsumerWidget {
   }
 }
 
-class _Review extends StatelessWidget {
-  const _Review(this.review);
+class ReviewCard extends StatelessWidget {
+  const ReviewCard(this.review, {super.key});
   final Json review;
 
   @override

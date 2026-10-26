@@ -552,5 +552,59 @@
         "type": "int"
       }
     }
-  }
+  },
+  "tabMe": "我的",
+  "inboxSubtitle": "{count} 个新需求",
+  "filterNew": "新",
+  "buyerInCountry": "买家在 {place}",
+  "targetAmount": "目标价 {amount}",
+  "detailsTitle": "详情",
+  "makeQuotation": "提交报价",
+  "menuQuotations": "我的报价",
+  "menuReputation": "信誉",
+  "quoteSentTitle": "报价已发送",
+  "quoteSentBody": "已通知买家。报价有效期间，您可以在“我的报价”中修改或撤回。",
+  "toMyQuotations": "我的报价",
+  "actionNeeded": "需要处理",
+  "actionShip": "请发货",
+  "actionTrack": "添加物流信息或收货码",
+  "actionPay": "等待付款",
+  "actionConfirmReceipt": "确认收货",
+  "actionRelease": "确认后放款",
+  "escrowProvider": "资金由托管保管，买家确认收货后付给您。",
+  "repExplain": "评分来自买家在订单完成后的评价。累计 3 条评价后才会显示评分。",
+  "languageChinese": "简体中文",
+  "noOrdersYetProvider": "买家接受报价后，订单会显示在这里。",
+  "reviewsCountLine": "{count} 条评价",
+  "quoteBuilderIntro": "买家会看到下方每一项。平台费在您发送时加入。",
+  "@inboxSubtitle": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "@buyerInCountry": {
+    "placeholders": {
+      "place": {
+        "type": "String"
+      }
+    }
+  },
+  "@targetAmount": {
+    "placeholders": {
+      "amount": {
+        "type": "String"
+      }
+    }
+  },
+  "@reviewsCountLine": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "buyerInLabel": "买家所在地",
+  "todoChip": "待办"
 }

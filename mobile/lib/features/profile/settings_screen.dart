@@ -1,6 +1,7 @@
 import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../core/auth/role.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/theme/widgets.dart';
 import '../../l10n/app_localizations.dart';
@@ -13,7 +14,10 @@ List<Json> otherSessions(List<Json> sessions, String? currentId) => [for (final 
 
 /// Settings (design BA-20): language, how to be notified, the devices signed in, and log out.
 class SettingsScreen extends ConsumerStatefulWidget {
-  const SettingsScreen({super.key});
+  const SettingsScreen({super.key, this.role});
+
+  /// Providers can read the app in Chinese as well as English; buyers have English only.
+  final Role? role;
 
   @override
   ConsumerState<SettingsScreen> createState() => _SettingsScreenState();
@@ -45,6 +49,32 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     }
   }
 
+  /// Saves the chosen language on the profile. The profile endpoint takes the whole profile, so the rest is sent back as it is.
+  Future<void> _setLocale(String locale) async {
+    final p = ref.read(profileProvider).valueOrNull;
+    if (p == null) return;
+    setState(() {
+      _busy = true;
+      _failed = false;
+    });
+    try {
+      await ref.read(dioProvider).put('/profile', data: {
+        'displayName': p['displayName'],
+        if ((p['businessName'] as String?)?.isNotEmpty == true) 'businessName': p['businessName'],
+        'countryCode': p['countryCode'],
+        if ((p['city'] as String?)?.isNotEmpty == true) 'city': p['city'],
+        if ((p['bio'] as String?)?.isNotEmpty == true) 'bio': p['bio'],
+        'languages': p['languages'] ?? <String>[],
+        'locale': locale,
+      });
+      ref.invalidate(profileProvider);
+    } on DioException {
+      if (mounted) setState(() => _failed = true);
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
   Future<void> _logOut() async {
     final nav = Navigator.of(context);
     await ref.read(authProvider.notifier).signOut();
@@ -58,12 +88,16 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     final sessions = ref.watch(sessionsProvider).valueOrNull;
     final currentId = ref.watch(meProvider).valueOrNull?['sessionId'] as String?;
     final others = sessions == null ? const <Json>[] : otherSessions(sessions, currentId);
+    final locale = (ref.watch(profileProvider).valueOrNull?['locale'] as String?) ?? 'en';
     return Scaffold(
       appBar: AppBar(title: Text(l.settings)),
       body: ListView(padding: const EdgeInsets.all(16), children: [
         Eyebrow(l.language),
         const SizedBox(height: 8),
-        Align(alignment: Alignment.centerLeft, child: Pill(label: l.languageEnglish, selected: true, onTap: () {})),
+        Wrap(spacing: 8, runSpacing: 8, children: [
+          Pill(label: l.languageEnglish, selected: (widget.role?.allowsChinese ?? false) ? locale == 'en' : true, onTap: () => (widget.role?.allowsChinese ?? false) ? _setLocale('en') : null),
+          if (widget.role?.allowsChinese ?? false) Pill(label: l.languageChinese, selected: locale == 'zh', onTap: () => _setLocale('zh')),
+        ]),
         const SizedBox(height: 18),
         Eyebrow(l.notifyBy),
         const SizedBox(height: 8),

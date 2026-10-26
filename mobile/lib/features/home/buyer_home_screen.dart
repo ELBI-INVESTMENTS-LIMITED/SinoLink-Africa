@@ -7,21 +7,14 @@ import '../notifications/notifications_repository.dart';
 import '../orders/order_detail_screen.dart';
 import '../orders/orders_repository.dart';
 import '../orders/orders_screen.dart';
+
+export '../orders/orders_screen.dart' show orderTone;
 import '../profile/profile_repository.dart';
 import '../requests/request_detail_screen.dart';
 import '../requests/request_wizard_screen.dart';
 import '../requests/requests_repository.dart';
 
 const _finishedOrder = {'COMPLETED', 'CANCELLED', 'REFUNDED'};
-
-/// Tone of an order's status chip (design: colour, dot and label together).
-Tone orderTone(String status) => switch (status) {
-      'AWAITING_PAYMENT' => Tone.warn,
-      'PAID' || 'SHIPPED' => Tone.info,
-      'DELIVERED' || 'COMPLETED' => Tone.ok,
-      'DISPUTED' => Tone.bad,
-      _ => Tone.mute,
-    };
 
 /// What needs the buyer's decision, worked out from their own requests and orders.
 class HomeSummary {

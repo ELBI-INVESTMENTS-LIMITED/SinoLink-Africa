@@ -6,6 +6,7 @@ import '../../core/secure_screen.dart';
 import '../../core/api/presigned_upload.dart';
 import '../../l10n/app_localizations.dart';
 import '../auth/auth_controller.dart';
+import '../../core/theme/widgets.dart';
 import '../profile/profile_repository.dart';
 
 const kMaxDocBytes = 10 * 1024 * 1024;
@@ -86,8 +87,8 @@ class _KycScreenState extends ConsumerState<KycScreen> {
           final docs = [for (final d in (c['documents'] as List? ?? [])) Map<String, dynamic>.from(d as Map)];
           final editable = status == 'NOT_STARTED' || status == 'MORE_INFO_REQUESTED' || status == 'REJECTED' || status == 'EXPIRED';
           return ListView(padding: const EdgeInsets.all(20), children: [
-            Card(child: Padding(padding: const EdgeInsets.all(16), child: Text(_statusText(l, status)))),
-            const SizedBox(height: 8),
+            Banner12(_statusText(l, status), tone: statusTone(status)),
+            const SizedBox(height: 12),
             for (final item in checklist.value ?? <Json>[])
               _DocTile(
                 docType: item['docType'] as String,
@@ -112,6 +113,15 @@ class _KycScreenState extends ConsumerState<KycScreen> {
   }
 }
 
+/// How the verification status reads at a glance: approved is good, waiting is neutral news, anything the provider must act on stands out.
+Tone statusTone(String s) => switch (s) {
+      'APPROVED' => Tone.ok,
+      'SUBMITTED' || 'UNDER_REVIEW' => Tone.info,
+      'MORE_INFO_REQUESTED' => Tone.warn,
+      'REJECTED' || 'EXPIRED' => Tone.bad,
+      _ => Tone.mute,
+    };
+
 String _statusText(AppLocalizations l, String s) => switch (s) {
       'SUBMITTED' => l.verificationSubmitted,
       'UNDER_REVIEW' => l.verificationUnderReview,
@@ -134,16 +144,24 @@ class _DocTile extends StatelessWidget {
   Widget build(BuildContext context) {
     final l = AppLocalizations.of(context);
     final scan = doc?['scanStatus'] as String?;
-    final subtitle = doc == null ? null : (scan == 'INFECTED' ? l.scanInfected : l.uploaded);
-    return ListTile(
-      contentPadding: EdgeInsets.zero,
-      leading: Icon(doc == null ? Icons.description_outlined : Icons.check_circle_outline,
-          color: scan == 'INFECTED' ? Theme.of(context).colorScheme.error : null),
-      title: Text(required ? '$docType *' : docType),
-      subtitle: subtitle == null ? null : Text(subtitle),
-      trailing: busy
-          ? const SizedBox(height: 20, width: 20, child: CircularProgressIndicator(strokeWidth: 2))
-          : TextButton(onPressed: onUpload, child: Text(l.upload)),
+    final chip = doc == null ? StatusChip(l.todoChip, Tone.mute) : (scan == 'INFECTED' ? StatusChip(l.scanInfected, Tone.bad) : StatusChip(l.uploaded, Tone.ok));
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 12),
+      child: PCard(
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Row(children: [
+            Expanded(child: Text(required ? '$docType *' : docType, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 16))),
+            const SizedBox(width: 8),
+            Flexible(child: chip),
+          ]),
+          const SizedBox(height: 12),
+          OutlinedButton(
+            onPressed: busy ? null : onUpload,
+            style: OutlinedButton.styleFrom(minimumSize: const Size.fromHeight(44)),
+            child: busy ? const SizedBox(height: 18, width: 18, child: CircularProgressIndicator(strokeWidth: 2)) : Text(l.upload),
+          ),
+        ]),
+      ),
     );
   }
 }

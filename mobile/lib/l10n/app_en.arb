@@ -562,5 +562,59 @@
         "type": "int"
       }
     }
-  }
+  },
+  "tabMe": "Me",
+  "inboxSubtitle": "{count, plural, =0{No new requests} =1{1 new request} other{{count} new requests}}",
+  "filterNew": "New",
+  "buyerInCountry": "Buyer in {place}",
+  "targetAmount": "Target {amount}",
+  "detailsTitle": "Details",
+  "makeQuotation": "Make a quotation",
+  "menuQuotations": "My quotations",
+  "menuReputation": "Reputation",
+  "quoteSentTitle": "Quotation sent",
+  "quoteSentBody": "The buyer has been notified. While it is open you can revise or withdraw it from My quotations.",
+  "toMyQuotations": "My quotations",
+  "actionNeeded": "Action needed",
+  "actionShip": "Ship this order",
+  "actionTrack": "Add tracking or the delivery code",
+  "actionPay": "Payment needed",
+  "actionConfirmReceipt": "Confirm receipt",
+  "actionRelease": "Confirm to release payment",
+  "escrowProvider": "Funds are held in escrow and paid out after the buyer confirms delivery.",
+  "repExplain": "Ratings come from buyers after completed orders. A rating is shown once you have 3 reviews.",
+  "languageChinese": "简体中文",
+  "noOrdersYetProvider": "Orders appear here once a buyer accepts a quotation.",
+  "reviewsCountLine": "{count, plural, =1{1 review} other{{count} reviews}}",
+  "quoteBuilderIntro": "The buyer sees every line below. The platform fee is added when you send.",
+  "@inboxSubtitle": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "@buyerInCountry": {
+    "placeholders": {
+      "place": {
+        "type": "String"
+      }
+    }
+  },
+  "@targetAmount": {
+    "placeholders": {
+      "amount": {
+        "type": "String"
+      }
+    }
+  },
+  "@reviewsCountLine": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "buyerInLabel": "Buyer in",
+  "todoChip": "To do"
 }
