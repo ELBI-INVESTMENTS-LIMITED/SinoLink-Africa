@@ -22,8 +22,18 @@ export interface RequestInput {
   targetBudgetMinor?: string;
   currency: string;
   destinationCountry: string;
+  destinationCity?: string;
+  requiredBy?: string; // YYYY-MM-DD
+  // Business buyers only (FR-REQ-05).
+  qualityRequirements?: string;
+  targetUnitPriceMinor?: string;
+  packagingRequirements?: string;
+  tradeTerms?: string;
   links?: string[];
 }
+
+export const TRADE_TERMS = ['EXW', 'FCA', 'FOB', 'CIF', 'CIP', 'DAP', 'DDP'] as const;
+const BULK_FIELDS = ['qualityRequirements', 'targetUnitPriceMinor', 'packagingRequirements', 'tradeTerms'] as const;
 
 @Injectable()
 export class RequestsService {
@@ -36,7 +46,21 @@ export class RequestsService {
     private config: ConfigStore,
   ) {}
 
-  private async validate(input: RequestInput) {
+  private async validate(input: RequestInput, role: string) {
+    // The bulk fields exist for business buyers; an individual sending them is a client bug, not something to drop silently.
+    if (role !== 'BUYER_BUSINESS') {
+      const sent = BULK_FIELDS.filter((f) => input[f] !== undefined && input[f] !== null && input[f] !== '');
+      if (sent.length) throw new AppError('VALIDATION_FAILED', 'These details are for business buyers only.', 400, sent.map((field) => ({ field, issue: 'not_allowed' })));
+    }
+    if (input.tradeTerms && !(TRADE_TERMS as readonly string[]).includes(input.tradeTerms))
+      throw new AppError('VALIDATION_FAILED', 'Choose a supported trade term.', 400, [{ field: 'tradeTerms', issue: 'unsupported' }]);
+    if (input.requiredBy) {
+      const d = new Date(`${input.requiredBy}T00:00:00Z`);
+      const today = new Date(new Date().toISOString().slice(0, 10) + 'T00:00:00Z');
+      if (Number.isNaN(d.getTime()) || d.toISOString().slice(0, 10) !== input.requiredBy)
+        throw new AppError('VALIDATION_FAILED', 'Enter the date as YYYY-MM-DD.', 400, [{ field: 'requiredBy', issue: 'invalid' }]);
+      if (d < today) throw new AppError('VALIDATION_FAILED', 'The required-by date cannot be in the past.', 400, [{ field: 'requiredBy', issue: 'past' }]);
+    }
     const links = input.links ?? [];
     if (links.length > MAX_LINKS) throw new AppError('VALIDATION_FAILED', `Add at most ${MAX_LINKS} links.`, 400, [{ field: 'links', issue: 'too_many' }]);
     const bad = links.findIndex((l) => !isSafeLink(l));
@@ -52,22 +76,27 @@ export class RequestsService {
   }
 
   private data(input: RequestInput) {
-    const { links: _links, targetBudgetMinor, ...rest } = input;
-    return { ...rest, targetBudgetMinor: targetBudgetMinor ? BigInt(targetBudgetMinor) : null };
+    const { links: _links, targetBudgetMinor, targetUnitPriceMinor, requiredBy, ...rest } = input;
+    return {
+      ...rest,
+      targetBudgetMinor: targetBudgetMinor ? BigInt(targetBudgetMinor) : null,
+      targetUnitPriceMinor: targetUnitPriceMinor ? BigInt(targetUnitPriceMinor) : null,
+      requiredBy: requiredBy ? new Date(`${requiredBy}T00:00:00Z`) : null,
+    };
   }
 
-  async create(buyerId: string, input: RequestInput) {
-    await this.validate(input);
+  async create(buyerId: string, role: string, input: RequestInput) {
+    await this.validate(input, role);
     return this.prisma.sourcingRequest.create({
       data: { ...this.data(input), buyerId, links: { create: (input.links ?? []).map((url) => ({ url })) } },
       include: { links: true, images: true },
     });
   }
 
-  async update(buyerId: string, id: string, input: RequestInput) {
+  async update(buyerId: string, role: string, id: string, input: RequestInput) {
     const r = await this.owned(buyerId, id);
     if (!canEdit(r.status as RequestStatus)) throw new AppError('REQUEST_LOCKED', 'Only drafts can be edited.', 409);
-    await this.validate(input);
+    await this.validate(input, role);
     return this.prisma.$transaction(async (tx) => {
       await tx.requestLink.deleteMany({ where: { requestId: id } });
       return tx.sourcingRequest.update({
@@ -164,7 +193,7 @@ export class RequestsService {
       orderBy: { id: 'desc' },
       take: limit + 1,
       ...(after ? { cursor: { id: after }, skip: 1 } : {}),
-      include: { request: { select: { id: true, title: true, quantity: true, currency: true, destinationCountry: true, expiresAt: true, targetBudgetMinor: true } } },
+      include: { request: { select: { id: true, title: true, quantity: true, currency: true, destinationCountry: true, destinationCity: true, requiredBy: true, expiresAt: true, targetBudgetMinor: true, tradeTerms: true } } },
     });
     return toPage(rows, limit);
   }
@@ -177,7 +206,8 @@ export class RequestsService {
       where: { id: requestId },
       select: {
         id: true, title: true, description: true, categoryId: true, quantity: true, targetBudgetMinor: true, currency: true,
-        destinationCountry: true, status: true, expiresAt: true, links: true, images: true, buyerId: true,
+        destinationCountry: true, destinationCity: true, requiredBy: true, qualityRequirements: true, targetUnitPriceMinor: true,
+        packagingRequirements: true, tradeTerms: true, status: true, expiresAt: true, links: true, images: true, buyerId: true,
       },
     });
     const { images, buyerId, ...rest } = r; // the buyer's identity stays private until an order exists

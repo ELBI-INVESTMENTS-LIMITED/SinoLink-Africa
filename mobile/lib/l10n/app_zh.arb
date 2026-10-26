@@ -233,5 +233,16 @@
   },
   "codeLabel": "6 位验证码",
   "verifyCode": "验证",
-  "invalidCode": "验证码无效或已过期。"
+  "invalidCode": "验证码无效或已过期。",
+  "destinationCity": "目的地城市",
+  "requiredByDate": "要求送达日期",
+  "bulkOrderDetails": "批量订单详情",
+  "targetUnitPrice": "目标单价",
+  "preferredTradeTerms": "首选贸易术语",
+  "qualityRequirements": "质量要求",
+  "packagingRequirements": "包装要求",
+  "taxId": "税务识别号（选填）",
+  "taxIdHelp": "4 至 30 位字母、数字、空格、短横线、点或斜杠",
+  "invalidTaxId": "请检查税号后重试。",
+  "businessNameRequired": "企业名称"
 }

@@ -5,6 +5,7 @@ import '../../core/money.dart';
 import '../../l10n/app_localizations.dart';
 import '../auth/auth_controller.dart';
 import '../chat/chat_screen.dart';
+import '../requests/request_facts.dart';
 import '../requests/requests_repository.dart';
 import 'quote_form_screen.dart';
 
@@ -97,6 +98,7 @@ class InboxDetailScreen extends ConsumerWidget {
             Text('${l.quantity}: ${r['quantity']} · ${r['destinationCountry']}'),
             if (budget != null)
               Text('${l.targetBudget}: ${formatMinor('$budget', r['currency'] as String, exponentFor(currencies, r['currency'] as String))}'),
+            RequestFacts(request: r, currencies: currencies),
             for (final link in r['links'] as List) Text(link['url'] as String, style: const TextStyle(decoration: TextDecoration.underline)),
             if ((r['images'] as List).isNotEmpty) ...[
               const SizedBox(height: 12),

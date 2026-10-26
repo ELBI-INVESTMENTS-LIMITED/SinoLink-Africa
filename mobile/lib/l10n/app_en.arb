@@ -243,5 +243,16 @@
   },
   "codeLabel": "6-digit code",
   "verifyCode": "Verify",
-  "invalidCode": "That code is invalid or has expired."
+  "invalidCode": "That code is invalid or has expired.",
+  "destinationCity": "Destination city",
+  "requiredByDate": "Required by",
+  "bulkOrderDetails": "Bulk order details",
+  "targetUnitPrice": "Target unit price",
+  "preferredTradeTerms": "Preferred trade terms",
+  "qualityRequirements": "Quality requirements",
+  "packagingRequirements": "Packaging requirements",
+  "taxId": "Tax identification number (optional)",
+  "taxIdHelp": "4 to 30 letters, digits, spaces, dashes, dots or slashes",
+  "invalidTaxId": "Check the tax number and try again.",
+  "businessNameRequired": "Business name"
 }

@@ -1,12 +1,13 @@
 import { Body, Controller, Delete, Get, HttpCode, Param, Post, Put, Req, UseGuards } from '@nestjs/common';
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
-import { ArrayMaxSize, IsArray, IsBoolean, IsIn, IsInt, IsNotEmpty, IsOptional, IsString, Length, Max, Min } from 'class-validator';
+import { ArrayMaxSize, IsArray, IsBoolean, IsIn, IsInt, IsNotEmpty, IsOptional, IsString, Length, Matches, Max, Min } from 'class-validator';
 import { JwtGuard, Roles } from '../auth/jwt.guard';
 import { MAX_AVATAR_BYTES, ProfilesService } from './profiles.service';
 
 class ProfileDto {
   @IsString() @Length(2, 80) displayName: string;
   @IsOptional() @IsString() @Length(2, 120) businessName?: string;
+  @IsOptional() @Matches(/^[A-Za-z0-9][A-Za-z0-9 \-/.]{3,29}$/, { message: 'taxId must be 4 to 30 letters, digits, spaces, dashes, dots or slashes' }) taxId?: string;
   @IsString() @Length(2, 2) countryCode: string;
   @IsOptional() @IsString() @Length(1, 80) city?: string;
   @IsOptional() @IsString() @Length(0, 1000) bio?: string;

@@ -7,7 +7,7 @@ import { Idempotent } from '../common/idempotency.interceptor';
 import { PageQuery } from '../common/pagination';
 import { QuotationsService } from '../quotations/quotations.service';
 import { MAX_LINKS } from './request-state';
-import { MAX_REQUEST_IMAGE_BYTES, RequestsService } from './requests.service';
+import { MAX_REQUEST_IMAGE_BYTES, RequestsService, TRADE_TERMS } from './requests.service';
 import { RequestStatus } from './request-state';
 
 class RequestDto {
@@ -18,6 +18,12 @@ class RequestDto {
   @IsOptional() @Matches(/^\d{1,15}$/) targetBudgetMinor?: string;
   @IsString() @Length(3, 3) currency: string;
   @IsString() @Length(2, 2) destinationCountry: string;
+  @IsOptional() @IsString() @Length(1, 80) destinationCity?: string;
+  @IsOptional() @Matches(/^\d{4}-\d{2}-\d{2}$/) requiredBy?: string;
+  @IsOptional() @IsString() @Length(1, 2000) qualityRequirements?: string;
+  @IsOptional() @Matches(/^\d{1,15}$/) targetUnitPriceMinor?: string;
+  @IsOptional() @IsString() @Length(1, 1000) packagingRequirements?: string;
+  @IsOptional() @IsIn([...TRADE_TERMS]) tradeTerms?: string;
   @IsOptional() @IsArray() @ArrayMaxSize(MAX_LINKS) @IsString({ each: true }) links?: string[];
 }
 
@@ -45,7 +51,7 @@ export class RequestsController {
 
   @Post()
   create(@Req() req: any, @Body() dto: RequestDto) {
-    return this.requests.create(req.user.sub, dto);
+    return this.requests.create(req.user.sub, req.user.role, dto);
   }
 
   @Get()
@@ -60,7 +66,7 @@ export class RequestsController {
 
   @Put(':id')
   update(@Req() req: any, @Param('id') id: string, @Body() dto: RequestDto) {
-    return this.requests.update(req.user.sub, id, dto);
+    return this.requests.update(req.user.sub, req.user.role, id, dto);
   }
 
   @Post(':id/images/upload-url')

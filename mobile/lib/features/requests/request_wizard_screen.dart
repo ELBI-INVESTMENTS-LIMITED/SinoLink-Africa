@@ -3,10 +3,12 @@ import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/api/presigned_upload.dart';
+import '../../core/auth/role.dart';
 import '../../core/money.dart';
 import '../../l10n/app_localizations.dart';
 import '../auth/auth_controller.dart';
 import '../profile/profile_repository.dart';
+import 'request_facts.dart';
 import 'requests_repository.dart';
 
 const _maxImages = 5;
@@ -27,9 +29,15 @@ class _RequestWizardScreenState extends ConsumerState<RequestWizardScreen> {
   final _desc = TextEditingController();
   final _qty = TextEditingController(text: '1');
   final _budget = TextEditingController();
+  final _city = TextEditingController();
+  final _quality = TextEditingController();
+  final _unitPrice = TextEditingController();
+  final _packaging = TextEditingController();
   final _links = List.generate(_maxLinks, (_) => TextEditingController());
   String? _currency;
   String? _country;
+  String? _terms;
+  DateTime? _requiredBy;
   String? _id;
   final List<Json> _images = [];
   int _step = 0;
@@ -37,13 +45,26 @@ class _RequestWizardScreenState extends ConsumerState<RequestWizardScreen> {
 
   @override
   void dispose() {
-    for (final c in [_title, _desc, _qty, _budget, ..._links]) {
+    for (final c in [_title, _desc, _qty, _budget, _city, _quality, _unitPrice, _packaging, ..._links]) {
       c.dispose();
     }
     super.dispose();
   }
 
   void _toast(String m) => ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(m)));
+
+  // Business buyers sourcing in bulk give a few more details (FR-REQ-05); individuals never see these fields.
+  bool get _isBusiness => ref.read(authProvider).role == Role.buyerBusiness;
+
+  String? _opt(TextEditingController c) => c.text.trim().isEmpty ? null : c.text.trim();
+
+  String? get _requiredByText => _requiredBy?.toIso8601String().substring(0, 10);
+
+  Future<void> _pickDate() async {
+    final now = DateTime.now();
+    final d = await showDatePicker(context: context, initialDate: _requiredBy ?? now.add(const Duration(days: 30)), firstDate: now, lastDate: now.add(const Duration(days: 365 * 3)));
+    if (d != null) setState(() => _requiredBy = DateTime.utc(d.year, d.month, d.day));
+  }
 
   List<String> get _linkValues => [for (final c in _links) if (c.text.trim().isNotEmpty) c.text.trim()];
 
@@ -55,6 +76,11 @@ class _RequestWizardScreenState extends ConsumerState<RequestWizardScreen> {
       _toast(l.invalidAmount);
       return false;
     }
+    final unit = _opt(_unitPrice) == null ? null : parseMajor(_unitPrice.text, exp);
+    if (_isBusiness && _opt(_unitPrice) != null && unit == null) {
+      _toast(l.invalidAmount);
+      return false;
+    }
     final body = {
       'title': _title.text.trim(),
       'description': _desc.text.trim(),
@@ -62,6 +88,14 @@ class _RequestWizardScreenState extends ConsumerState<RequestWizardScreen> {
       if (budget != null) 'targetBudgetMinor': budget,
       'currency': _currency,
       'destinationCountry': _country,
+      if (_opt(_city) != null) 'destinationCity': _opt(_city),
+      if (_requiredByText != null) 'requiredBy': _requiredByText,
+      if (_isBusiness) ...{
+        if (_opt(_quality) != null) 'qualityRequirements': _opt(_quality),
+        if (unit != null) 'targetUnitPriceMinor': unit,
+        if (_opt(_packaging) != null) 'packagingRequirements': _opt(_packaging),
+        if (_terms != null) 'tradeTerms': _terms,
+      },
       'links': _linkValues,
     };
     setState(() => _busy = true);
@@ -188,6 +222,29 @@ class _RequestWizardScreenState extends ConsumerState<RequestWizardScreen> {
                   onChanged: (v) => setState(() => _country = v),
                   validator: (v) => v == null ? l.required : null,
                 ),
+                TextFormField(controller: _city, maxLength: 80, decoration: InputDecoration(labelText: l.destinationCity)),
+                TextFormField(
+                  readOnly: true,
+                  controller: TextEditingController(text: _requiredByText ?? ''),
+                  decoration: InputDecoration(
+                    labelText: l.requiredByDate,
+                    suffixIcon: _requiredBy == null ? const Icon(Icons.calendar_today_outlined) : IconButton(icon: const Icon(Icons.clear), onPressed: () => setState(() => _requiredBy = null)),
+                  ),
+                  onTap: _pickDate,
+                ),
+                if (_isBusiness) ...[
+                  const SizedBox(height: 24),
+                  Align(alignment: Alignment.centerLeft, child: Text(l.bulkOrderDetails, style: Theme.of(context).textTheme.titleSmall)),
+                  TextFormField(controller: _unitPrice, keyboardType: const TextInputType.numberWithOptions(decimal: true), decoration: InputDecoration(labelText: l.targetUnitPrice)),
+                  DropdownButtonFormField<String>(
+                    initialValue: _terms,
+                    decoration: InputDecoration(labelText: l.preferredTradeTerms),
+                    items: [for (final t in tradeTerms) DropdownMenuItem(value: t, child: Text(t))],
+                    onChanged: (v) => setState(() => _terms = v),
+                  ),
+                  TextFormField(controller: _quality, maxLines: 3, maxLength: 2000, decoration: InputDecoration(labelText: l.qualityRequirements)),
+                  TextFormField(controller: _packaging, maxLines: 2, maxLength: 1000, decoration: InputDecoration(labelText: l.packagingRequirements)),
+                ],
               ]),
             ),
           ),
@@ -218,6 +275,14 @@ class _RequestWizardScreenState extends ConsumerState<RequestWizardScreen> {
               Text(_desc.text),
               const SizedBox(height: 8),
               Text('${l.quantity}: ${_qty.text} · ${_currency ?? ''} · ${_country ?? ''}'),
+              if (_opt(_city) != null) Text('${l.destinationCity}: ${_opt(_city)}'),
+              if (_requiredByText != null) Text('${l.requiredByDate}: $_requiredByText'),
+              if (_isBusiness) ...[
+                if (_opt(_unitPrice) != null) Text('${l.targetUnitPrice}: ${_unitPrice.text.trim()} ${_currency ?? ''}'),
+                if (_terms != null) Text('${l.preferredTradeTerms}: $_terms'),
+                if (_opt(_quality) != null) Text('${l.qualityRequirements}: ${_opt(_quality)}'),
+                if (_opt(_packaging) != null) Text('${l.packagingRequirements}: ${_opt(_packaging)}'),
+              ],
               Text('${_images.length} ${l.photos} · ${_linkValues.length} ${l.links}'),
               const SizedBox(height: 8),
               Text(l.publishHint),

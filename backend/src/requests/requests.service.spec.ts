@@ -37,24 +37,62 @@ function setup(o: { request?: any; images?: number; due?: any[]; claim?: number 
 
 const dto = { title: 'Solar panels', description: 'Ten 400W panels, delivered to Nairobi', quantity: 10, currency: 'USD', destinationCountry: 'KE' };
 
+const bulk = { qualityRequirements: 'ISO 9001 supplier, 2% defect limit', targetUnitPriceMinor: '4500', packagingRequirements: 'Export cartons, 10 units each', tradeTerms: 'FOB' };
+
+describe('RequestsService business buyer details', () => {
+  it('keeps the bulk fields for a business buyer', async () => {
+    const { svc } = setup();
+    const r = await svc.create('b1', 'BUYER_BUSINESS', { ...dto, ...bulk, destinationCity: 'Nairobi', requiredBy: '2999-01-31' });
+    expect(r).toMatchObject({ qualityRequirements: bulk.qualityRequirements, targetUnitPriceMinor: 4500n, packagingRequirements: bulk.packagingRequirements, tradeTerms: 'FOB', destinationCity: 'Nairobi' });
+    expect((r as any).requiredBy.toISOString()).toBe('2999-01-31T00:00:00.000Z');
+  });
+  it('refuses the bulk fields from an individual buyer, naming each one', async () => {
+    const err: any = await setup().svc.create('b1', 'BUYER_INDIVIDUAL', { ...dto, ...bulk }).catch((e) => e);
+    expect(err.code).toBe('VALIDATION_FAILED');
+    expect(err.details.map((d: any) => d.field).sort()).toEqual(['packagingRequirements', 'qualityRequirements', 'targetUnitPriceMinor', 'tradeTerms']);
+  });
+  it('accepts a required-by date and city from any buyer', async () => {
+    await expect(setup().svc.create('b1', 'BUYER_INDIVIDUAL', { ...dto, destinationCity: 'Kampala', requiredBy: '2999-01-31' })).resolves.toBeDefined();
+  });
+  it('rejects an unknown trade term, a past date and a malformed date', async () => {
+    const { svc } = setup();
+    await expect(svc.create('b1', 'BUYER_BUSINESS', { ...dto, tradeTerms: 'XYZ' })).rejects.toMatchObject({ code: 'VALIDATION_FAILED' });
+    await expect(svc.create('b1', 'BUYER_BUSINESS', { ...dto, requiredBy: '2001-01-01' })).rejects.toMatchObject({ code: 'VALIDATION_FAILED' });
+    await expect(svc.create('b1', 'BUYER_BUSINESS', { ...dto, requiredBy: '2999-02-31' })).rejects.toMatchObject({ code: 'VALIDATION_FAILED' });
+  });
+});
+
+describe('RequestsService provider view of a bulk request', () => {
+  it('asks for the bulk fields but never for who the buyer is beyond the id it strips', async () => {
+    const { svc, prisma } = setup();
+    prisma.requestRecipient.findUnique = jest.fn<Fn>().mockResolvedValue({ id: 'rec', viewedAt: new Date(), declinedAt: null });
+    prisma.sourcingRequest.findUniqueOrThrow.mockResolvedValue({ id: 'r1', title: 't', buyerId: 'b1', images: [], tradeTerms: 'FOB' });
+    const out: any = await svc.inboxItem('p1', 'r1');
+    const select = prisma.sourcingRequest.findUniqueOrThrow.mock.calls[0][0].select;
+    for (const f of ['qualityRequirements', 'targetUnitPriceMinor', 'packagingRequirements', 'tradeTerms', 'requiredBy', 'destinationCity']) expect(select[f]).toBe(true);
+    expect(out.buyerId).toBeUndefined();
+    expect(out.tradeTerms).toBe('FOB');
+  });
+});
+
 describe('RequestsService drafts', () => {
   it('limits and sanitises links', async () => {
     const { svc } = setup();
-    await expect(svc.create('b1', { ...dto, links: ['https://a.cn', 'https://b.cn', 'https://c.cn', 'https://d.cn'] })).rejects.toMatchObject({ code: 'VALIDATION_FAILED' });
-    await expect(svc.create('b1', { ...dto, links: ['javascript:alert(1)'] })).rejects.toMatchObject({ code: 'VALIDATION_FAILED' });
-    await expect(svc.create('b1', { ...dto, links: ['https://a.cn'] })).resolves.toBeDefined();
+    await expect(svc.create('b1', 'BUYER_INDIVIDUAL', { ...dto, links: ['https://a.cn', 'https://b.cn', 'https://c.cn', 'https://d.cn'] })).rejects.toMatchObject({ code: 'VALIDATION_FAILED' });
+    await expect(svc.create('b1', 'BUYER_INDIVIDUAL', { ...dto, links: ['javascript:alert(1)'] })).rejects.toMatchObject({ code: 'VALIDATION_FAILED' });
+    await expect(svc.create('b1', 'BUYER_INDIVIDUAL', { ...dto, links: ['https://a.cn'] })).resolves.toBeDefined();
   });
   it('rejects unsupported currencies and countries', async () => {
     const a = setup();
     a.prisma.currency.findFirst.mockResolvedValue(null);
-    await expect(a.svc.create('b1', dto)).rejects.toMatchObject({ code: 'VALIDATION_FAILED' });
+    await expect(a.svc.create('b1', 'BUYER_INDIVIDUAL', dto)).rejects.toMatchObject({ code: 'VALIDATION_FAILED' });
     const b = setup();
     b.prisma.country.findFirst.mockResolvedValue(null);
-    await expect(b.svc.create('b1', dto)).rejects.toMatchObject({ code: 'VALIDATION_FAILED' });
+    await expect(b.svc.create('b1', 'BUYER_INDIVIDUAL', dto)).rejects.toMatchObject({ code: 'VALIDATION_FAILED' });
   });
   it('hides other buyers requests and locks published ones', async () => {
-    await expect(setup().svc.update('other', 'r1', dto)).rejects.toMatchObject({ code: 'NOT_FOUND' });
-    await expect(setup({ request: { id: 'r1', buyerId: 'b1', status: 'OPEN' } }).svc.update('b1', 'r1', dto)).rejects.toMatchObject({ code: 'REQUEST_LOCKED' });
+    await expect(setup().svc.update('other', 'BUYER_INDIVIDUAL', 'r1', dto)).rejects.toMatchObject({ code: 'NOT_FOUND' });
+    await expect(setup({ request: { id: 'r1', buyerId: 'b1', status: 'OPEN' } }).svc.update('b1', 'BUYER_INDIVIDUAL', 'r1', dto)).rejects.toMatchObject({ code: 'REQUEST_LOCKED' });
   });
   it('caps images at five', async () => {
     await expect(setup({ images: 5 }).svc.requestImageUpload('b1', 'r1', 'image/png', 100)).rejects.toMatchObject({ code: 'LIMIT_REACHED' });

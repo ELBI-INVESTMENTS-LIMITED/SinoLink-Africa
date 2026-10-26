@@ -8,6 +8,7 @@ import '../auth/auth_controller.dart';
 import '../chat/chat_screen.dart';
 import '../orders/order_detail_screen.dart';
 import '../profile/profile_repository.dart';
+import 'request_facts.dart';
 import 'request_list_screen.dart';
 import 'requests_repository.dart';
 
@@ -98,6 +99,7 @@ class _RequestDetailScreenState extends ConsumerState<RequestDetailScreen> {
             Text(r['description'] as String),
             const SizedBox(height: 8),
             Text('${l.quantity}: ${r['quantity']} · ${r['currency']} · ${r['destinationCountry']}'),
+            RequestFacts(request: r, currencies: currencies),
             if ((r['images'] as List).isNotEmpty) ...[
               const SizedBox(height: 12),
               SizedBox(

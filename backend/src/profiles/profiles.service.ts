@@ -14,6 +14,7 @@ const PROVIDER_ROLES = ['AGENT', 'SUPPLIER', 'LOGISTICS'];
 export interface ProfileInput {
   displayName: string;
   businessName?: string;
+  taxId?: string;
   countryCode: string;
   city?: string;
   bio?: string;
@@ -47,6 +48,11 @@ export class ProfilesService {
     // Chinese is offered to provider roles only (NFR-USA-01).
     if (input.locale === 'zh' && !PROVIDER_ROLES.includes(role))
       throw new AppError('VALIDATION_FAILED', 'Chinese is available to providers only.', 400, [{ field: 'locale', issue: 'unsupported' }]);
+    // A business buyer is identified by its business (FR-PRF-02); the tax number is optional, and only a business has one.
+    if (role === 'BUYER_BUSINESS' && !input.businessName?.trim())
+      throw new AppError('VALIDATION_FAILED', 'Enter the name of your business.', 400, [{ field: 'businessName', issue: 'required' }]);
+    if (input.taxId && role !== 'BUYER_BUSINESS')
+      throw new AppError('VALIDATION_FAILED', 'A tax number is for business buyers only.', 400, [{ field: 'taxId', issue: 'not_allowed' }]);
     const country = await this.prisma.country.findFirst({ where: { code: input.countryCode, active: true } });
     if (!country) throw new AppError('VALIDATION_FAILED', 'Choose a supported country.', 400, [{ field: 'countryCode', issue: 'unsupported' }]);
     const { locale, ...rest } = input;
