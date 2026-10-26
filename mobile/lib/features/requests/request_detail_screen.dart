@@ -8,6 +8,7 @@ import '../auth/auth_controller.dart';
 import '../chat/chat_screen.dart';
 import '../orders/order_detail_screen.dart';
 import '../profile/profile_repository.dart';
+import 'quote_comparison_screen.dart';
 import 'request_facts.dart';
 import 'request_list_screen.dart';
 import 'requests_repository.dart';
@@ -125,6 +126,17 @@ class _RequestDetailScreenState extends ConsumerState<RequestDetailScreen> {
                 data: (list) => list.isEmpty
                     ? Padding(padding: const EdgeInsets.symmetric(vertical: 16), child: Text(l.noQuotesYet))
                     : Column(children: [
+                        if (list.length > 1)
+                          Align(
+                            alignment: Alignment.centerLeft,
+                            child: OutlinedButton.icon(
+                              icon: const Icon(Icons.compare_arrows),
+                              label: Text(l.compareQuotes),
+                              onPressed: () => Navigator.of(context).push(MaterialPageRoute(
+                                builder: (_) => QuoteComparisonScreen(requestId: widget.id, canAccept: status == 'OPEN' && !_busy, onAccept: _accept, onMessage: _message),
+                              )),
+                            ),
+                          ),
                         for (var i = 0; i < list.length; i++)
                           _QuoteCard(
                             q: list[i],

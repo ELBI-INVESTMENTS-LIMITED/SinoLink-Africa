@@ -254,5 +254,12 @@
   "taxId": "Tax identification number (optional)",
   "taxIdHelp": "4 to 30 letters, digits, spaces, dashes, dots or slashes",
   "invalidTaxId": "Check the tax number and try again.",
-  "businessNameRequired": "Business name"
+  "businessNameRequired": "Business name",
+  "compareTitle": "Compare quotations",
+  "compareQuotes": "Compare side by side",
+  "otherCost": "Other charges",
+  "quotedIn": "Quoted total",
+  "fastest": "Fastest",
+  "note": "Note",
+  "total": "Total"
 }

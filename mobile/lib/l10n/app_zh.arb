@@ -244,5 +244,12 @@
   "taxId": "税务识别号（选填）",
   "taxIdHelp": "4 至 30 位字母、数字、空格、短横线、点或斜杠",
   "invalidTaxId": "请检查税号后重试。",
-  "businessNameRequired": "企业名称"
+  "businessNameRequired": "企业名称",
+  "compareTitle": "比较报价",
+  "compareQuotes": "并排比较",
+  "otherCost": "其他费用",
+  "quotedIn": "报价合计",
+  "fastest": "最快",
+  "note": "备注",
+  "total": "合计"
 }
