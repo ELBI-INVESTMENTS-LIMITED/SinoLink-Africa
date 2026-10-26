@@ -124,14 +124,14 @@ jobs:
       - run: docker build -t sinolink-api:ci backend
       - run: docker build -t sinolink-admin:ci admin
       - name: Scan the API image
-        uses: aquasecurity/trivy-action@0.28.0
+        uses: aquasecurity/trivy-action@v0.36.0
         with:
           image-ref: sinolink-api:ci
           severity: CRITICAL
           ignore-unfixed: true
           exit-code: "1"
       - name: Scan the admin image
-        uses: aquasecurity/trivy-action@0.28.0
+        uses: aquasecurity/trivy-action@v0.36.0
         with:
           image-ref: sinolink-admin:ci
           severity: CRITICAL
@@ -198,6 +198,12 @@ jobs:
       run:
         working-directory: mobile
     steps:
+      # Four release and debug builds fill the runner's disk. Remove toolchains this job never uses.
+      - name: Free disk space
+        working-directory: .
+        run: |
+          sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/lib/android/sdk/ndk /opt/hostedtoolcache/CodeQL /usr/local/share/boost
+          df -h /
       - uses: actions/checkout@v4
       # The build uses Android Gradle Plugin 8.x with Gradle 8.14, which needs JDK 17 (not a newer default).
       - uses: actions/setup-java@v4

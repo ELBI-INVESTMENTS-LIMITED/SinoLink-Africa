@@ -8,8 +8,11 @@ async function supplier(n) {
   const phone = `+8613${tag}${n}0`;
   await call('POST', '/auth/register', { body: { phone, password: 'correct-horse-battery', role: 'SUPPLIER', acceptTerms: true } });
   sql(`UPDATE "User" SET status='ACTIVE' WHERE phone='${phone}'`);
-  const token = (await call('POST', '/auth/login', { body: { identifier: phone, password: 'correct-horse-battery', device: 'e2e' } })).body.accessToken;
-  await call('PUT', '/profile', { token, body: { displayName: `KYC Supplier ${n}`, countryCode: 'CN' } });
+  const login = await call('POST', '/auth/login', { body: { identifier: phone, password: 'correct-horse-battery', device: 'e2e' } });
+  const token = login.body.accessToken;
+  if (!token) throw new Error(`supplier ${n} could not log in: ${login.status} ${JSON.stringify(login.body)}`);
+  const saved = await call('PUT', '/profile', { token, body: { displayName: `KYC Supplier ${n}`, countryCode: 'CN' } });
+  if (saved.status !== 200) throw new Error(`supplier ${n} profile was not saved: ${saved.status} ${JSON.stringify(saved.body)}`);
   const id = sql(`SELECT id FROM "User" WHERE phone='${phone}'`);
   return { id, token };
 }
