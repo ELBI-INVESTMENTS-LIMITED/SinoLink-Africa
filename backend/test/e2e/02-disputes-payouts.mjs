@@ -1,5 +1,5 @@
 // Admin MFA, dispute dual control, refund execution, payouts.
-import { adminLogin, call, check, ensureAdmin, sql } from './lib.mjs';
+import { adminLogin, call, check, ensureAdmin, eventually, sql } from './lib.mjs';
 
 export default async function run() {
   ensureAdmin('support@e2e.test', 'ADMIN_SUPPORT');
@@ -41,7 +41,10 @@ export default async function run() {
   check('paying twice refused', (await call('POST', `/admin/payouts/${po.id}/paid`, { token: finance, idem: true, body: { reference: 'MPESA-E2E-001' } })).status === 409);
   const pb = sql(`SELECT COALESCE(SUM(CASE WHEN side='CREDIT' THEN "amountMinor" ELSE -"amountMinor" END),0) FROM "LedgerEntry" WHERE "orderId"='${po.orderId}' AND account='PROVIDER_PAYABLE'`);
   check('provider payable cleared by the payout', pb === '0', pb);
-  check('audit trail has the actions', Number(sql(`SELECT count(*) FROM "AuditLog" WHERE action IN ('DISPUTE_DECISION_PROPOSED','DISPUTE_RESOLVED','PAYOUT_PAID')`)) >= 3);
+  // Audit entries are written by the background chain writer, so wait for them.
+  const audited = () => Number(sql(`SELECT count(*) FROM "AuditLog" WHERE action IN ('DISPUTE_DECISION_PROPOSED','DISPUTE_RESOLVED','PAYOUT_PAID')`));
+  await eventually(() => audited() >= 3);
+  check('audit trail has the actions', audited() >= 3, String(audited()));
   ensureAdmin('auditor@e2e.test', 'ADMIN_SUPER');
   const chain = await call('GET', '/admin/audit/verify', { token: await adminLogin('auditor@e2e.test') });
   check('audit hash chain still verifies after all of this', chain.status === 200 && chain.body.ok === true, JSON.stringify(chain.body));
