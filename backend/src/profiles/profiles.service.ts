@@ -88,6 +88,11 @@ export class ProfilesService {
     return this.prisma.currency.findMany({ where: { active: true }, orderBy: { code: 'asc' }, select: { code: true, name: true, minorUnit: true } });
   }
 
+  // Product categories a request can be filed under (master data an administrator maintains).
+  categories() {
+    return this.prisma.category.findMany({ where: { active: true }, orderBy: [{ sortOrder: 'asc' }, { nameEn: 'asc' }], select: { id: true, nameEn: true, nameZh: true, parentId: true } });
+  }
+
   countries() {
     return this.prisma.country.findMany({ where: { active: true }, orderBy: { name: 'asc' }, select: { code: true, name: true, dialCode: true } });
   }

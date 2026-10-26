@@ -8,6 +8,7 @@ function setup(opts: { addresses?: any[]; user?: any; kyc?: any; head?: any; sca
   const addrs = opts.addresses ?? [];
   const prisma: any = {
     country: { findFirst: jest.fn<Fn>().mockResolvedValue({ code: 'KE' }) },
+    category: { findMany: jest.fn<Fn>().mockResolvedValue([{ id: 'c1', nameEn: 'Lighting', nameZh: '照明', parentId: null }]) },
     profile: {
       findUnique: jest.fn<Fn>().mockResolvedValue({ userId: 'u', avatarKey: null }),
       update: jest.fn<Fn>().mockImplementation(async (a: any) => ({ userId: 'u', avatarKey: null, ...a.data })),
@@ -57,6 +58,16 @@ describe('ProfilesService business buyers', () => {
   it('never puts the tax number on a public provider page', async () => {
     const { svc } = setup({ user: { id: 'p1', role: 'SUPPLIER', profile: { displayName: 'S', taxId: 'SECRET-1', avatarKey: null } }, kyc: { id: 'k' } });
     expect(JSON.stringify(await svc.publicProvider('p1'))).not.toContain('SECRET-1');
+  });
+});
+
+describe('ProfilesService categories', () => {
+  it('lists only active categories, in the order the administrator set', async () => {
+    const { svc, prisma } = setup();
+    expect(await svc.categories()).toEqual([{ id: 'c1', nameEn: 'Lighting', nameZh: '照明', parentId: null }]);
+    const q = prisma.category.findMany.mock.calls[0][0];
+    expect(q.where).toEqual({ active: true });
+    expect(q.orderBy).toEqual([{ sortOrder: 'asc' }, { nameEn: 'asc' }]);
   });
 });
 

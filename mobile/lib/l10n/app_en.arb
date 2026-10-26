@@ -343,5 +343,70 @@
         "type": "String"
       }
     }
-  }
+  },
+  "myRequests": "My requests",
+  "filterAll": "All",
+  "filterOpen": "Open",
+  "filterClosed": "Closed",
+  "quoteCountChip": "{count, plural, =1{1 quote} other{{count} quotes}}",
+  "sourcingChip": "Sourcing",
+  "closedChip": "Closed",
+  "requestSubmittedTitle": "Request submitted.",
+  "requestSubmittedBody": "Matching providers have been notified. You will get a notification with each quotation.",
+  "unitsCount": "{count, plural, =1{1 unit} other{{count} units}}",
+  "noQuotesMeta": "no quotes yet",
+  "neededByShort": "by {date}",
+  "stepOf": "Step {n} of 4",
+  "stepWhatNeed": "What do you need?",
+  "stepHowMany": "How many, and by when?",
+  "stepWhere": "Where should it go?",
+  "stepReview": "Review and submit",
+  "productName": "Product name",
+  "categoryLabel": "Category",
+  "describeNeed": "Describe what you need",
+  "addPhotoPrompt": "Add up to 5 photos, or paste up to 3 product links. They help providers quote accurately.",
+  "productLinksOptional": "Product links (optional)",
+  "submitRequest": "Submit request",
+  "neededByLabel": "Needed by",
+  "reviewTarget": "Target",
+  "deliverTo": "Deliver to",
+  "requestPrivacyNote": "Providers see your request, never your phone number. Chat opens only on the platform.",
+  "chooseCurrency": "Choose a currency.",
+  "chooseDestination": "Choose where it should go.",
+  "photoLimit": "You can add up to 5 photos.",
+  "submitFailed": "Could not submit the request. Your details are kept. Try again.",
+  "leaveWizardTitle": "Leave this request?",
+  "leaveWizardBody": "What you entered will be lost.",
+  "leave": "Leave",
+  "stay": "Stay",
+  "@quoteCountChip": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "@unitsCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "@neededByShort": {
+    "placeholders": {
+      "date": {
+        "type": "String"
+      }
+    }
+  },
+  "@stepOf": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
+  "draftNotSubmitted": "Not submitted yet",
+  "noRequestsInFilter": "No requests here."
 }

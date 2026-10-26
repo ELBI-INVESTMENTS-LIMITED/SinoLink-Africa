@@ -75,7 +75,7 @@ class _RoleShellState extends ConsumerState<RoleShell> {
   Widget _body(AppLocalizations l, int index, int count) {
     if (widget.role.isBuyer) {
       return switch (index) {
-        0 => BuyerHomeScreen(onOpenNotifications: _openNotifications),
+        0 => BuyerHomeScreen(onOpenNotifications: _openNotifications, onRequestSubmitted: () => setState(() => _index = 1)),
         1 => const RequestListScreen(),
         2 => const OrdersScreen(),
         3 => const ThreadsScreen(),
@@ -134,7 +134,7 @@ class _RoleShellState extends ConsumerState<RoleShell> {
     // The buyer's Home draws its own dark header with the bell and the new-request action.
     final ownHeader = widget.role.isBuyer && _index == 0;
     return Scaffold(
-      appBar: ownHeader ? null : AppBar(title: Text(current.label(l)), actions: [
+      appBar: ownHeader ? null : AppBar(title: Text(widget.role.isBuyer && _index == 1 ? l.myRequests : current.label(l)), actions: [
         _bell(l),
         // Providers have no Messages tab, so conversations open from here.
         if (widget.role.isProvider)

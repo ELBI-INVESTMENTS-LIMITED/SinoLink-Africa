@@ -51,8 +51,11 @@ class HomeSummary {
 
 /// Home for buyers (design BA-05): a dark header with the one call to act, then only what waits on the buyer.
 class BuyerHomeScreen extends ConsumerWidget {
-  const BuyerHomeScreen({super.key, required this.onOpenNotifications});
+  const BuyerHomeScreen({super.key, required this.onOpenNotifications, required this.onRequestSubmitted});
   final VoidCallback onOpenNotifications;
+
+  /// Called after a request is submitted, so the app can take the buyer to My requests.
+  final VoidCallback onRequestSubmitted;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -99,8 +102,9 @@ class BuyerHomeScreen extends ConsumerWidget {
           const SizedBox(height: 18),
           FilledButton.icon(
             onPressed: () async {
-              await Navigator.of(context).push(MaterialPageRoute(builder: (_) => const RequestWizardScreen()));
+              final submitted = await Navigator.of(context).push<bool>(MaterialPageRoute(builder: (_) => const RequestWizardScreen()));
               ref.invalidate(myRequestsProvider);
+              if (submitted == true) onRequestSubmitted();
             },
             style: FilledButton.styleFrom(backgroundColor: AppColors.amber, foregroundColor: AppColors.text, textStyle: const TextStyle(fontSize: 17, fontWeight: FontWeight.w600)),
             icon: const Icon(Icons.add, size: 22),

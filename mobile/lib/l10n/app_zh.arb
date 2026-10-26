@@ -333,5 +333,70 @@
         "type": "String"
       }
     }
-  }
+  },
+  "myRequests": "我的需求",
+  "filterAll": "全部",
+  "filterOpen": "进行中",
+  "filterClosed": "已结束",
+  "quoteCountChip": "{count} 份报价",
+  "sourcingChip": "寻源中",
+  "closedChip": "已结束",
+  "requestSubmittedTitle": "需求已提交。",
+  "requestSubmittedBody": "已通知匹配的服务商。每收到一份报价，您都会收到通知。",
+  "unitsCount": "{count} 件",
+  "noQuotesMeta": "暂无报价",
+  "neededByShort": "{date} 前",
+  "stepOf": "第 {n} 步，共 4 步",
+  "stepWhatNeed": "您需要什么？",
+  "stepHowMany": "需要多少，何时需要？",
+  "stepWhere": "送到哪里？",
+  "stepReview": "核对并提交",
+  "productName": "产品名称",
+  "categoryLabel": "类别",
+  "describeNeed": "描述您的需求",
+  "addPhotoPrompt": "最多添加 5 张照片，或粘贴最多 3 个产品链接，帮助服务商准确报价。",
+  "productLinksOptional": "产品链接（选填）",
+  "submitRequest": "提交需求",
+  "neededByLabel": "需要日期",
+  "reviewTarget": "目标价",
+  "deliverTo": "送达",
+  "requestPrivacyNote": "服务商只能看到您的需求，看不到您的手机号。聊天只在平台内进行。",
+  "chooseCurrency": "请选择币种。",
+  "chooseDestination": "请选择送达地。",
+  "photoLimit": "最多可添加 5 张照片。",
+  "submitFailed": "无法提交需求。您填写的内容已保留，请重试。",
+  "leaveWizardTitle": "离开此需求？",
+  "leaveWizardBody": "已填写的内容将丢失。",
+  "leave": "离开",
+  "stay": "留下",
+  "@quoteCountChip": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "@unitsCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "@neededByShort": {
+    "placeholders": {
+      "date": {
+        "type": "String"
+      }
+    }
+  },
+  "@stepOf": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
+  "draftNotSubmitted": "尚未提交",
+  "noRequestsInFilter": "这里没有需求。"
 }

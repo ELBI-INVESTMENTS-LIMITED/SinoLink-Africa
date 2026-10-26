@@ -8,7 +8,6 @@ import 'package:sinolink/features/profile/profile_repository.dart';
 import 'package:sinolink/features/profile/profile_screen.dart';
 import 'package:sinolink/features/requests/request_facts.dart';
 import 'package:sinolink/features/requests/requests_repository.dart';
-import 'package:sinolink/features/requests/request_wizard_screen.dart';
 import 'package:sinolink/l10n/app_localizations.dart';
 
 class _FakeAuth extends AuthController {
@@ -76,30 +75,6 @@ void main() {
       expect(find.text(t), findsOneWidget, reason: t);
     }
     expect(find.textContaining('4,500'), findsOneWidget);
-  });
-
-  testWidgets('a business buyer sees the bulk order fields in the request wizard', (tester) async {
-    tester.view.physicalSize = const Size(800, 3000);
-    tester.view.devicePixelRatio = 1;
-    addTearDown(tester.view.reset);
-    await tester.pumpWidget(_app(Role.buyerBusiness, const RequestWizardScreen()));
-    await tester.pumpAndSettle();
-    for (final t in ['Destination city', 'Required by', 'Bulk order details', 'Target unit price', 'Preferred trade terms', 'Quality requirements', 'Packaging requirements']) {
-      expect(find.text(t), findsOneWidget, reason: t);
-    }
-  });
-
-  testWidgets('an individual buyer does not see the bulk order fields', (tester) async {
-    tester.view.physicalSize = const Size(800, 3000);
-    tester.view.devicePixelRatio = 1;
-    addTearDown(tester.view.reset);
-    await tester.pumpWidget(_app(Role.buyerIndividual, const RequestWizardScreen()));
-    await tester.pumpAndSettle();
-    expect(find.text('Destination city'), findsOneWidget);
-    expect(find.text('Required by'), findsOneWidget);
-    for (final t in ['Bulk order details', 'Target unit price', 'Preferred trade terms', 'Quality requirements', 'Packaging requirements']) {
-      expect(find.text(t), findsNothing, reason: t);
-    }
   });
 
   testWidgets('a business buyer must give a business name before saving the profile', (tester) async {

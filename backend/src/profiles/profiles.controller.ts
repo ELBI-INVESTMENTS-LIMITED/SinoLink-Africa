@@ -48,6 +48,11 @@ class AddressDto {
 export class ProfilesController {
   constructor(private profiles: ProfilesService) {}
 
+  @Get('categories')
+  categories() {
+    return this.profiles.categories();
+  }
+
   @Get('countries')
   countries() {
     return this.profiles.countries();

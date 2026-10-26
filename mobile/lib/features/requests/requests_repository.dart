@@ -15,6 +15,12 @@ int exponentFor(List<Json>? currencies, String code) {
   return 2;
 }
 
+/// True after a request was submitted, until the buyer dismisses the confirmation on My requests. Resets on sign-in and sign-out.
+final requestSubmittedBannerProvider = StateProvider<bool>((ref) {
+  ref.watch(authProvider.select((a) => a.epoch));
+  return false;
+});
+
 final myRequestsProvider = FutureProvider.autoDispose<List<Json>>((ref) async {
   final r = await ref.watch(dioProvider).get('/requests', queryParameters: {'limit': 50});
   return [for (final i in r.data['items'] as List) Map<String, dynamic>.from(i as Map)];

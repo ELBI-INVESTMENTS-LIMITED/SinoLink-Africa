@@ -25,6 +25,12 @@ final sessionsProvider = FutureProvider.autoDispose<List<Json>>((ref) async {
   return [for (final x in r.data as List) Map<String, dynamic>.from(x as Map)];
 });
 
+/// Product categories a request can be filed under.
+final categoriesProvider = FutureProvider<List<Json>>((ref) async {
+  final r = await ref.watch(dioProvider).get('/categories');
+  return [for (final c in r.data as List) Map<String, dynamic>.from(c as Map)];
+});
+
 final countriesProvider = FutureProvider<List<Json>>((ref) async {
   final r = await ref.watch(dioProvider).get('/countries');
   return [for (final c in r.data as List) Map<String, dynamic>.from(c as Map)];

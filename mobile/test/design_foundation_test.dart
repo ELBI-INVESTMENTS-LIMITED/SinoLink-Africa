@@ -201,7 +201,7 @@ void main() {
 
     testWidgets('leads with the question, the one action, and what waits on the buyer', (tester) async {
       _phone(tester);
-      await tester.pumpWidget(_wrap(BuyerHomeScreen(onOpenNotifications: () {}), overrides: data(
+      await tester.pumpWidget(_wrap(BuyerHomeScreen(onOpenNotifications: () {}, onRequestSubmitted: () {}), overrides: data(
         requests: [_req('r1', '200 × LED solar lanterns', 'OPEN', 3), _req('r2', 'Power banks', 'OPEN', 0)],
         orders: [_order('abcd1234-0000', 'Sewing machine, 5 units', 'SHIPPED')],
         unread: 2,
@@ -222,7 +222,7 @@ void main() {
 
     testWidgets('a new buyer is invited to start a first request', (tester) async {
       _phone(tester);
-      await tester.pumpWidget(_wrap(BuyerHomeScreen(onOpenNotifications: () {}), overrides: data()));
+      await tester.pumpWidget(_wrap(BuyerHomeScreen(onOpenNotifications: () {}, onRequestSubmitted: () {}), overrides: data()));
       await tester.pumpAndSettle();
       expect(find.text('No requests yet. Start your first one.'), findsOneWidget);
       expect(find.text('Active order'), findsNothing);
@@ -231,7 +231,7 @@ void main() {
     testWidgets('the bell opens the notifications', (tester) async {
       _phone(tester);
       var opened = 0;
-      await tester.pumpWidget(_wrap(BuyerHomeScreen(onOpenNotifications: () => opened++), overrides: data()));
+      await tester.pumpWidget(_wrap(BuyerHomeScreen(onOpenNotifications: () => opened++, onRequestSubmitted: () {}), overrides: data()));
       await tester.pumpAndSettle();
       await tester.tap(find.byIcon(Icons.notifications_outlined));
       expect(opened, 1);
