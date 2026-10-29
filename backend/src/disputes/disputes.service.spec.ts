@@ -1,4 +1,5 @@
 import { jest } from '@jest/globals';
+import sharp from 'sharp';
 import { EscrowService } from '../payments/escrow.service';
 import { DisputesService } from './disputes.service';
 
@@ -7,6 +8,11 @@ type Fn = (...a: any[]) => Promise<any>;
 const order = (o: any = {}) => ({
   id: 'o1', requestId: 'r1', buyerId: 'b1', providerId: 'p1', status: 'SHIPPED', buyerCurrency: 'USD', buyerTotalMinor: 10_300n,
   totalMinor: 10_300n, feeMinor: 300n, releasedMinor: 0n, escrowFrozen: false, ...o,
+});
+
+let tinyJpeg: Buffer;
+beforeAll(async () => {
+  tinyJpeg = await sharp({ create: { width: 4, height: 4, channels: 3, background: '#ffffff' } }).jpeg().toBuffer();
 });
 
 function setup(o: { order?: any; dispute?: any; rr?: any; claim?: number } = {}) {
@@ -20,9 +26,11 @@ function setup(o: { order?: any; dispute?: any; rr?: any; claim?: number } = {})
       update: jest.fn<Fn>().mockResolvedValue({}),
     },
     orderStatusEvent: { create: jest.fn<Fn>().mockResolvedValue({}) },
+    disputeResponse: { create: jest.fn<Fn>().mockResolvedValue({ id: 'resp1', createdAt: new Date() }) },
     dispute: {
       create: jest.fn<Fn>().mockResolvedValue({ id: 'd1' }),
-      findUnique: jest.fn<Fn>().mockResolvedValue(o.dispute === undefined ? { id: 'd1', orderId: 'o1', status: 'OPEN' } : o.dispute),
+      findUnique: jest.fn<Fn>().mockImplementation(async () => (o.dispute === undefined ? { id: 'd1', orderId: 'o1', status: 'OPEN', order: state.order } : o.dispute)),
+      findFirst: jest.fn<Fn>().mockResolvedValue(o.dispute === undefined ? { id: 'd1', orderId: 'o1', status: 'OPEN', category: 'DAMAGED_IN_TRANSIT', reason: 'Box arrived crushed', openedBy: 'b1', outcome: null, createdAt: new Date(), resolvedAt: null, responses: [{ id: 'r1', authorId: 'p1', body: 'We packed it well', storageKeys: ['disputes/d1/a.jpg'], createdAt: new Date() }] } : o.dispute),
       update: jest.fn<Fn>().mockResolvedValue({}),
     },
     releaseRequest: {
@@ -39,7 +47,15 @@ function setup(o: { order?: any; dispute?: any; rr?: any; claim?: number } = {})
   const payments: any = { payBack: jest.fn<Fn>() };
   const audit: any = { record: jest.fn<Fn>() };
   const outbox: any = { enqueue: jest.fn<Fn>() };
-  return { svc: new DisputesService(prisma, escrow, payments, audit, outbox), prisma, ledger, payments };
+  const storage: any = {
+    presignUpload: jest.fn<Fn>().mockResolvedValue({ url: 'https://upload' }),
+    presignDownload: jest.fn<Fn>().mockImplementation(async (k: string) => `https://dl/${k}`),
+    head: jest.fn<Fn>().mockResolvedValue(true),
+    read: jest.fn<Fn>().mockResolvedValue(tinyJpeg),
+    write: jest.fn<Fn>().mockResolvedValue(undefined),
+  };
+  const scanner: any = { scan: jest.fn<Fn>().mockResolvedValue('CLEAN') };
+  return { svc: new DisputesService(prisma, escrow, payments, audit, outbox, storage, scanner), prisma, ledger, payments, outbox, storage };
 }
 
 describe('DisputesService.open', () => {
@@ -57,6 +73,46 @@ describe('DisputesService.open', () => {
   });
   it('cannot be opened twice', async () => {
     await expect(setup({ order: order({ status: 'DISPUTED', escrowFrozen: true }) }).svc.open('b1', 'o1', 'second attempt here')).rejects.toMatchObject({ code: 'ORDER_INVALID_STATE' });
+  });
+});
+
+describe('DisputesService.open category', () => {
+  it('stores the category the buyer picked, defaulting to OTHER', async () => {
+    const a = setup();
+    await a.svc.open('b1', 'o1', 'Box arrived crushed', 'DAMAGED_IN_TRANSIT');
+    expect(a.prisma.dispute.create.mock.calls[0][0].data.category).toBe('DAMAGED_IN_TRANSIT');
+    const b = setup();
+    await b.svc.open('b1', 'o1', 'Something is wrong here');
+    expect(b.prisma.dispute.create.mock.calls[0][0].data.category).toBe('OTHER');
+  });
+});
+
+describe('DisputesService responses', () => {
+  it('lets either party see the dispute with who said what, and photo links', async () => {
+    const v = await setup().svc.forOrder('p1', 'o1');
+    expect(v).toMatchObject({ you: 'PROVIDER', openedBy: 'BUYER', category: 'DAMAGED_IN_TRANSIT', outcome: null });
+    expect(v.responses[0]).toMatchObject({ from: 'PROVIDER', photos: ['https://dl/disputes/d1/a.jpg'] });
+  });
+  it('hides the dispute from strangers', async () => {
+    await expect(setup().svc.forOrder('x', 'o1')).rejects.toMatchObject({ code: 'NOT_FOUND' });
+  });
+  it('records a response, audits it and queues a notification for the other side', async () => {
+    const s = setup();
+    await s.svc.respond('p1', 'd1', 'We shipped it in a sealed box', ['disputes/d1/a.jpg']);
+    expect(s.prisma.disputeResponse.create.mock.calls[0][0].data).toMatchObject({ disputeId: 'd1', authorId: 'p1', storageKeys: ['disputes/d1/a.jpg'] });
+    expect(s.outbox.enqueue).toHaveBeenCalledWith('dispute.response', expect.objectContaining({ authorId: 'p1', buyerId: 'b1', providerId: 'p1' }), expect.anything());
+  });
+  it('refuses strangers, resolved disputes and photos from another dispute', async () => {
+    await expect(setup().svc.respond('x', 'd1', 'I am not a party here')).rejects.toMatchObject({ code: 'NOT_FOUND' });
+    await expect(setup({ dispute: { id: 'd1', orderId: 'o1', status: 'RESOLVED', order: order() } }).svc.respond('b1', 'd1', 'Too late to add this')).rejects.toMatchObject({ code: 'DISPUTE_CLOSED' });
+    await expect(setup().svc.respond('b1', 'd1', 'Photo from elsewhere', ['disputes/other/a.jpg'])).rejects.toMatchObject({ code: 'VALIDATION_FAILED' });
+  });
+  it('limits a response to five photos and issues upload links only for open disputes and real image types', async () => {
+    const keys = Array.from({ length: 6 }, (_, i) => `disputes/d1/${i}.jpg`);
+    await expect(setup().svc.respond('b1', 'd1', 'Too many photos here', keys)).rejects.toMatchObject({ code: 'VALIDATION_FAILED' });
+    const up = await setup().svc.evidenceUpload('b1', 'd1', 'image/png', 1000);
+    expect(up.key).toMatch(/^disputes\/d1\/.+\.png$/);
+    await expect(setup().svc.evidenceUpload('b1', 'd1', 'application/pdf', 1000)).rejects.toMatchObject({ code: 'VALIDATION_FAILED' });
   });
 });
 

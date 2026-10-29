@@ -1,6 +1,8 @@
 import 'reflect-metadata';
 import { AdminController } from '../admin/admin.controller';
 import { KycController } from '../kyc/kyc.controller';
+import { LogisticsController } from '../logistics/logistics.controller';
+import { DisputesController } from '../disputes/disputes.controller';
 import { DisputesAdminController } from '../disputes/disputes-admin.controller';
 import { MessagingController } from '../messaging/messaging.controller';
 import { ReportsController } from '../reports/reports.controller';
@@ -22,7 +24,9 @@ function matrix(ctrl: new (...a: any[]) => unknown) {
     if (method === undefined) continue;
     const verb = ['GET', 'POST', 'PUT', 'DELETE', 'PATCH'][method] ?? String(method);
     const path = Reflect.getMetadata('path', fn);
-    out[`${verb} /${base}${path === '/' ? '' : '/' + path}`] = Reflect.getMetadata(ROLES_KEY, fn) ?? classRoles;
+    // A controller with no prefix has the base "/", which must not add slashes to its routes.
+    const route = [base, path].map((p: string) => p.replace(/^\/+|\/+$/g, '')).filter(Boolean).join('/');
+    out[`${verb} /${route}`] = Reflect.getMetadata(ROLES_KEY, fn) ?? classRoles;
   }
   return out;
 }
@@ -100,7 +104,32 @@ describe('role-by-endpoint matrix', () => {
       'POST /orders/:id/deliver': BOTH,
       'POST /orders/:id/complete': BUYER,
       'POST /orders/:id/cancel': BOTH,
+      'GET /orders/:id/dispute': BOTH,
       'POST /orders/:id/dispute': BOTH,
+    });
+  });
+
+  it('only the two sides of an order answer a dispute', () => {
+    expect(matrix(DisputesController)).toEqual({
+      'POST /disputes/:id/respond': [...BUYER, ...SOURCING_PROVIDER],
+      'POST /disputes/:id/evidence/upload-url': [...BUYER, ...SOURCING_PROVIDER],
+    });
+  });
+
+  it('shipment requests belong to the provider, and quoting on them to the logistics partner', () => {
+    expect(matrix(LogisticsController)).toEqual({
+      'POST /orders/:orderId/shipment-request': SOURCING_PROVIDER,
+      'GET /orders/:orderId/shipment-request': SOURCING_PROVIDER,
+      'POST /shipment-requests/:id/accept': SOURCING_PROVIDER,
+      'POST /shipment-requests/:id/cancel': SOURCING_PROVIDER,
+      'GET /logistics/requests': ['LOGISTICS'],
+      'GET /logistics/requests/:id': ['LOGISTICS'],
+      'POST /logistics/requests/:id/quote': ['LOGISTICS'],
+      'POST /logistics/requests/:id/quote/withdraw': ['LOGISTICS'],
+      'GET /logistics/jobs': ['LOGISTICS'],
+      'GET /logistics/jobs/:orderId': ['LOGISTICS'],
+      'POST /logistics/jobs/:orderId/tracking': ['LOGISTICS'],
+      'POST /logistics/jobs/:orderId/evidence/upload-url': ['LOGISTICS'],
     });
   });
 
@@ -125,7 +154,7 @@ describe('role-by-endpoint matrix', () => {
   });
 
   it('no handler on either controller is left without roles', () => {
-    for (const ctrl of [AdminController, KycController, RequestsController, InboxController, QuotationsController, MessagingController, OrdersController, DisputesAdminController, PayoutsAdminController, ReportsController])
+    for (const ctrl of [AdminController, KycController, RequestsController, InboxController, QuotationsController, MessagingController, OrdersController, DisputesController, LogisticsController, DisputesAdminController, PayoutsAdminController, ReportsController])
       for (const roles of Object.values(matrix(ctrl))) expect(roles?.length).toBeGreaterThan(0);
   });
 });

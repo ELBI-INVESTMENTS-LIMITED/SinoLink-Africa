@@ -7,7 +7,7 @@ type Fn = (...a: any[]) => Promise<any>;
 function setup(opts: { addresses?: any[]; user?: any; kyc?: any; head?: any; scan?: string; file?: Buffer } = {}) {
   const addrs = opts.addresses ?? [];
   const prisma: any = {
-    country: { findFirst: jest.fn<Fn>().mockResolvedValue({ code: 'KE' }) },
+    country: { findFirst: jest.fn<Fn>().mockResolvedValue({ code: 'KE' }), count: jest.fn<Fn>().mockImplementation(async (a: any) => a.where.code.in.length) },
     category: { findMany: jest.fn<Fn>().mockResolvedValue([{ id: 'c1', nameEn: 'Lighting', nameZh: '照明', parentId: null }]) },
     profile: {
       findUnique: jest.fn<Fn>().mockResolvedValue({ userId: 'u', avatarKey: null }),
@@ -89,6 +89,40 @@ describe('ProfilesService addresses', () => {
     const { svc, prisma } = setup({ addresses: [{ id: 'a1', userId: 'u', isDefault: true }] });
     await svc.deleteAddress('u', 'a1');
     expect(prisma.address.update).toHaveBeenCalledWith({ where: { id: 'next' }, data: { isDefault: true } });
+  });
+});
+
+describe('ProfilesService logistics partner profile (FR-PRF-05)', () => {
+  const base = { displayName: 'Mombasa Freight', countryCode: 'KE' };
+
+  it('saves clean lanes, modes, contact person and transit times for a logistics partner', async () => {
+    const s = setup();
+    await s.svc.upsert('u', 'LOGISTICS', { ...base, serviceLanes: [' cn-ke ', 'CN-KE', 'cn-ug'], transportModes: ['AIR', 'SEA'], contactPerson: 'Wanjiru', transitTimes: 'Air 5 days, sea 30 days' });
+    expect(s.prisma.profile.upsert.mock.calls[0][0].create).toMatchObject({ serviceLanes: ['CN-KE', 'CN-UG'], transportModes: ['AIR', 'SEA'], contactPerson: 'Wanjiru', transitTimes: 'Air 5 days, sea 30 days' });
+  });
+  it('leaves the lanes alone when a save does not mention them', async () => {
+    const s = setup();
+    await s.svc.upsert('u', 'LOGISTICS', base);
+    expect(s.prisma.profile.upsert.mock.calls[0][0].update).not.toHaveProperty('serviceLanes');
+  });
+  it('is for logistics partners only', async () => {
+    await expect(setup().svc.upsert('u', 'SUPPLIER', { ...base, serviceLanes: ['CN-KE'] })).rejects.toMatchObject({ code: 'VALIDATION_FAILED' });
+    await expect(setup().svc.upsert('u', 'BUYER_INDIVIDUAL', { ...base, contactPerson: 'X' })).rejects.toMatchObject({ code: 'VALIDATION_FAILED' });
+  });
+  it('refuses something that is not a lane, and lanes in unsupported countries', async () => {
+    await expect(setup().svc.upsert('u', 'LOGISTICS', { ...base, serviceLanes: ['China-Kenya'] })).rejects.toMatchObject({ code: 'VALIDATION_FAILED' });
+    const s = setup();
+    s.prisma.country.count.mockResolvedValue(1);
+    await expect(s.svc.upsert('u', 'LOGISTICS', { ...base, serviceLanes: ['CN-KE'] })).rejects.toMatchObject({ code: 'VALIDATION_FAILED' });
+  });
+  it('shows an approved logistics partner\'s lanes and modes publicly, but not their contact person', async () => {
+    const { svc } = setup({
+      user: { id: 'l', role: 'LOGISTICS', profile: { avatarKey: null, displayName: 'Mombasa Freight', userId: 'l', countryCode: 'KE', languages: [], serviceLanes: ['CN-KE'], transportModes: ['SEA'], transitTimes: 'Sea 30 days', contactPerson: 'Wanjiru' } },
+      kyc: { id: 'k' },
+    });
+    const out = await svc.publicProvider('l');
+    expect(out).toMatchObject({ serviceLanes: ['CN-KE'], transportModes: ['SEA'], transitTimes: 'Sea 30 days' });
+    expect(out).not.toHaveProperty('contactPerson');
   });
 });
 

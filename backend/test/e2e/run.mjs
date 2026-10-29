@@ -9,10 +9,11 @@ import notifications from './03-notifications-reviews.mjs';
 import reports from './04-reports.mjs';
 import access from './06-access-control.mjs';
 import businessBuyer from './07-business-buyer.mjs';
+import logistics from './08-logistics.mjs';
 
 await waitForApi();
 const only = process.env.E2E_ONLY;
-for (const [name, scenario] of [['account security', auth], ['verification review', kyc], ['marketplace', marketplace], ['disputes and payouts', disputes], ['notifications and reviews', notifications], ['reports', reports], ['access control', access], ['business buyer', businessBuyer]]) {
+for (const [name, scenario] of [['account security', auth], ['verification review', kyc], ['marketplace', marketplace], ['disputes and payouts', disputes], ['notifications and reviews', notifications], ['reports', reports], ['access control', access], ['business buyer', businessBuyer], ['logistics and disputes', logistics]]) {
   if (only && !name.includes(only)) continue;
   console.log(`\n=== ${name} ===`);
   await scenario();

@@ -132,7 +132,7 @@ void main() {
       await tester.tap(find.widgetWithText(FilledButton, 'Submit report'));
       await tester.pumpAndSettle();
       final sent = server.to('POST', '/orders/o1/dispute').single;
-      expect(sent.data, {'reason': 'Arrived damaged: Three of the ten lanterns were cracked.'});
+      expect(sent.data, {'reason': 'Arrived damaged: Three of the ten lanterns were cracked.', 'category': 'DAMAGED_IN_TRANSIT'});
       expect(sent.headers.keys.map((k) => k.toLowerCase()), contains('idempotency-key'));
       expect(find.text('Report an issue'), findsNothing, reason: 'the screen closed');
     });
@@ -232,6 +232,77 @@ void main() {
       expect(find.widgetWithText(FilledButton, 'Mark as shipped'), findsOneWidget);
       expect(find.text('To pay'), findsNothing, reason: 'no checkout for the provider');
       expect(find.widgetWithText(OutlinedButton, 'Report an issue'), findsNothing, reason: 'the buyer-style report is the buyer\'s');
+    });
+
+    testWidgets('marking shipped sends the transport mode, package count and expected arrival with the tracking number', (tester) async {
+      final server = _Server();
+      await _showOrder(tester, _order('PAID', role: 'PROVIDER', address: {'recipient': 'Amina', 'line1': '14 Ngong Road', 'city': 'Nairobi', 'countryCode': 'KE'}), dio: Dio()..interceptors.add(server));
+      await tester.tap(find.widgetWithText(FilledButton, 'Mark as shipped'));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.widgetWithText(TextField, 'Carrier (optional)'), 'SF Express');
+      await tester.enterText(find.widgetWithText(TextField, 'Tracking number'), 'SF123456');
+      await tester.tap(find.text('Air'));
+      await tester.pump();
+      await tester.enterText(find.widgetWithText(TextField, 'Packages'), '3');
+      await tester.enterText(find.widgetWithText(TextField, 'Weight (kg)'), '12,5');
+      await tester.tap(find.widgetWithText(FilledButton, 'Submit'));
+      await tester.pumpAndSettle();
+      expect(server.to('POST', '/orders/o1/ship').single.data, {'carrier': 'SF Express', 'trackingNumber': 'SF123456', 'mode': 'AIR', 'packages': 3, 'weightKg': 12.5});
+    });
+
+    testWidgets('a tracking update carries the step, the place and the note, and needs a note', (tester) async {
+      final server = _Server();
+      await _showOrder(tester, _order('SHIPPED', role: 'PROVIDER', address: {'line1': 'x'}), dio: Dio()..interceptors.add(server));
+      await tester.tap(find.widgetWithText(OutlinedButton, 'Add tracking update'));
+      await tester.pumpAndSettle();
+      expect(tester.widget<FilledButton>(find.widgetWithText(FilledButton, 'Submit')).onPressed, isNull, reason: 'a note is required');
+      await tester.tap(find.text('Customs / processing'));
+      await tester.pump();
+      await tester.enterText(find.widgetWithText(TextField, 'Location (optional)'), 'Mombasa');
+      await tester.enterText(find.widgetWithText(TextField, 'Where is the parcel now?'), 'Held for inspection');
+      await tester.pump();
+      await tester.tap(find.widgetWithText(FilledButton, 'Submit'));
+      await tester.pumpAndSettle();
+      expect(server.to('POST', '/orders/o1/tracking').single.data, {'note': 'Held for inspection', 'status': 'CUSTOMS', 'location': 'Mombasa'});
+    });
+  });
+
+  group('shipment on the order (FR-LOG-03)', () {
+    final shipment = {
+      'status': 'CUSTOMS',
+      'carrier': 'SF Express',
+      'mode': 'AIR',
+      'trackingRef': 'SF123456',
+      'packages': 3,
+      'weightKg': '12.50',
+      'volumeCbm': null,
+      'etd': '2026-11-01T00:00:00.000Z',
+      'eta': '2026-11-09T00:00:00.000Z',
+      'events': [
+        {'id': 'e1', 'status': 'SHIPPED', 'note': null, 'locationText': null, 'photoUrl': null, 'createdAt': '2026-11-01T08:00:00.000Z'},
+        {'id': 'e2', 'status': 'CUSTOMS', 'note': 'Held for inspection', 'locationText': 'Mombasa', 'photoUrl': null, 'createdAt': '2026-11-05T09:30:00.000Z'},
+      ],
+    };
+
+    testWidgets('the buyer sees the carrier, reference, what is being sent and every step', (tester) async {
+      await _showOrder(tester, {..._order('SHIPPED'), 'shipment': shipment});
+      expect(find.text('Shipment'), findsOneWidget);
+      expect(find.text('SF Express'), findsOneWidget);
+      expect(find.text('Air'), findsOneWidget);
+      expect(find.text('SF123456'), findsOneWidget);
+      expect(find.text('12.5'), findsOneWidget, reason: 'the API sends 12.50; trailing zeros are dropped');
+      expect(find.text('9 Nov 2026'), findsOneWidget);
+      expect(find.text('Customs / processing'), findsWidgets);
+      expect(find.text('Held for inspection'), findsOneWidget);
+      expect(find.textContaining('Mombasa'), findsOneWidget);
+    });
+
+    testWidgets('an order without a shipment record still shows its older tracking lines', (tester) async {
+      await _showOrder(tester, _order('SHIPPED', evidence: [
+        {'kind': 'SHIPMENT', 'carrier': 'DHL', 'trackingNumber': 'JD0123', 'note': null, 'photoUrl': null, 'createdAt': '2026-10-21T08:00:00.000Z'},
+      ]));
+      expect(find.text('Shipment'), findsNothing);
+      expect(find.textContaining('JD0123'), findsOneWidget);
     });
   });
 }

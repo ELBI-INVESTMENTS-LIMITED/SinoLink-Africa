@@ -230,21 +230,26 @@ enum Availability {
 }
 
 model Profile {
-  id           String       @id @default(uuid())
-  userId       String       @unique
-  user         User         @relation(fields: [userId], references: [id], onDelete: Cascade)
-  displayName  String
-  businessName String?
-  taxId        String? // business buyers only; private, never part of the public provider projection
-  countryCode  String
-  city         String?
-  bio          String?
-  languages    String[]
-  avatarKey    String?
-  locale       String       @default("en") // en | zh; zh is offered to providers only (NFR-USA-01)
-  availability Availability @default(AVAILABLE) // providers only; ignored for buyers
-  createdAt    DateTime     @default(now())
-  updatedAt    DateTime     @updatedAt
+  id             String       @id @default(uuid())
+  userId         String       @unique
+  user           User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  displayName    String
+  businessName   String?
+  taxId          String? // business buyers only; private, never part of the public provider projection
+  countryCode    String
+  city           String?
+  bio            String?
+  languages      String[]
+  avatarKey      String?
+  locale         String       @default("en") // en | zh; zh is offered to providers only (NFR-USA-01)
+  availability   Availability @default(AVAILABLE) // providers only; ignored for buyers
+  // Logistics partners (FR-PRF-05): the country pairs they serve ("CN-KE"), how they move goods, who to call, typical times.
+  serviceLanes   String[]     @default([])
+  transportModes String[]     @default([]) // AIR | SEA | ROAD
+  contactPerson  String?
+  transitTimes   String?
+  createdAt      DateTime     @default(now())
+  updatedAt      DateTime     @updatedAt
 
   @@index([countryCode])
 }
@@ -444,6 +449,7 @@ model Order {
   updatedAt        DateTime           @updatedAt
   history          OrderStatusEvent[]
   evidence         OrderEvidence[]
+  shipment         Shipment?
   payments         Payment[]
   disputes         Dispute[]
 
@@ -480,6 +486,84 @@ model OrderEvidence {
   createdAt      DateTime @default(now())
 
   @@index([orderId])
+}
+
+// The parcel's journey (FR-LOG-01/02): one record per order, plus an append-only timeline of status updates.
+model Shipment {
+  id                 String          @id @default(uuid())
+  orderId            String          @unique
+  order              Order           @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  carrier            String?
+  mode               String? // AIR | SEA | ROAD
+  trackingRef        String?
+  packages           Int?
+  weightKg           Decimal?        @db.Decimal(10, 2)
+  volumeCbm          Decimal?        @db.Decimal(10, 3)
+  etd                DateTime?
+  eta                DateTime?
+  status             String          @default("SHIPPED") // SHIPMENT_STATUSES
+  logisticsPartnerId String? // set when a logistics partner is assigned (FR-LOG-04)
+  createdBy          String
+  createdAt          DateTime        @default(now())
+  updatedAt          DateTime        @updatedAt
+  events             ShipmentEvent[]
+}
+
+model ShipmentEvent {
+  id           String   @id @default(uuid())
+  shipmentId   String
+  shipment     Shipment @relation(fields: [shipmentId], references: [id], onDelete: Cascade)
+  status       String
+  note         String?
+  locationText String?
+  storageKey   String? // waybill or parcel photo
+  createdBy    String
+  createdAt    DateTime @default(now())
+
+  @@index([shipmentId, createdAt])
+}
+
+// A provider's call for a carrier on a paid order (FR-LOG-04). Partners whose lanes match see it and quote; accepting
+// one assigns that partner, who then posts the shipment's status updates.
+model ShipmentRequest {
+  id                 String          @id @default(uuid())
+  orderId            String
+  createdBy          String
+  originCountry      String
+  destinationCountry String
+  mode               String? // AIR | SEA | ROAD; empty means any
+  packages           Int?
+  weightKg           Decimal?        @db.Decimal(10, 2)
+  volumeCbm          Decimal?        @db.Decimal(10, 3)
+  readyDate          DateTime?
+  notes              String?
+  status             String          @default("OPEN") // OPEN | ASSIGNED | CANCELLED
+  assignedPartnerId  String?
+  assignedQuoteId    String?
+  createdAt          DateTime        @default(now())
+  updatedAt          DateTime        @updatedAt
+  quotes             ShipmentQuote[]
+
+  @@index([orderId])
+  @@index([status, originCountry, destinationCountry])
+  @@index([assignedPartnerId])
+}
+
+model ShipmentQuote {
+  id          String          @id @default(uuid())
+  requestId   String
+  request     ShipmentRequest @relation(fields: [requestId], references: [id], onDelete: Cascade)
+  partnerId   String
+  amountMinor BigInt
+  currency    String
+  transitDays Int
+  note        String?
+  status      String          @default("SUBMITTED") // SUBMITTED | ACCEPTED | REJECTED | WITHDRAWN
+  createdAt   DateTime        @default(now())
+  updatedAt   DateTime        @updatedAt
+
+  @@unique([requestId, partnerId])
+  @@index([partnerId])
 }
 
 enum PaymentStatus {
@@ -558,21 +642,36 @@ enum DisputeStatus {
 }
 
 model Dispute {
-  id           String        @id @default(uuid())
+  id           String            @id @default(uuid())
   orderId      String
-  order        Order         @relation(fields: [orderId], references: [id])
+  order        Order             @relation(fields: [orderId], references: [id])
   openedBy     String
   reason       String
-  status       DisputeStatus @default(OPEN)
+  category     String            @default("OTHER") // one of DISPUTE_CATEGORIES (FR-DSP)
+  status       DisputeStatus     @default(OPEN)
   outcome      String? // RELEASE | REFUND
   decidedBy    String?
   decisionNote String?
   priorStatus  String // order status to restore context if needed
-  createdAt    DateTime      @default(now())
+  createdAt    DateTime          @default(now())
   resolvedAt   DateTime?
+  responses    DisputeResponse[]
 
   @@index([status, createdAt])
   @@index([orderId])
+}
+
+// What each party says after a dispute is opened, with optional photo evidence. Append-only (FR-DSP-05).
+model DisputeResponse {
+  id          String   @id @default(uuid())
+  disputeId   String
+  dispute     Dispute  @relation(fields: [disputeId], references: [id], onDelete: Cascade)
+  authorId    String
+  body        String
+  storageKeys String[] @default([])
+  createdAt   DateTime @default(now())
+
+  @@index([disputeId, createdAt])
 }
 
 // Dual control (FR-PAY): a dispute outcome moves money only after a second, different admin approves it.

@@ -3,6 +3,7 @@ import { randomUUID } from 'crypto';
 import { AppError } from '../common/app-error';
 import { PrismaService } from '../prisma/prisma.module';
 import { displayRating } from '../reviews/reputation';
+import { cleanLanes } from '../logistics/lanes';
 import { intakeImage } from '../storage/image';
 import { ScannerAdapter, StorageAdapter } from '../storage/storage.module';
 
@@ -20,6 +21,11 @@ export interface ProfileInput {
   bio?: string;
   languages?: string[];
   locale?: 'en' | 'zh';
+  // Logistics partners only (FR-PRF-05).
+  serviceLanes?: string[];
+  transportModes?: string[];
+  contactPerson?: string;
+  transitTimes?: string;
 }
 
 export interface AddressInput {
@@ -55,8 +61,19 @@ export class ProfilesService {
       throw new AppError('VALIDATION_FAILED', 'A tax number is for business buyers only.', 400, [{ field: 'taxId', issue: 'not_allowed' }]);
     const country = await this.prisma.country.findFirst({ where: { code: input.countryCode, active: true } });
     if (!country) throw new AppError('VALIDATION_FAILED', 'Choose a supported country.', 400, [{ field: 'countryCode', issue: 'unsupported' }]);
-    const { locale, ...rest } = input;
-    const data = { ...rest, languages: input.languages ?? [], ...(locale ? { locale } : {}) };
+    const { locale, serviceLanes, ...rest } = input;
+    const hasLaneFields = serviceLanes !== undefined || input.transportModes !== undefined || input.contactPerson !== undefined || input.transitTimes !== undefined;
+    if (hasLaneFields && role !== 'LOGISTICS')
+      throw new AppError('VALIDATION_FAILED', 'Service lanes are for logistics partners only.', 400, [{ field: 'serviceLanes', issue: 'not_allowed' }]);
+    const lanes = serviceLanes === undefined ? undefined : cleanLanes(serviceLanes);
+    if (serviceLanes && lanes && lanes.length !== new Set(serviceLanes.map((l) => l.trim().toUpperCase())).size)
+      throw new AppError('VALIDATION_FAILED', 'A lane is two country codes, like CN-KE.', 400, [{ field: 'serviceLanes', issue: 'invalid' }]);
+    if (lanes?.length) {
+      const codes = [...new Set(lanes.flatMap((l) => l.split('-')))];
+      const known = await this.prisma.country.count({ where: { code: { in: codes }, active: true } });
+      if (known !== codes.length) throw new AppError('VALIDATION_FAILED', 'Every lane must use supported countries.', 400, [{ field: 'serviceLanes', issue: 'unsupported' }]);
+    }
+    const data = { ...rest, languages: input.languages ?? [], ...(locale ? { locale } : {}), ...(lanes ? { serviceLanes: lanes } : {}) };
     return this.withAvatar(await this.prisma.profile.upsert({ where: { userId }, create: { userId, ...data }, update: data }));
   }
 
@@ -110,6 +127,7 @@ export class ProfilesService {
     return {
       id: u.id, role: u.role, displayName: p.displayName, businessName: p.businessName, countryCode: p.countryCode,
       city: p.city, bio: p.bio, languages: p.languages, availability: p.availability, avatarUrl: p.avatarUrl,
+      ...(u.role === 'LOGISTICS' ? { serviceLanes: p.serviceLanes, transportModes: p.transportModes, transitTimes: p.transitTimes } : {}),
       rating: displayRating(rep?.ratingCount ?? 0, rep?.score ?? 0), completedOrders: rep?.completed ?? 0,
     };
   }

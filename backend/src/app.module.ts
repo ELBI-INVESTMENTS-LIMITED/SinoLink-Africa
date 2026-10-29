@@ -13,6 +13,7 @@ import { MessagingModule } from './messaging/messaging.module';
 import { ReviewsModule } from './reviews/reviews.module';
 import { ReportsModule } from './reports/reports.module';
 import { LegalModule } from './legal/legal.module';
+import { LogisticsModule } from './logistics/logistics.module';
 import { OrdersModule } from './orders/orders.module';
 import { PaymentsModule } from './payments/payments.module';
 import { StorageModule } from './storage/storage.module';
@@ -45,6 +46,7 @@ import { NotificationCentreModule } from './notifications/notification-centre.mo
     MessagingModule,
     PaymentsModule,
     OrdersModule,
+    LogisticsModule,
     ReviewsModule,
     ReportsModule,
     LegalModule,

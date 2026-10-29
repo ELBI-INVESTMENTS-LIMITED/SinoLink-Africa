@@ -1,4 +1,5 @@
 import { Injectable } from '@nestjs/common';
+import { randomUUID } from 'crypto';
 import { AuditService } from '../audit/audit.service';
 import { AppError } from '../common/app-error';
 import { decodeCursor, toPage } from '../common/pagination';
@@ -8,8 +9,18 @@ import { transitionOrder } from '../orders/order-transition';
 import { EscrowService } from '../payments/escrow.service';
 import { PaymentsService } from '../payments/payments.service';
 import { PrismaService } from '../prisma/prisma.module';
+import { intakeImage } from '../storage/image';
+import { ScannerAdapter, StorageAdapter } from '../storage/storage.module';
 
 export type DisputeOutcome = 'RELEASE' | 'REFUND';
+
+// FR-DSP categories; the mobile app shows the same list.
+export const DISPUTE_CATEGORIES = ['NOT_AS_DESCRIBED', 'WRONG_OR_MISSING', 'DAMAGED_IN_TRANSIT', 'LATE_OR_NO_DELIVERY', 'UNAUTHORISED_CHARGE', 'PROVIDER_UNRESPONSIVE', 'OTHER'] as const;
+export type DisputeCategory = (typeof DISPUTE_CATEGORIES)[number];
+
+const EVIDENCE_EXT: Record<string, string> = { 'image/jpeg': 'jpg', 'image/png': 'png' };
+const MAX_EVIDENCE_BYTES = 5 * 1024 * 1024;
+const MAX_RESPONSE_PHOTOS = 5;
 
 @Injectable()
 export class DisputesService {
@@ -19,21 +30,74 @@ export class DisputesService {
     private payments: PaymentsService,
     private audit: AuditService,
     private outbox: OutboxService,
+    private storage: StorageAdapter,
+    private scanner: ScannerAdapter,
   ) {}
 
   // FR-DSP: either party can open a dispute on a paid, live order. The order moves to DISPUTED and its escrow is
   // frozen in the same transaction, so no release path can run while it is open.
-  async open(userId: string, orderId: string, reason: string) {
+  async open(userId: string, orderId: string, reason: string, category: DisputeCategory = 'OTHER') {
     const order = await this.prisma.order.findUnique({ where: { id: orderId } });
     if (!order || (order.buyerId !== userId && order.providerId !== userId)) throw new AppError('NOT_FOUND', 'Order not found.', 404);
     if (!canTransition(order.status as OrderStatus, 'DISPUTE')) throw new AppError('ORDER_INVALID_STATE', 'A dispute cannot be opened on this order now.', 409);
     return this.prisma.$transaction(async (tx) => {
       await transitionOrder(tx, order, 'DISPUTE', userId, { escrowFrozen: true }, reason);
-      const d = await tx.dispute.create({ data: { orderId, openedBy: userId, reason, priorStatus: order.status } });
-      await this.audit.record({ actorId: userId, action: 'DISPUTE_OPENED', entityType: 'Dispute', entityId: d.id, after: { orderId, reason } }, tx);
+      const d = await tx.dispute.create({ data: { orderId, openedBy: userId, reason, category, priorStatus: order.status } });
+      await this.audit.record({ actorId: userId, action: 'DISPUTE_OPENED', entityType: 'Dispute', entityId: d.id, after: { orderId, reason, category } }, tx);
       await this.outbox.enqueue('dispute.opened', { disputeId: d.id, orderId, buyerId: order.buyerId, providerId: order.providerId }, tx);
       return d;
     });
+  }
+
+  // The dispute on an order as either party sees it: what was raised, by whom, and every response so far.
+  async forOrder(userId: string, orderId: string) {
+    const order = await this.prisma.order.findUnique({ where: { id: orderId } });
+    if (!order || (order.buyerId !== userId && order.providerId !== userId)) throw new AppError('NOT_FOUND', 'Order not found.', 404);
+    const d = await this.prisma.dispute.findFirst({ where: { orderId }, orderBy: { createdAt: 'desc' }, include: { responses: { orderBy: { createdAt: 'asc' } } } });
+    if (!d) throw new AppError('NOT_FOUND', 'There is no dispute on this order.', 404);
+    const side = (id: string) => (id === order.buyerId ? 'BUYER' : 'PROVIDER');
+    return {
+      id: d.id, orderId, status: d.status, category: d.category, reason: d.reason, openedBy: side(d.openedBy), createdAt: d.createdAt,
+      resolvedAt: d.resolvedAt, outcome: d.status === 'RESOLVED' ? d.outcome : null, you: side(userId),
+      responses: (await this.withPhotoUrls(d.responses)).map((r) => ({ id: r.id, from: side(r.authorId), body: r.body, photos: r.photos, createdAt: r.createdAt })),
+    };
+  }
+
+  async evidenceUpload(userId: string, disputeId: string, contentType: string, sizeBytes: number) {
+    await this.openDisputeFor(userId, disputeId);
+    const ext = EVIDENCE_EXT[contentType];
+    if (!ext) throw new AppError('VALIDATION_FAILED', 'Only JPG and PNG photos are accepted.', 400, [{ field: 'contentType', issue: 'unsupported' }]);
+    if (sizeBytes < 1 || sizeBytes > MAX_EVIDENCE_BYTES) throw new AppError('VALIDATION_FAILED', 'Photos must be 5 MB or smaller.', 400, [{ field: 'sizeBytes', issue: 'too_large' }]);
+    const key = `disputes/${disputeId}/${randomUUID()}.${ext}`;
+    return { key, upload: await this.storage.presignUpload(key, contentType, MAX_EVIDENCE_BYTES) };
+  }
+
+  // Either party may add to an open dispute. A resolved one is a final record (FR-DSP-05).
+  async respond(userId: string, disputeId: string, body: string, photoKeys: string[] = []) {
+    const { dispute, order } = await this.openDisputeFor(userId, disputeId);
+    if (photoKeys.length > MAX_RESPONSE_PHOTOS) throw new AppError('VALIDATION_FAILED', `Add at most ${MAX_RESPONSE_PHOTOS} photos.`, 400, [{ field: 'photoKeys', issue: 'too_many' }]);
+    for (const key of photoKeys) {
+      if (!key.startsWith(`disputes/${disputeId}/`)) throw new AppError('VALIDATION_FAILED', 'Unknown upload.', 400, [{ field: 'photoKeys', issue: 'invalid' }]);
+      await intakeImage(this.storage, this.scanner, key, 1600);
+    }
+    return this.prisma.$transaction(async (tx) => {
+      const r = await tx.disputeResponse.create({ data: { disputeId, authorId: userId, body, storageKeys: photoKeys } });
+      await this.audit.record({ actorId: userId, action: 'DISPUTE_RESPONSE_ADDED', entityType: 'Dispute', entityId: disputeId, after: { photos: photoKeys.length } }, tx);
+      await this.outbox.enqueue('dispute.response', { disputeId, orderId: dispute.orderId, buyerId: order.buyerId, providerId: order.providerId, authorId: userId }, tx);
+      return { id: r.id, createdAt: r.createdAt };
+    });
+  }
+
+  private async openDisputeFor(userId: string, disputeId: string) {
+    const dispute = await this.prisma.dispute.findUnique({ where: { id: disputeId }, include: { order: true } });
+    const order = dispute?.order;
+    if (!dispute || !order || (order.buyerId !== userId && order.providerId !== userId)) throw new AppError('NOT_FOUND', 'Dispute not found.', 404);
+    if (dispute.status !== 'OPEN') throw new AppError('DISPUTE_CLOSED', 'This dispute is already resolved.', 409);
+    return { dispute, order };
+  }
+
+  private withPhotoUrls<T extends { storageKeys: string[] }>(rows: T[]) {
+    return Promise.all(rows.map(async ({ storageKeys, ...r }) => ({ ...r, photos: await Promise.all(storageKeys.map((k) => this.storage.presignDownload(k, 3600))) })));
   }
 
   async list(status: 'OPEN' | 'RESOLVED' | undefined, limit: number, cursor?: string) {
@@ -48,7 +112,7 @@ export class DisputesService {
   }
 
   async get(id: string) {
-    const d = await this.prisma.dispute.findUnique({ where: { id }, include: { order: true } });
+    const d = await this.prisma.dispute.findUnique({ where: { id }, include: { order: true, responses: { orderBy: { createdAt: 'asc' } } } });
     if (!d) throw new AppError('NOT_FOUND', 'Dispute not found.', 404);
     const [messages, evidence, request] = await Promise.all([
       this.prisma.thread.findMany({ where: { requestId: d.order.requestId, buyerId: d.order.buyerId, providerId: d.order.providerId }, select: { id: true } }),
@@ -56,7 +120,7 @@ export class DisputesService {
       this.prisma.sourcingRequest.findUnique({ where: { id: d.order.requestId }, select: { title: true } }),
     ]);
     const approval = await this.prisma.releaseRequest.findUnique({ where: { disputeId: id } });
-    return { ...d, requestTitle: request?.title ?? null, threadIds: messages.map((m) => m.id), evidence: evidence.map((e) => ({ ...e, storageKey: undefined })), approval };
+    return { ...d, responses: await this.withPhotoUrls(d.responses), requestTitle: request?.title ?? null, threadIds: messages.map((m) => m.id), evidence: evidence.map((e) => ({ ...e, storageKey: undefined })), approval };
   }
 
   // Step one of dual control: a support agent proposes the outcome. Nothing moves yet.
