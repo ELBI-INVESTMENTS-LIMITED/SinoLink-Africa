@@ -80,8 +80,13 @@ services:
     envVars:
       - key: PORT
         value: "8080"
-      # The console calls relative /api URLs; nginx forwards them to the API over Render's private network.
+      # The console calls relative /api URLs; nginx forwards them to the API. Over Render's private network this returned
+      # 502 on the free plan, so it uses the API's public address, over HTTPS, with the API's own Host header.
       - key: API_UPSTREAM
-        fromService: { type: web, name: sinolink-api, property: hostport }
+        value: sinolink-api.onrender.com:443
+      - key: API_SCHEME
+        value: https
+      - key: API_HOST
+        value: sinolink-api.onrender.com
       - key: DNS_RESOLVER
         value: auto
