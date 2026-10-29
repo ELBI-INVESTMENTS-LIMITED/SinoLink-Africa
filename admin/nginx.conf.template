@@ -1,6 +1,9 @@
-# API_UPSTREAM and DNS_RESOLVER come from the environment (the image's start-up script fills them in). The upstream is
-# a variable on purpose: nginx then resolves it per request, so the console still starts when no API is reachable
-# (for example behind a load balancer that routes /api itself).
+# API_UPSTREAM, API_SCHEME, API_HOST and DNS_RESOLVER come from the environment (the image's start-up script fills them in).
+# The upstream is a variable on purpose: nginx then resolves it per request, so the console still starts when no API is
+# reachable (for example behind a load balancer that routes /api itself).
+#   API_SCHEME  http (default, a private or in-cluster API) or https (an API reached by its public address)
+#   API_HOST    the Host header to send; empty means the one the browser used. A host that routes by name, like
+#               Render's public URL, needs the API's own name here, or the request lands on the console itself.
 server {
   listen 8080;
   server_name _;
@@ -15,8 +18,16 @@ server {
 
   location /api/ {
     set $api_upstream "${API_UPSTREAM}";
-    proxy_pass http://$api_upstream;
-    proxy_set_header Host $host;
+    set $api_host "${API_HOST}";
+    if ($api_host = "") { set $api_host $host; }
+    proxy_pass ${API_SCHEME}://$api_upstream;
+    proxy_set_header Host $api_host;
+    # Only used when API_SCHEME is https: send the API's name, and check its certificate.
+    proxy_ssl_server_name on;
+    proxy_ssl_name $api_host;
+    proxy_ssl_verify on;
+    proxy_ssl_trusted_certificate /etc/ssl/certs/ca-certificates.crt;
+    proxy_ssl_verify_depth 3;
     proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
     proxy_set_header X-Forwarded-Proto $scheme;
     client_max_body_size 12m;

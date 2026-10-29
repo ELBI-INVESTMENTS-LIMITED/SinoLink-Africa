@@ -9,7 +9,7 @@ RUN npm run build
 # Static files behind nginx, which also proxies /api to the API service (the console calls relative URLs).
 FROM nginxinc/nginx-unprivileged:1.27-alpine AS runtime
 # Rendered with envsubst at start-up (only the variables listed below; nginx's own $variables are left alone).
-ENV API_UPSTREAM=api:3000 DNS_RESOLVER=127.0.0.11
+ENV API_UPSTREAM=api:3000 API_SCHEME=http API_HOST= DNS_RESOLVER=127.0.0.11
 # Pick up fixed system libraries (OpenSSL) that are newer than the base image, then drop back to the unprivileged user.
 USER root
 RUN apk upgrade --no-cache
