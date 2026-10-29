@@ -4,7 +4,10 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/api/presigned_upload.dart';
 import '../../core/auth/role.dart';
 import '../../l10n/app_localizations.dart';
+import '../../core/theme/widgets.dart';
 import '../auth/auth_controller.dart';
+import '../logistics/logistics_repository.dart' show countryName;
+import '../orders/shipment_section.dart' show shipmentModeLabel;
 import 'profile_repository.dart';
 
 /// The tax number is optional; when given it is 4 to 30 letters, digits, spaces, dashes, dots or slashes (as the API checks).
@@ -28,6 +31,11 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
   final _city = TextEditingController();
   final _bio = TextEditingController();
   final _languages = TextEditingController();
+  final _contact = TextEditingController();
+  final _transit = TextEditingController();
+  // Logistics partners (FR-PRF-05): lanes as "CN-KE", and the ways they move goods.
+  final _lanes = <String>[];
+  final _modes = <String>{};
   String? _country;
   String _availability = 'AVAILABLE';
   String _locale = 'en';
@@ -37,7 +45,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
 
   @override
   void dispose() {
-    for (final c in [_name, _business, _taxId, _city, _bio, _languages]) {
+    for (final c in [_name, _business, _taxId, _city, _bio, _languages, _contact, _transit]) {
       c.dispose();
     }
     super.dispose();
@@ -52,6 +60,14 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
     _city.text = p['city'] ?? '';
     _bio.text = p['bio'] ?? '';
     _languages.text = ((p['languages'] as List?) ?? []).join(', ');
+    _contact.text = p['contactPerson'] ?? '';
+    _transit.text = p['transitTimes'] ?? '';
+    _lanes
+      ..clear()
+      ..addAll([for (final x in (p['serviceLanes'] as List?) ?? const []) x as String]);
+    _modes
+      ..clear()
+      ..addAll([for (final x in (p['transportModes'] as List?) ?? const []) x as String]);
     _country = p['countryCode'] as String?;
     _availability = p['availability'] as String? ?? 'AVAILABLE';
     _locale = p['locale'] as String? ?? 'en';
@@ -77,6 +93,12 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
         if (_opt(_bio) != null) 'bio': _opt(_bio),
         if (widget.role.isProvider) 'locale': _locale,
         'languages': [for (final s in _languages.text.split(',')) if (s.trim().isNotEmpty) s.trim()],
+        if (widget.role == Role.logistics) ...{
+          'serviceLanes': _lanes,
+          'transportModes': _modes.toList(),
+          'contactPerson': _contact.text.trim(),
+          'transitTimes': _transit.text.trim(),
+        },
       });
       if (widget.role.isProvider) await dio.put('/profile/availability', data: {'availability': _availability});
       ref.invalidate(profileProvider);
@@ -119,6 +141,36 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
     } finally {
       if (mounted) setState(() => _busy = false);
     }
+  }
+
+  /// Adds one lane (origin country to destination country) chosen in a small dialog.
+  Future<void> _addLane(List<Json> countries) async {
+    final l = AppLocalizations.of(context);
+    String? from;
+    String? to;
+    final lane = await showDialog<String>(
+      context: context,
+      builder: (d) => StatefulBuilder(
+        builder: (d, setD) => AlertDialog(
+          title: Text(l.logiAddLane),
+          content: Column(mainAxisSize: MainAxisSize.min, children: [
+            for (final (label, value, set) in <(String, String?, void Function(String?))>[(l.logiFrom, from, (v) => setD(() => from = v)), (l.logiTo, to, (v) => setD(() => to = v))])
+              DropdownButtonFormField<String>(
+                initialValue: value,
+                isExpanded: true,
+                decoration: InputDecoration(labelText: label),
+                items: [for (final c in countries) DropdownMenuItem(value: c['code'] as String, child: Text(c['name'] as String))],
+                onChanged: set,
+              ),
+          ]),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(d), child: Text(l.cancel)),
+            FilledButton(onPressed: from != null && to != null && from != to ? () => Navigator.pop(d, '${from!}-${to!}') : null, child: Text(l.save)),
+          ],
+        ),
+      ),
+    );
+    if (lane != null && !_lanes.contains(lane)) setState(() => _lanes.add(lane));
   }
 
   @override
@@ -202,6 +254,29 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                     TextFormField(controller: _bio, maxLines: 3, maxLength: 1000, decoration: InputDecoration(labelText: l.bio)),
                     const SizedBox(height: 4),
                     TextFormField(controller: _languages, decoration: InputDecoration(labelText: l.languages)),
+                    if (widget.role == Role.logistics) ...[
+                      const SizedBox(height: 16),
+                      Text(l.logiLanes, style: Theme.of(context).textTheme.labelLarge),
+                      const SizedBox(height: 8),
+                      Wrap(spacing: 8, runSpacing: 8, children: [
+                        for (final lane in _lanes)
+                          InputChip(
+                            label: Text('${countryName(countries.value, lane.substring(0, 2))} → ${countryName(countries.value, lane.substring(3, 5))}'),
+                            onDeleted: () => setState(() => _lanes.remove(lane)),
+                          ),
+                        ActionChip(avatar: const Icon(Icons.add, size: 18), label: Text(l.logiAddLane), onPressed: () => _addLane(countries.value ?? <Json>[])),
+                      ]),
+                      const SizedBox(height: 16),
+                      Text(l.logiModes, style: Theme.of(context).textTheme.labelLarge),
+                      const SizedBox(height: 8),
+                      Wrap(spacing: 8, children: [
+                        for (final m in const ['AIR', 'SEA', 'ROAD'])
+                          Pill(label: shipmentModeLabel(l, m), selected: _modes.contains(m), onTap: () => setState(() => _modes.contains(m) ? _modes.remove(m) : _modes.add(m))),
+                      ]),
+                      const SizedBox(height: 12),
+                      TextFormField(controller: _contact, maxLength: 120, decoration: InputDecoration(labelText: l.logiContact)),
+                      TextFormField(controller: _transit, maxLength: 300, decoration: InputDecoration(labelText: l.logiTransitTimes)),
+                    ],
                     if (widget.role.allowsChinese) ...[
                       const SizedBox(height: 16),
                       Text(l.language, style: Theme.of(context).textTheme.labelLarge),

@@ -37,8 +37,9 @@ class ProviderMenuScreen extends ConsumerWidget {
     final entries = <(String, IconData, VoidCallback)>[
       (l.myProfile, Icons.badge_outlined, () => open(ProfileScreen(role: role))),
       (l.verification, Icons.verified_user_outlined, () => open(const KycScreen())),
-      (l.menuQuotations, Icons.request_quote_outlined, () => open(page(l.menuQuotations, const MyQuotesScreen()))),
-      (l.tabMessages, Icons.chat_bubble_outline, () => open(page(l.tabMessages, const ThreadsScreen()))),
+      // Sourcing quotations and buyer chat belong to agents and suppliers; logistics partners quote on shipments instead.
+      if (role != Role.logistics) (l.menuQuotations, Icons.request_quote_outlined, () => open(page(l.menuQuotations, const MyQuotesScreen()))),
+      if (role != Role.logistics) (l.tabMessages, Icons.chat_bubble_outline, () => open(page(l.tabMessages, const ThreadsScreen()))),
       (l.notifications, Icons.notifications_outlined, () => open(NotificationsScreen(role: role))),
       (l.menuReputation, Icons.star_outline_rounded, () => open(const ReputationScreen())),
       (l.settings, Icons.settings_outlined, () => open(SettingsScreen(role: role))),

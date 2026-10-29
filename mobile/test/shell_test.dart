@@ -66,7 +66,7 @@ void main() {
     expect(_tabs(tester), ['Home', 'Requests', 'Orders', 'Messages', 'Profile']);
   });
 
-  for (final role in [Role.agent, Role.supplier, Role.logistics]) {
+  for (final role in [Role.agent, Role.supplier]) {
     testWidgets('${role.wire} has Inbox, Orders, Earnings and Me', (tester) async {
       _phone(tester);
       await tester.pumpWidget(_shell(role, _FakeAuth(role)));

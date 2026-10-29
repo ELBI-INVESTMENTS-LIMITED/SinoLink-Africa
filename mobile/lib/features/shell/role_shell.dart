@@ -5,6 +5,8 @@ import '../../core/auth/role.dart';
 import '../../l10n/app_localizations.dart';
 import '../chat/threads_screen.dart';
 import '../home/buyer_home_screen.dart';
+import '../logistics/jobs_screen.dart';
+import '../logistics/logistics_requests_screen.dart';
 import '../notifications/notifications_repository.dart';
 import '../notifications/notifications_screen.dart';
 import '../orders/earnings_screen.dart';
@@ -32,6 +34,14 @@ List<_Tab> _tabsFor(Role role) {
       _Tab(Icons.inventory_2_outlined, (l) => l.tabOrders),
       _Tab(Icons.chat_bubble_outline, (l) => l.tabMessages),
       _Tab(Icons.person_outline, (l) => l.tabProfile),
+    ];
+  }
+  // Logistics partners (design PA-12): shipment requests to quote on, the shipments assigned to them, and their menu.
+  if (role == Role.logistics) {
+    return [
+      _Tab(Icons.local_shipping_outlined, (l) => l.tabRequests),
+      _Tab(Icons.assignment_outlined, (l) => l.tabJobs),
+      _Tab(Icons.person_outline, (l) => l.tabMe),
     ];
   }
   return [
@@ -78,6 +88,13 @@ class _RoleShellState extends ConsumerState<RoleShell> {
         _ => ProfileHomeScreen(role: widget.role),
       };
     }
+    if (widget.role == Role.logistics) {
+      return switch (index) {
+        0 => const LogisticsRequestsScreen(),
+        1 => const JobsScreen(),
+        _ => ProviderMenuScreen(role: widget.role),
+      };
+    }
     return switch (index) {
       0 => InboxScreen(role: widget.role, onOpenNotifications: _openNotifications),
       1 => const OrdersScreen(),
@@ -114,7 +131,7 @@ class _RoleShellState extends ConsumerState<RoleShell> {
     final tabs = _tabsFor(widget.role);
     final current = tabs[_index];
     // The buyer's Home draws its own dark header with the bell and the new-request action.
-    final ownHeader = _index == 0;
+    final ownHeader = _index == 0 && widget.role != Role.logistics;
     return Scaffold(
       appBar: ownHeader ? null : AppBar(title: Text(widget.role.isBuyer && _index == 1 ? l.myRequests : current.label(l)), actions: [
         _bell(l),

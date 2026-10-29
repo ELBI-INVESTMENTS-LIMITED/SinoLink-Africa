@@ -6,7 +6,6 @@ import 'package:intl/intl.dart';
 import '../../core/secure_screen.dart';
 import 'package:url_launcher/url_launcher.dart';
 import '../../core/api/api_client.dart';
-import '../../core/api/presigned_upload.dart';
 import '../../core/money.dart';
 import '../../l10n/app_localizations.dart';
 import '../auth/auth_controller.dart';
@@ -14,10 +13,12 @@ import '../profile/profile_repository.dart';
 import '../requests/requests_repository.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/theme/widgets.dart';
+import '../logistics/carrier_screen.dart';
 import 'dispute_screen.dart';
 import 'issue_screen.dart';
 import 'order_timeline.dart';
 import 'shipment_section.dart';
+import 'tracking_dialog.dart';
 import 'review_screen.dart';
 import 'orders_repository.dart';
 import 'receipt.dart';
@@ -250,63 +251,15 @@ class _OrderDetailScreenState extends ConsumerState<OrderDetailScreen> {
     });
   }
 
-  /// Sends a chosen photo straight to storage and returns the key the order will refer to, or null when none was chosen.
-  Future<String?> _uploadEvidence(Dio dio, PlatformFile? f) async {
-    if (f == null || f.bytes == null) return null;
-    final type = contentTypeFor(f.name);
-    if (type == null) throw DioException(requestOptions: RequestOptions(), message: 'unsupported photo');
-    final r = await dio.post('/orders/${widget.id}/evidence/upload-url', data: {'contentType': type, 'sizeBytes': f.size});
-    await uploadPresigned(upload: Map<String, dynamic>.from(r.data['upload'] as Map), bytes: f.bytes!, filename: f.name, contentType: type);
-    return r.data['key'] as String;
-  }
+  Future<String?> _uploadEvidence(Dio dio, PlatformFile? f) => uploadEvidencePhoto(dio, '/orders/${widget.id}/evidence/upload-url', f);
 
   /// A tracking step (FR-LOG-02): where the parcel is now, a note, and optionally a photo such as the waybill.
   Future<void> _track() async {
-    final l = AppLocalizations.of(context);
-    final note = TextEditingController();
-    final location = TextEditingController();
-    var status = 'IN_TRANSIT';
-    PlatformFile? photo;
-    final ok = await showDialog<bool>(
-      context: context,
-      builder: (d) => StatefulBuilder(
-        builder: (d, setD) => AlertDialog(
-          title: Text(l.addTrackingUpdate),
-          content: SingleChildScrollView(
-            child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text(l.shipmentWhereNow, style: Theme.of(d).textTheme.labelMedium),
-              const SizedBox(height: 6),
-              Wrap(spacing: 8, runSpacing: 8, children: [
-                for (final s in trackingStatuses) Pill(label: shipmentStatusLabel(l, s), selected: status == s, onTap: () => setD(() => status = s)),
-              ]),
-              TextField(controller: location, maxLength: 100, decoration: InputDecoration(labelText: l.shipmentLocation)),
-              TextField(controller: note, maxLength: 300, maxLines: 3, decoration: InputDecoration(labelText: l.trackingNote), onChanged: (_) => setD(() {})),
-              OutlinedButton.icon(
-                icon: const Icon(Icons.add_a_photo_outlined),
-                label: Text(photo == null ? l.addPhoto : photo!.name, overflow: TextOverflow.ellipsis),
-                onPressed: () async {
-                  final res = await FilePicker.pickFiles(type: FileType.image, withData: true);
-                  if (res != null) setD(() => photo = res.files.single);
-                },
-              ),
-            ]),
-          ),
-          actions: [
-            TextButton(onPressed: () => Navigator.pop(d, false), child: Text(l.cancel)),
-            FilledButton(onPressed: note.text.trim().length >= 2 ? () => Navigator.pop(d, true) : null, child: Text(l.submit)),
-          ],
-        ),
-      ),
-    );
-    if (ok != true) return;
+    final draft = await askTracking(context);
+    if (draft == null) return;
     await _run((dio) async {
-      final key = await _uploadEvidence(dio, photo);
-      return dio.post('/orders/${widget.id}/tracking', data: {
-        'note': note.text.trim(),
-        'status': status,
-        if (location.text.trim().isNotEmpty) 'location': location.text.trim(),
-        if (key != null) 'evidenceKey': key,
-      });
+      final key = await _uploadEvidence(dio, draft.photo);
+      return dio.post('/orders/${widget.id}/tracking', data: trackingBody(draft, key));
     });
   }
 
@@ -509,7 +462,12 @@ class _OrderDetailScreenState extends ConsumerState<OrderDetailScreen> {
                 const SizedBox(height: 8),
                 PCard(child: Text([addr['recipient'], addr['phone'], addr['line1'], addr['line2'], addr['city'], addr['region'], addr['postalCode'], addr['countryCode']].where((e) => e != null && '$e'.isNotEmpty).join('\n'))),
               ],
-              if (!buyer && status == 'PAID') ...[const SizedBox(height: 16), FilledButton(onPressed: _busy ? null : _ship, child: Text(l.markShipped))],
+              if (!buyer && status == 'PAID') ...[
+                const SizedBox(height: 16),
+                OutlinedButton(onPressed: _busy ? null : () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => CarrierScreen(orderId: widget.id))), child: Text(l.carrierFind)),
+                const SizedBox(height: 10),
+                FilledButton(onPressed: _busy ? null : _ship, child: Text(l.markShipped)),
+              ],
               if (!buyer && status == 'SHIPPED') ...[
                 const SizedBox(height: 16),
                 OutlinedButton(onPressed: _busy ? null : _track, child: Text(l.addTrackingUpdate)),
