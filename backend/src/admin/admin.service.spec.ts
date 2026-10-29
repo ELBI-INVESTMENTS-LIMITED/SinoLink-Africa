@@ -29,3 +29,23 @@ describe('AdminService.setStatus', () => {
     expect(audit.record).toHaveBeenCalledWith(expect.objectContaining({ action: 'USER_STATUS_CHANGED', after: { status: 'SUSPENDED', reason: 'fraud report' } }), tx);
   });
 });
+
+describe('AdminService.getOrder', () => {
+  it('names the buyer and provider and shows only the destination country, never the street address', async () => {
+    const order = { id: 'o1', requestId: 'r1', buyerId: 'b', providerId: 'p', status: 'PAID', shippingAddress: { line1: '1 Moi Ave', country: 'KE' }, history: [], shipment: null, disputes: [], payments: [] };
+    const prisma: any = {
+      order: { findUnique: jest.fn<(...a: any[]) => Promise<any>>().mockResolvedValue(order) },
+      user: { findMany: jest.fn<(...a: any[]) => Promise<any>>().mockResolvedValue([{ id: 'b', email: 'b@x.com', phone: null }, { id: 'p', email: null, phone: '+254700' }]) },
+      sourcingRequest: { findMany: jest.fn<(...a: any[]) => Promise<any>>().mockResolvedValue([{ id: 'r1', title: 'Lanterns' }]) },
+    };
+    const svc = new AdminService(prisma, {} as any, {} as any, {} as any);
+    const got: any = await svc.getOrder('o1');
+    expect(got).toMatchObject({ buyer: 'b@x.com', provider: '+254700', requestTitle: 'Lanterns', shipToCountry: 'KE' });
+    expect(JSON.stringify(got)).not.toContain('Moi Ave');
+  });
+
+  it('says so when the order does not exist', async () => {
+    const svc = new AdminService({ order: { findUnique: jest.fn<(...a: any[]) => Promise<any>>().mockResolvedValue(null) } } as any, {} as any, {} as any, {} as any);
+    await expect(svc.getOrder('nope')).rejects.toMatchObject({ code: 'ORDER_NOT_FOUND' });
+  });
+});
