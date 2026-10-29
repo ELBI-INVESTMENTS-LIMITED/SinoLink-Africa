@@ -1,0 +1,6 @@
+# Sourced by the nginx image's entrypoint before the config template is rendered. DNS_RESOLVER=auto means "use the
+# platform's own resolver" (Render's private network names do not resolve through Docker's 127.0.0.11).
+if [ "${DNS_RESOLVER:-}" = "auto" ]; then
+  DNS_RESOLVER=$(awk '$1=="nameserver"{print $2; exit}' /etc/resolv.conf)
+  export DNS_RESOLVER
+fi
