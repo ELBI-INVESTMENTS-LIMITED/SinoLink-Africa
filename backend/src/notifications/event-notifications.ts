@@ -29,6 +29,14 @@ export const RULES: Record<string, Rule> = {
     category: 'QUOTES', recipients: buyer,
     copy: { BUYER: same('New quotation', 'A provider sent you a quotation. Compare it with the others.', '收到新报价', '有服务商向您发送了报价，可与其他报价对比。') },
   },
+  'quotation.rejected': {
+    category: 'QUOTES', recipients: provider,
+    copy: { PROVIDER: same('Quotation declined', 'A buyer declined your quotation. Open it to read their comment.', '报价被拒绝', '买家拒绝了您的报价，打开查看对方的留言。') },
+  },
+  'quotation.changes_requested': {
+    category: 'QUOTES', recipients: provider,
+    copy: { PROVIDER: same('Changes requested', 'A buyer asked you to change your quotation. Read the comment and send a revised version.', '买家要求修改报价', '买家希望您修改报价。请查看留言并发送修改后的版本。') },
+  },
   'request.expired': {
     category: 'QUOTES', recipients: buyer,
     copy: { BUYER: same('Request expired', 'Your request reached its deadline. You can post it again.', '需求已过期', '您的需求已到截止时间，可以重新发布。') },

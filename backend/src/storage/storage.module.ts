@@ -3,21 +3,10 @@ import { ConfigService } from '@nestjs/config';
 import { GetObjectCommand, HeadObjectCommand, PutObjectCommand, S3Client } from '@aws-sdk/client-s3';
 import { createPresignedPost } from '@aws-sdk/s3-presigned-post';
 import { getSignedUrl } from '@aws-sdk/s3-request-presigner';
+import { LocalStorageAdapter, LocalStorageController } from './local-storage';
+import { PresignedUpload, StorageAdapter } from './storage.adapter';
 
-export interface PresignedUpload {
-  url: string;
-  fields: Record<string, string>;
-}
-
-// Storage adapter (SDD 3.x, FR-EXT-02): business code never sees the S3 SDK, so the backend can change.
-export abstract class StorageAdapter {
-  // Browser/mobile uploads straight to the bucket; the policy caps size and pins the content type.
-  abstract presignUpload(key: string, contentType: string, maxBytes: number, ttlSeconds?: number): Promise<PresignedUpload>;
-  abstract presignDownload(key: string, ttlSeconds?: number): Promise<string>;
-  abstract head(key: string): Promise<{ size: number; contentType?: string } | null>;
-  abstract read(key: string): Promise<Buffer>;
-  abstract write(key: string, body: Buffer, contentType: string): Promise<void>;
-}
+export { PresignedUpload, StorageAdapter };
 
 // Keys come from the environment for MinIO in development. In production they must come from the platform (a task
 // role), so nothing is substituted there. In development with nothing configured, the docker-compose MinIO keys are
@@ -103,8 +92,14 @@ export class StubScanner extends ScannerAdapter {
 
 @Global()
 @Module({
+  controllers: [LocalStorageController],
   providers: [
-    { provide: StorageAdapter, useClass: S3StorageAdapter },
+    {
+      provide: StorageAdapter,
+      inject: [ConfigService],
+      // STORAGE_DRIVER=local keeps files on disk for development machines without MinIO; the default is S3 or MinIO.
+      useFactory: (c: ConfigService): StorageAdapter => (c.get('STORAGE_DRIVER') === 'local' ? new LocalStorageAdapter(c) : new S3StorageAdapter(c)),
+    },
     { provide: ScannerAdapter, useClass: StubScanner },
   ],
   exports: [StorageAdapter, ScannerAdapter],

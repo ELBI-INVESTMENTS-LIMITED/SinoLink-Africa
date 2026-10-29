@@ -7,6 +7,9 @@ import '../../l10n/app_localizations.dart';
 import '../auth/auth_controller.dart';
 import 'profile_repository.dart';
 
+/// The tax number is optional; when given it is 4 to 30 letters, digits, spaces, dashes, dots or slashes (as the API checks).
+bool validTaxId(String v) => RegExp(r'^[A-Za-z0-9][A-Za-z0-9 \-/.]{3,29}$').hasMatch(v);
+
 /// Used both for first-run onboarding (`onboarding: true`, no back button) and for later edits.
 class ProfileScreen extends ConsumerStatefulWidget {
   const ProfileScreen({super.key, required this.role, this.onboarding = false});
@@ -21,6 +24,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
   final _form = GlobalKey<FormState>();
   final _name = TextEditingController();
   final _business = TextEditingController();
+  final _taxId = TextEditingController();
   final _city = TextEditingController();
   final _bio = TextEditingController();
   final _languages = TextEditingController();
@@ -33,7 +37,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
 
   @override
   void dispose() {
-    for (final c in [_name, _business, _city, _bio, _languages]) {
+    for (final c in [_name, _business, _taxId, _city, _bio, _languages]) {
       c.dispose();
     }
     super.dispose();
@@ -44,6 +48,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
     _loaded = true;
     _name.text = p['displayName'] ?? '';
     _business.text = p['businessName'] ?? '';
+    _taxId.text = p['taxId'] ?? '';
     _city.text = p['city'] ?? '';
     _bio.text = p['bio'] ?? '';
     _languages.text = ((p['languages'] as List?) ?? []).join(', ');
@@ -66,6 +71,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
       await dio.put('/profile', data: {
         'displayName': _name.text.trim(),
         if (_opt(_business) != null) 'businessName': _opt(_business),
+        if (widget.role == Role.buyerBusiness && _opt(_taxId) != null) 'taxId': _opt(_taxId),
         'countryCode': _country,
         if (_opt(_city) != null) 'city': _opt(_city),
         if (_opt(_bio) != null) 'bio': _opt(_bio),
@@ -164,7 +170,20 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                     ),
                     if (widget.role == Role.buyerBusiness || widget.role.isProvider) ...[
                       const SizedBox(height: 12),
-                      TextFormField(controller: _business, decoration: InputDecoration(labelText: l.businessName)),
+                      TextFormField(
+                        controller: _business,
+                        decoration: InputDecoration(labelText: widget.role == Role.buyerBusiness ? l.businessNameRequired : l.businessName),
+                        // A business buyer is identified by its business; providers may leave it empty.
+                        validator: widget.role == Role.buyerBusiness ? (v) => (v ?? '').trim().length < 2 ? l.required : null : null,
+                      ),
+                    ],
+                    if (widget.role == Role.buyerBusiness) ...[
+                      const SizedBox(height: 12),
+                      TextFormField(
+                        controller: _taxId,
+                        decoration: InputDecoration(labelText: l.taxId, helperText: l.taxIdHelp),
+                        validator: (v) => (v ?? '').trim().isEmpty || validTaxId(v!.trim()) ? null : l.invalidTaxId,
+                      ),
                     ],
                     const SizedBox(height: 12),
                     DropdownButtonFormField<String>(

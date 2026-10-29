@@ -75,6 +75,8 @@ describe('role-by-endpoint matrix', () => {
       'GET /quotations/mine': SOURCING_PROVIDER,
       'POST /quotations/:id/withdraw': SOURCING_PROVIDER,
       'POST /quotations/:id/accept': BUYER,
+      'POST /quotations/:id/reject': BUYER,
+      'POST /quotations/:id/request-changes': BUYER,
     });
   });
 

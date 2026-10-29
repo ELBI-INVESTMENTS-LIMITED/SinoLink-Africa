@@ -2,6 +2,8 @@ import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/auth/role.dart';
+import '../../core/theme/app_theme.dart';
+import '../../core/theme/widgets.dart';
 import '../../l10n/app_localizations.dart';
 import '../auth/auth_controller.dart';
 import '../orders/order_detail_screen.dart';
@@ -84,16 +86,26 @@ class NotificationsScreen extends ConsumerWidget {
           if (items.isEmpty) return Center(child: Text(l.noNotifications));
           return RefreshIndicator(
             onRefresh: () async => ref.invalidate(notificationsProvider),
-            child: ListView(children: [
-              for (final n in items)
-                ListTile(
-                  leading: Icon(_icon(n['category'] as String)),
-                  title: Text(n['title'] as String, style: TextStyle(fontWeight: n['readAt'] == null ? FontWeight.w700 : FontWeight.w400)),
-                  subtitle: Text('${n['body']}\n${_ago(l, n['createdAt'] as String)}'),
-                  isThreeLine: true,
-                  trailing: n['readAt'] == null ? const Icon(Icons.circle, size: 10) : null,
+            child: ListView(padding: const EdgeInsets.all(16), children: [
+              for (final n in items) ...[
+                // Unread items carry an amber edge and a New chip (design BA-18).
+                PCard(
+                  borderColor: n['readAt'] == null ? AppColors.amber : AppColors.border,
                   onTap: () => _open(context, ref, n),
+                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                      Padding(padding: const EdgeInsets.only(right: 10, top: 2), child: Icon(_icon(n['category'] as String), size: 20, color: AppColors.muted)),
+                      Expanded(child: Text(n['title'] as String, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 16))),
+                      if (n['readAt'] == null) ...[const SizedBox(width: 8), StatusChip(l.newChip, Tone.warn)],
+                    ]),
+                    const SizedBox(height: 4),
+                    Text('${n['body']}', style: const TextStyle(fontSize: 14, color: AppColors.muted)),
+                    const SizedBox(height: 2),
+                    Text(_ago(l, n['createdAt'] as String), style: const TextStyle(fontSize: 13, color: AppColors.muted)),
+                  ]),
                 ),
+                const SizedBox(height: 12),
+              ],
             ]),
           );
         },

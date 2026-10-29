@@ -235,6 +235,7 @@ model Profile {
   user         User         @relation(fields: [userId], references: [id], onDelete: Cascade)
   displayName  String
   businessName String?
+  taxId        String? // business buyers only; private, never part of the public provider projection
   countryCode  String
   city         String?
   bio          String?
@@ -279,24 +280,31 @@ enum RequestStatus {
 }
 
 model SourcingRequest {
-  id                 String             @id @default(uuid())
-  buyerId            String
-  title              String
-  description        String
-  categoryId         String?
-  quantity           Int
-  targetBudgetMinor  BigInt?
-  currency           String // the buyer's currency; quotations are converted into it for comparison
-  destinationCountry String
-  status             RequestStatus      @default(DRAFT)
-  publishedAt        DateTime?
-  expiresAt          DateTime?
-  createdAt          DateTime           @default(now())
-  updatedAt          DateTime           @updatedAt
-  images             RequestImage[]
-  links              RequestLink[]
-  recipients         RequestRecipient[]
-  quotations         Quotation[]
+  id                    String             @id @default(uuid())
+  buyerId               String
+  title                 String
+  description           String
+  categoryId            String?
+  quantity              Int
+  targetBudgetMinor     BigInt?
+  currency              String // the buyer's currency; quotations are converted into it for comparison
+  destinationCountry    String
+  destinationCity       String?
+  requiredBy            DateTime?          @db.Date
+  // Business buyers only (FR-REQ-05): the extra detail a bulk order needs.
+  qualityRequirements   String?
+  targetUnitPriceMinor  BigInt?
+  packagingRequirements String?
+  tradeTerms            String? // an Incoterm: EXW, FCA, FOB, CIF, CIP, DAP or DDP
+  status                RequestStatus      @default(DRAFT)
+  publishedAt           DateTime?
+  expiresAt             DateTime?
+  createdAt             DateTime           @default(now())
+  updatedAt             DateTime           @updatedAt
+  images                RequestImage[]
+  links                 RequestLink[]
+  recipients            RequestRecipient[]
+  quotations            Quotation[]
 
   @@index([buyerId, status])
   @@index([status, expiresAt])
@@ -343,16 +351,35 @@ enum QuotationStatus {
   EXPIRED
 }
 
+// What the buyer said about a quotation when they turned it down or asked for changes (FR-QUO-05). One row per message.
+enum QuotationFeedbackKind {
+  REJECTION
+  CHANGES_REQUESTED
+}
+
+model QuotationFeedback {
+  id          String                @id @default(uuid())
+  quotationId String
+  quotation   Quotation             @relation(fields: [quotationId], references: [id], onDelete: Cascade)
+  version     Int // the version of the quotation the comment is about
+  kind        QuotationFeedbackKind
+  comment     String
+  createdAt   DateTime              @default(now())
+
+  @@index([quotationId, createdAt])
+}
+
 model Quotation {
-  id             String             @id @default(uuid())
+  id             String              @id @default(uuid())
   requestId      String
-  request        SourcingRequest    @relation(fields: [requestId], references: [id], onDelete: Cascade)
+  request        SourcingRequest     @relation(fields: [requestId], references: [id], onDelete: Cascade)
   providerId     String
-  status         QuotationStatus    @default(SUBMITTED)
-  currentVersion Int                @default(1)
-  createdAt      DateTime           @default(now())
-  updatedAt      DateTime           @updatedAt
+  status         QuotationStatus     @default(SUBMITTED)
+  currentVersion Int                 @default(1)
+  createdAt      DateTime            @default(now())
+  updatedAt      DateTime            @updatedAt
   versions       QuotationVersion[]
+  feedback       QuotationFeedback[]
 
   @@unique([requestId, providerId])
   @@index([providerId])

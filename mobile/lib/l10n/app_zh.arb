@@ -167,7 +167,7 @@
   "payNow": "立即支付",
   "paymentHint": "您的付款会被安全托管，直到您确认收货。",
   "chooseAddress": "收货地址",
-  "addAddressFirst": "请先在“账户”中添加收货地址再付款。",
+  "addAddressFirst": "请先在“我的”中添加收货地址再付款。",
   "notifications": "通知",
   "markAllRead": "全部标为已读",
   "noNotifications": "暂无新通知。",
@@ -203,6 +203,408 @@
   "downloadReceipt": "下载收据",
   "downloadStatement": "下载销售对账单",
   "receiptFailed": "无法打开收据，请重试。",
-  "wrongAppBuyer": "这是 SinoLink 买家应用。服务商请使用 SinoLink 合作伙伴应用登录。",
-  "wrongAppPartner": "这是面向服务商的 SinoLink 合作伙伴应用。买家请使用 SinoLink 应用登录。"
+  "createAccount": "创建账号",
+  "noAccountYet": "新用户？创建账号",
+  "haveAccount": "已有账号？登录",
+  "signUpTitle": "创建您的账号",
+  "iAmA": "我是…",
+  "roleBuyerIndividual": "买家（个人）",
+  "roleBuyerBusiness": "买家（企业）",
+  "roleAgent": "采购代理",
+  "roleSupplier": "供应商",
+  "roleLogistics": "物流服务商",
+  "passwordHelp": "至少 10 个字符",
+  "passwordTooShort": "请至少使用 10 个字符。",
+  "confirmPassword": "确认密码",
+  "passwordsDontMatch": "两次输入的密码不一致。",
+  "acceptTermsLabel": "我接受服务条款和隐私声明",
+  "mustAcceptTerms": "您必须接受服务条款和隐私声明。",
+  "invalidEmailOrPhone": "请输入邮箱，或带国家区号的手机号，例如 +254700000000。",
+  "accountExists": "该信息已注册账号，请尝试登录。",
+  "registerFailed": "无法创建账号，请检查信息后重试。",
+  "verifyTitle": "验证您的联系方式",
+  "verifySent": "我们已向 {destination} 发送 6 位验证码。",
+  "@verifySent": {
+    "placeholders": {
+      "destination": {
+        "type": "String"
+      }
+    }
+  },
+  "codeLabel": "6 位验证码",
+  "verifyCode": "验证",
+  "invalidCode": "验证码无效或已过期。",
+  "destinationCity": "目的地城市",
+  "requiredByDate": "要求送达日期",
+  "bulkOrderDetails": "批量订单详情",
+  "targetUnitPrice": "目标单价",
+  "preferredTradeTerms": "首选贸易术语",
+  "qualityRequirements": "质量要求",
+  "packagingRequirements": "包装要求",
+  "taxId": "税务识别号（选填）",
+  "taxIdHelp": "4 至 30 位字母、数字、空格、短横线、点或斜杠",
+  "invalidTaxId": "请检查税号后重试。",
+  "businessNameRequired": "企业名称",
+  "compareTitle": "比较报价",
+  "compareQuotes": "并排比较",
+  "otherCost": "其他费用",
+  "quotedIn": "报价合计",
+  "fastest": "最快",
+  "note": "备注",
+  "total": "合计",
+  "logIn": "登录",
+  "welcomeTitle1": "放心从中国采购",
+  "welcomeBody1": "经过验证的代理和供应商，尽在一处。",
+  "welcomeTitle2": "付款前看清每一项费用",
+  "welcomeBody2": "明细报价，按您的币种显示。",
+  "welcomeTitle3": "您的资金由托管保障",
+  "welcomeBody3": "确认收货后才会放款。",
+  "resendIn": "{time} 后可重新发送",
+  "resendCode": "重新发送验证码",
+  "codeResent": "新的验证码已发送。",
+  "changeContact": "更换联系方式",
+  "verifyContinue": "验证并继续",
+  "enterSixDigits": "请输入消息中的 6 位数字。",
+  "chooseYourGroup": "选择您使用 SinoLinkAfrica 的方式",
+  "@resendIn": {
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "tabHome": "首页",
+  "tabProfile": "我的",
+  "homeGreeting": "您好，{name}",
+  "homeQuestion": "您想采购什么？",
+  "activeOrders": "进行中的订单",
+  "quotationsWaiting": "待处理的报价",
+  "needsAttention": "需要您处理",
+  "activeOrder": "进行中的订单",
+  "quotationsReceived": "已收到 {count} 份报价",
+  "compareHint": "比较报价并选择一份。",
+  "nothingWaiting": "目前没有需要处理的事项。",
+  "noRequestsYet": "还没有需求。创建您的第一个吧。",
+  "businessDetails": "企业信息",
+  "taxOnFile": "已登记税号",
+  "noAddressYet": "还没有收货地址。添加后结账更快。",
+  "profileTitle": "我的",
+  "accountType": "账号类型",
+  "tryAgainLater": "无法加载。下拉重试。",
+  "@homeGreeting": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "@quotationsReceived": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "forgotPassword": "忘记密码？",
+  "resetTitle": "重置密码",
+  "resetIntro": "我们会向该联系方式发送重置验证码，验证码 10 分钟内有效。",
+  "sendResetCode": "发送重置验证码",
+  "resetCodeSent": "验证码已发送。请查看消息，然后在下方输入。",
+  "newPassword": "新密码",
+  "resetPasswordAction": "重置密码",
+  "passwordChanged": "密码已更改。请使用新密码登录。",
+  "backToLogin": "返回登录",
+  "settings": "设置",
+  "languageEnglish": "English",
+  "notifyBy": "通知方式",
+  "signedInDevices": "已登录的设备",
+  "thisPhone": "这部手机",
+  "activeNow": "当前使用中",
+  "signOutOthers": "退出其他设备",
+  "othersSignedOut": "其他设备已退出登录。",
+  "noOtherDevices": "没有其他已登录的设备。",
+  "signedInSince": "登录于 {date}",
+  "statements": "对账单和收据",
+  "receiptPdf": "收据（PDF）",
+  "noStatementsYet": "已付款的订单及其收据会显示在这里。",
+  "@signedInSince": {
+    "placeholders": {
+      "date": {
+        "type": "String"
+      }
+    }
+  },
+  "myRequests": "我的需求",
+  "filterAll": "全部",
+  "filterOpen": "进行中",
+  "filterClosed": "已结束",
+  "quoteCountChip": "{count} 份报价",
+  "sourcingChip": "寻源中",
+  "closedChip": "已结束",
+  "requestSubmittedTitle": "需求已提交。",
+  "requestSubmittedBody": "已通知匹配的服务商。每收到一份报价，您都会收到通知。",
+  "unitsCount": "{count} 件",
+  "noQuotesMeta": "暂无报价",
+  "neededByShort": "{date} 前",
+  "stepOf": "第 {n} 步，共 4 步",
+  "stepWhatNeed": "您需要什么？",
+  "stepHowMany": "需要多少，何时需要？",
+  "stepWhere": "送到哪里？",
+  "stepReview": "核对并提交",
+  "productName": "产品名称",
+  "categoryLabel": "类别",
+  "describeNeed": "描述您的需求",
+  "addPhotoPrompt": "最多添加 5 张照片，或粘贴最多 3 个产品链接，帮助服务商准确报价。",
+  "productLinksOptional": "产品链接（选填）",
+  "submitRequest": "提交需求",
+  "neededByLabel": "需要日期",
+  "reviewTarget": "目标价",
+  "deliverTo": "送达",
+  "requestPrivacyNote": "服务商只能看到您的需求，看不到您的手机号。聊天只在平台内进行。",
+  "chooseCurrency": "请选择币种。",
+  "chooseDestination": "请选择送达地。",
+  "photoLimit": "最多可添加 5 张照片。",
+  "submitFailed": "无法提交需求。您填写的内容已保留，请重试。",
+  "leaveWizardTitle": "离开此需求？",
+  "leaveWizardBody": "已填写的内容将丢失。",
+  "leave": "离开",
+  "stay": "留下",
+  "@quoteCountChip": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "@unitsCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "@neededByShort": {
+    "placeholders": {
+      "date": {
+        "type": "String"
+      }
+    }
+  },
+  "@stepOf": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
+  "draftNotSubmitted": "尚未提交",
+  "noRequestsInFilter": "这里没有需求。",
+  "quotationTitle": "报价",
+  "verifiedChip": "已验证",
+  "validFor": "有效期还剩 {time}",
+  "durationDaysHours": "{days} 天 {hours} 小时",
+  "durationHoursMinutes": "{hours} 小时 {minutes} 分钟",
+  "durationMinutes": "{minutes} 分钟",
+  "estimatedTotal": "预估合计",
+  "indicativeRate": "参考价，按今日汇率",
+  "viewProvider": "查看服务商资料",
+  "acceptAndPay": "接受并付款",
+  "requestChanges": "要求修改",
+  "rejectQuotation": "拒绝此报价",
+  "changesAsked": "您要求修改：{comment}",
+  "changesAskedWait": "正在等待服务商发送修改后的报价。",
+  "feedbackCommentLabel": "您的留言",
+  "feedbackTooShort": "请至少用 3 个字说明您的要求。",
+  "changesSheetTitle": "需要修改什么？",
+  "sendChangeRequest": "发送请求",
+  "rejectSheetTitle": "为什么拒绝？",
+  "rejectAction": "拒绝报价",
+  "rejectWarning": "服务商将看到您的留言，且无法撤销。",
+  "changesSent": "已向 {name} 发送您的请求。",
+  "quotationRejectedDone": "报价已拒绝。",
+  "ratingStars": "评分 {stars}",
+  "noRatingYet": "暂无评分",
+  "recentReviews": "最近评价",
+  "noReviewsYet": "暂无评价。",
+  "providerTitle": "服务商",
+  "providerLoadFailed": "无法加载该服务商。",
+  "leaveReviewHint": "评价来自已完成订单的买家。",
+  "askChangesFirstHint": "您的请求已发送。",
+  "@durationDaysHours": {
+    "placeholders": {
+      "days": {
+        "type": "int"
+      },
+      "hours": {
+        "type": "int"
+      }
+    }
+  },
+  "@durationHoursMinutes": {
+    "placeholders": {
+      "hours": {
+        "type": "int"
+      },
+      "minutes": {
+        "type": "int"
+      }
+    }
+  },
+  "@durationMinutes": {
+    "placeholders": {
+      "minutes": {
+        "type": "int"
+      }
+    }
+  },
+  "@validFor": {
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "@changesAsked": {
+    "placeholders": {
+      "comment": {
+        "type": "String"
+      }
+    }
+  },
+  "@changesSent": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "@ratingStars": {
+    "placeholders": {
+      "stars": {
+        "type": "String"
+      }
+    }
+  },
+  "changesRequestedChip": "已要求修改",
+  "viewQuotation": "查看报价",
+  "providerCompletedOrders": "{count} 笔已完成订单",
+  "@providerCompletedOrders": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "buyerAskedChanges": "买家要求修改：{comment}",
+  "buyerDeclined": "买家拒绝了此报价：{comment}",
+  "reviseQuotation": "修改报价",
+  "@buyerAskedChanges": {
+    "placeholders": {
+      "comment": {
+        "type": "String"
+      }
+    }
+  },
+  "@buyerDeclined": {
+    "placeholders": {
+      "comment": {
+        "type": "String"
+      }
+    }
+  },
+  "orderScreenTitle": "订单",
+  "escrowHeldTitle": "资金由托管保管。",
+  "escrowHeldBody": "确认收货后放款。",
+  "checkoutTitle": "结账",
+  "toPay": "应付",
+  "checkoutEscrowTitle": "您的资金由托管保管。",
+  "checkoutEscrowBody": "确认收货后，卖家才会收到款项。",
+  "paymentConfirmedTitle": "付款已确认",
+  "paymentConfirmedBody": "您的资金已安全托管。已通知服务商开始处理。",
+  "confirmReceiptHint": "订单送达后可确认。若 7 天内无异议，将自动完成。",
+  "reportAnIssue": "报告问题",
+  "issueWhatWrong": "出了什么问题？",
+  "issueNotDelivered": "未送达",
+  "issueDamaged": "到货损坏",
+  "issueNotAsDescribed": "与描述不符",
+  "issueWrongItem": "商品或数量错误",
+  "issueOther": "其他",
+  "issueDescribe": "描述问题",
+  "issueNextTitle": "接下来：",
+  "issueNextBody": "暂停放款，卖家可以回应，由管理员裁决。",
+  "submitReport": "提交报告",
+  "issueChooseCategory": "请选择问题类型。",
+  "trackingReference": "物流单号",
+  "evidenceFromProvider": "服务商提供的凭证",
+  "disputeSent": "已发起争议。",
+  "payAddressLabel": "送达",
+  "newChip": "新",
+  "sendMessage": "发送",
+  "howWasExperience": "您对这位服务商的体验如何？",
+  "chooseStars": "请先选择星级。",
+  "submitReview": "提交评价",
+  "reviewThanks": "谢谢。您的评价将送达服务商。",
+  "starLabel": "{count} 星",
+  "reviewPlaceholder": "哪些做得好，哪些不好？",
+  "@starLabel": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "tabMe": "我的",
+  "inboxSubtitle": "{count} 个新需求",
+  "filterNew": "新",
+  "buyerInCountry": "买家在 {place}",
+  "targetAmount": "目标价 {amount}",
+  "detailsTitle": "详情",
+  "makeQuotation": "提交报价",
+  "menuQuotations": "我的报价",
+  "menuReputation": "信誉",
+  "quoteSentTitle": "报价已发送",
+  "quoteSentBody": "已通知买家。报价有效期间，您可以在“我的报价”中修改或撤回。",
+  "toMyQuotations": "我的报价",
+  "actionNeeded": "需要处理",
+  "actionShip": "请发货",
+  "actionTrack": "添加物流信息或收货码",
+  "actionPay": "等待付款",
+  "actionConfirmReceipt": "确认收货",
+  "actionRelease": "确认后放款",
+  "escrowProvider": "资金由托管保管，买家确认收货后付给您。",
+  "repExplain": "评分来自买家在订单完成后的评价。累计 3 条评价后才会显示评分。",
+  "languageChinese": "简体中文",
+  "noOrdersYetProvider": "买家接受报价后，订单会显示在这里。",
+  "reviewsCountLine": "{count} 条评价",
+  "quoteBuilderIntro": "买家会看到下方每一项。平台费在您发送时加入。",
+  "@inboxSubtitle": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "@buyerInCountry": {
+    "placeholders": {
+      "place": {
+        "type": "String"
+      }
+    }
+  },
+  "@targetAmount": {
+    "placeholders": {
+      "amount": {
+        "type": "String"
+      }
+    }
+  },
+  "@reviewsCountLine": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "buyerInLabel": "买家所在地",
+  "todoChip": "待办"
 }

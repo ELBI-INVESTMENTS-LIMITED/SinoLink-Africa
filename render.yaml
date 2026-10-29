@@ -1,0 +1,87 @@
+# Render Blueprint: API, admin console, Postgres and Key Value (Redis).
+# Everything is on Render's free plans: web services sleep after 15 minutes idle (first request takes ~1 minute), the free
+# Postgres is deleted 30 days after creation, and background jobs only run while the API is awake.
+# Create it from the dashboard: New > Blueprint > pick this repo. Object storage is not offered by Render, so the
+# S3_* values (AWS S3, Cloudflare R2, Backblaze B2...) are asked for when the blueprint is first applied.
+databases:
+  - name: sinolink-db
+    plan: free
+    region: frankfurt
+    databaseName: sinolink
+    user: sinolink
+    ipAllowList: []   # private network only
+
+services:
+  - type: keyvalue
+    name: sinolink-redis
+    plan: free
+    region: frankfurt
+    maxmemoryPolicy: noeviction   # queues and sessions must never be silently evicted
+    ipAllowList: []
+
+  - type: web
+    name: sinolink-api
+    runtime: docker
+    region: frankfurt
+    plan: free
+    dockerContext: backend
+    dockerfilePath: backend/Dockerfile
+    healthCheckPath: /api/v1/health
+    # Migrations run before each start (preDeployCommand is not available on the free plan; `migrate deploy` is safe to repeat).
+    dockerCommand: sh -c "node_modules/.bin/prisma migrate deploy && node dist/main.js"
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: TRUST_PROXY
+        value: "1"
+      - key: DATABASE_URL
+        fromDatabase: { name: sinolink-db, property: connectionString }
+      - key: REDIS_URL
+        fromService: { type: keyvalue, name: sinolink-redis, property: connectionString }
+      - key: JWT_ACCESS_SECRET
+        generateValue: true
+      - key: PAYMENT_WEBHOOK_SECRET
+        generateValue: true
+      - key: DELIVERY_CODE_SECRET
+        generateValue: true
+      - key: TOTP_ENC_KEY
+        generateValue: true
+      - key: S3_ENDPOINT        # leave empty for AWS S3
+        sync: false
+      - key: S3_REGION
+        sync: false
+      - key: S3_BUCKET
+        sync: false
+      - key: S3_ACCESS_KEY
+        sync: false
+      - key: S3_SECRET_KEY
+        sync: false
+      - key: S3_FORCE_PATH_STYLE
+        value: "false"
+      - key: SMTP_HOST
+        value: smtp.gmail.com
+      - key: SMTP_PORT
+        value: "465"
+      - key: SMTP_USER
+        sync: false
+      - key: SMTP_PASS
+        sync: false
+      - key: EMAIL_FROM
+        sync: false
+
+  - type: web
+    name: sinolink-admin
+    runtime: docker
+    region: frankfurt
+    plan: free
+    dockerContext: admin
+    dockerfilePath: admin/Dockerfile
+    healthCheckPath: /healthz
+    envVars:
+      - key: PORT
+        value: "8080"
+      # The console calls relative /api URLs; nginx forwards them to the API over Render's private network.
+      - key: API_UPSTREAM
+        fromService: { type: web, name: sinolink-api, property: hostport }
+      - key: DNS_RESOLVER
+        value: auto

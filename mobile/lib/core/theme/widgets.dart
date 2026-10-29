@@ -1,0 +1,216 @@
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart' show TextInputFormatter;
+import 'app_theme.dart';
+
+/// The two interlocking rings from the design, drawn rather than shipped as an image so they stay sharp at any size.
+class AppLogo extends StatelessWidget {
+  const AppLogo({super.key, this.size = 34, this.ringOnLight = false});
+  final double size;
+
+  /// On a light background the white ring becomes jade.
+  final bool ringOnLight;
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+        label: 'SinoLinkAfrica',
+        child: CustomPaint(size: Size.square(size), painter: _RingsPainter(ringOnLight ? AppColors.primary : Colors.white)),
+      );
+}
+
+class _RingsPainter extends CustomPainter {
+  _RingsPainter(this.second);
+  final Color second;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final k = size.width / 44; // the design is drawn on a 44 x 44 grid
+    Paint ring(Color c) => Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 4 * k
+      ..color = c;
+    canvas.drawCircle(Offset(16 * k, 22 * k), 11 * k, ring(AppColors.amber));
+    canvas.drawCircle(Offset(28 * k, 22 * k), 11 * k, ring(second));
+  }
+
+  @override
+  bool shouldRepaint(_RingsPainter old) => old.second != second;
+}
+
+/// Small uppercase section label.
+class Eyebrow extends StatelessWidget {
+  const Eyebrow(this.text, {super.key});
+  final String text;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+        padding: const EdgeInsets.only(top: 4),
+        child: Text(text.toUpperCase(), style: Theme.of(context).textTheme.labelMedium?.copyWith(color: AppColors.primary, letterSpacing: 1.5, fontSize: 13)),
+      );
+}
+
+/// White card with a hairline border and 16 radius; tappable when [onTap] is given.
+class PCard extends StatelessWidget {
+  const PCard({super.key, required this.child, this.onTap, this.borderColor = AppColors.border, this.borderWidth = 1, this.padding = const EdgeInsets.all(16)});
+  final Widget child;
+  final VoidCallback? onTap;
+  final Color borderColor;
+  final double borderWidth;
+  final EdgeInsets padding;
+
+  @override
+  Widget build(BuildContext context) {
+    final shape = RoundedRectangleBorder(borderRadius: BorderRadius.circular(16), side: BorderSide(color: borderColor, width: borderWidth));
+    return Material(
+      color: Colors.white,
+      shape: shape,
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(onTap: onTap, child: Padding(padding: padding, child: child)),
+    );
+  }
+}
+
+enum Tone { ok, info, warn, bad, mute }
+
+/// Status as colour, dot and label together, never colour alone.
+class StatusChip extends StatelessWidget {
+  const StatusChip(this.label, this.tone, {super.key});
+  final String label;
+  final Tone tone;
+
+  static (Color bg, Color fg, Color dot) _colors(Tone t) => switch (t) {
+        Tone.ok => (AppColors.tint, AppColors.primaryDark, AppColors.primary),
+        Tone.info => (AppColors.infoTint, AppColors.infoText, AppColors.info),
+        Tone.warn => (AppColors.amberTint, AppColors.amberText, AppColors.amberDot),
+        Tone.bad => (AppColors.errorTint, AppColors.errorText, AppColors.error),
+        Tone.mute => (AppColors.neutralTint, AppColors.text2, const Color(0xFF6B7873)),
+      };
+
+  @override
+  Widget build(BuildContext context) {
+    final (bg, fg, dot) = _colors(tone);
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 6),
+      decoration: BoxDecoration(color: bg, borderRadius: BorderRadius.circular(999)),
+      child: Row(mainAxisSize: MainAxisSize.min, children: [
+        Container(width: 8, height: 8, decoration: BoxDecoration(color: dot, shape: BoxShape.circle)),
+        const SizedBox(width: 7),
+        Flexible(child: Text(label, style: TextStyle(color: fg, fontSize: 13, fontWeight: FontWeight.w600, fontFamily: 'InstrumentSans'), overflow: TextOverflow.ellipsis)),
+      ]),
+    );
+  }
+}
+
+/// Tinted message strip (success or information).
+class Banner12 extends StatelessWidget {
+  const Banner12(this.text, {super.key, this.tone = Tone.ok});
+  final String text;
+  final Tone tone;
+
+  @override
+  Widget build(BuildContext context) {
+    final (bg, fg, _) = StatusChip._colors(tone);
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+      decoration: BoxDecoration(color: bg, borderRadius: BorderRadius.circular(12)),
+      child: Text(text, style: TextStyle(color: fg, fontSize: 14, fontWeight: FontWeight.w600, fontFamily: 'InstrumentSans')),
+    );
+  }
+}
+
+/// The design's form field: the label sits above the box, in 14 / 600, and the box is 48 dp tall with a 12 radius.
+class LabeledField extends StatelessWidget {
+  const LabeledField({
+    super.key,
+    required this.label,
+    required this.controller,
+    this.keyboardType,
+    this.obscure = false,
+    this.validator,
+    this.helper,
+    this.hint,
+    this.autofillHints,
+    this.onSubmitted,
+    this.maxLength,
+    this.maxLines = 1,
+    this.textAlign = TextAlign.start,
+    this.style,
+    this.inputFormatters,
+    this.autofocus = false,
+    this.readOnly = false,
+    this.onTap,
+    this.suffixIcon,
+  });
+  final String label;
+  final TextEditingController controller;
+  final TextInputType? keyboardType;
+  final bool obscure;
+  final String? Function(String?)? validator;
+  final String? helper;
+  final String? hint;
+  final Iterable<String>? autofillHints;
+  final ValueChanged<String>? onSubmitted;
+  final int? maxLength;
+  final int maxLines;
+  final TextAlign textAlign;
+  final TextStyle? style;
+  final List<TextInputFormatter>? inputFormatters;
+  final bool autofocus;
+  final bool readOnly;
+  final VoidCallback? onTap;
+  final Widget? suffixIcon;
+
+  @override
+  Widget build(BuildContext context) => Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Text(label, style: Theme.of(context).textTheme.labelMedium),
+        const SizedBox(height: 6),
+        TextFormField(
+          controller: controller,
+          keyboardType: keyboardType,
+          obscureText: obscure,
+          validator: validator,
+          autofillHints: autofillHints,
+          onFieldSubmitted: onSubmitted,
+          maxLength: maxLength,
+          maxLines: maxLines,
+          textAlign: textAlign,
+          style: style,
+          inputFormatters: inputFormatters,
+          autofocus: autofocus,
+          readOnly: readOnly,
+          onTap: onTap,
+          decoration: InputDecoration(hintText: hint, helperText: helper, suffixIcon: suffixIcon),
+        ),
+      ]);
+}
+
+/// A rounded choice (design `opt` / `opt-on`): 44 dp tall, jade tint when chosen.
+class Pill extends StatelessWidget {
+  const Pill({super.key, required this.label, required this.selected, required this.onTap});
+  final String label;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+        button: true,
+        selected: selected,
+        child: Material(
+          color: selected ? AppColors.tint : Colors.white,
+          shape: StadiumBorder(side: BorderSide(color: selected ? AppColors.primary : AppColors.field, width: 1.5)),
+          child: InkWell(
+            customBorder: const StadiumBorder(),
+            onTap: onTap,
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(minHeight: 44),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 14),
+                child: Row(mainAxisSize: MainAxisSize.min, children: [
+                  if (selected) ...[const Icon(Icons.check, size: 18, color: AppColors.primaryDark), const SizedBox(width: 6)],
+                  Text(label, style: TextStyle(fontSize: 15, fontWeight: selected ? FontWeight.w600 : FontWeight.w500, color: selected ? AppColors.primaryDark : AppColors.text, fontFamily: 'InstrumentSans')),
+                ]),
+              ),
+            ),
+          ),
+        ),
+      );
+}

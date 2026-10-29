@@ -29,6 +29,13 @@ export class AuthController {
     return this.auth.verifyOtp(dto);
   }
 
+  @Post('resend-otp')
+  @HttpCode(200)
+  @Throttle({ default: { limit: perMinute(5), ttl: 60_000 } })
+  resend(@Body() dto: ForgotPasswordDto) {
+    return this.auth.resendVerification(dto);
+  }
+
   @Post('login')
   @HttpCode(200)
   @Throttle({ default: { limit: perMinute(20), ttl: 60_000 } })

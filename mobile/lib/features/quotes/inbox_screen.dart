@@ -1,46 +1,139 @@
 import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:intl/intl.dart';
+import '../../core/auth/role.dart';
 import '../../core/money.dart';
+import '../../core/theme/app_theme.dart';
+import '../../core/theme/widgets.dart';
 import '../../l10n/app_localizations.dart';
 import '../auth/auth_controller.dart';
+import '../auth/register_screen.dart' show roleLabel;
 import '../chat/chat_screen.dart';
+import '../notifications/notifications_repository.dart';
+import '../profile/profile_repository.dart' show Json;
+import '../requests/request_facts.dart';
 import '../requests/requests_repository.dart';
 import 'quote_form_screen.dart';
 
-/// Provider home tab: requests routed to this provider (FR-REQ inbox).
-class InboxScreen extends ConsumerWidget {
-  const InboxScreen({super.key});
+enum InboxFilter { all, unseen }
+
+/// A request the provider has not opened yet is new.
+bool isNewRequest(Json item) => item['viewedAt'] == null;
+
+List<Json> filterInbox(List<Json> items, InboxFilter f) => [for (final i in items) if (f == InboxFilter.all || isNewRequest(i)) i];
+
+/// "Buyer in Kampala" if the buyer named a city, else their country.
+String buyerPlace(Json request) {
+  final city = (request['destinationCity'] as String?)?.trim();
+  return city != null && city.isNotEmpty ? city : request['destinationCountry'] as String;
+}
+
+/// Provider home (design PA-06): a dark header with the count of new requests, then the requests routed to this provider.
+class InboxScreen extends ConsumerStatefulWidget {
+  const InboxScreen({super.key, required this.role, required this.onOpenNotifications});
+  final Role role;
+  final VoidCallback onOpenNotifications;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<InboxScreen> createState() => _InboxScreenState();
+}
+
+class _InboxScreenState extends ConsumerState<InboxScreen> {
+  InboxFilter _filter = InboxFilter.all;
+
+  @override
+  Widget build(BuildContext context) {
     final l = AppLocalizations.of(context);
     final inbox = ref.watch(inboxProvider);
-    return inbox.when(
-      loading: () => const Center(child: CircularProgressIndicator()),
-      error: (_, __) => Center(child: TextButton(onPressed: () => ref.invalidate(inboxProvider), child: Text(l.retry))),
-      data: (list) => list.isEmpty
-          ? Center(child: Padding(padding: const EdgeInsets.all(24), child: Text(l.inboxEmpty, textAlign: TextAlign.center)))
-          : RefreshIndicator(
+    final currencies = ref.watch(currenciesProvider).value;
+    final unread = ref.watch(unreadCountProvider).valueOrNull ?? 0;
+    final newCount = inbox.valueOrNull?.where(isNewRequest).length ?? 0;
+    final locale = Localizations.localeOf(context).languageCode;
+
+    return Column(children: [
+      Container(
+        width: double.infinity,
+        color: AppColors.dark,
+        padding: EdgeInsets.fromLTRB(20, MediaQuery.paddingOf(context).top + 18, 12, 20),
+        child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Expanded(
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text(roleLabel(l, widget.role).toUpperCase(), style: const TextStyle(fontSize: 13, letterSpacing: 1.3, color: AppColors.amber, fontWeight: FontWeight.w700)),
+              const SizedBox(height: 6),
+              Text(l.tabInbox, style: displayStyle(26, color: Colors.white)),
+              const SizedBox(height: 6),
+              Text(l.inboxSubtitle(newCount), style: const TextStyle(fontSize: 15, color: Color(0xFFD5E8E1))),
+            ]),
+          ),
+          IconButton(
+            tooltip: l.notifications,
+            onPressed: widget.onOpenNotifications,
+            icon: Badge(isLabelVisible: unread > 0, backgroundColor: AppColors.amber, textColor: AppColors.text, label: Text(unread > 99 ? '99+' : '$unread'), child: const Icon(Icons.notifications_outlined, color: Colors.white, size: 26)),
+          ),
+        ]),
+      ),
+      Expanded(
+        child: inbox.when(
+          loading: () => const Center(child: CircularProgressIndicator()),
+          error: (_, __) => Center(child: TextButton(onPressed: () => ref.invalidate(inboxProvider), child: Text(l.retry))),
+          data: (all) {
+            if (all.isEmpty) return Center(child: Padding(padding: const EdgeInsets.all(24), child: Text(l.inboxEmpty, textAlign: TextAlign.center, style: const TextStyle(color: AppColors.muted))));
+            final list = filterInbox(all, _filter);
+            return RefreshIndicator(
               onRefresh: () async => ref.invalidate(inboxProvider),
-              child: ListView(children: [
-                for (final i in list)
-                  ListTile(
-                    leading: Icon(i['viewedAt'] == null ? Icons.mark_email_unread_outlined : Icons.drafts_outlined),
-                    title: Text(i['request']['title'] as String, maxLines: 1, overflow: TextOverflow.ellipsis),
-                    subtitle: Text('${l.quantity}: ${i['request']['quantity']} · ${i['request']['destinationCountry']}'),
-                    trailing: const Icon(Icons.chevron_right),
-                    onTap: () async {
-                      await Navigator.of(context).push(MaterialPageRoute(builder: (_) => InboxDetailScreen(requestId: i['requestId'] as String)));
-                      ref.invalidate(inboxProvider);
-                    },
-                  ),
+              child: ListView(padding: const EdgeInsets.all(16), physics: const AlwaysScrollableScrollPhysics(), children: [
+                Wrap(spacing: 8, runSpacing: 8, children: [
+                  Pill(label: l.filterAll, selected: _filter == InboxFilter.all, onTap: () => setState(() => _filter = InboxFilter.all)),
+                  Pill(label: l.filterNew, selected: _filter == InboxFilter.unseen, onTap: () => setState(() => _filter = InboxFilter.unseen)),
+                ]),
+                const SizedBox(height: 14),
+                for (final i in list) ...[
+                  Builder(builder: (context) {
+                    final r = Map<String, dynamic>.from(i['request'] as Map);
+                    final fresh = isNewRequest(i);
+                    final budget = r['targetBudgetMinor'];
+                    final by = r['requiredBy'] as String?;
+                    return PCard(
+                      borderColor: fresh ? AppColors.amber : AppColors.border,
+                      borderWidth: fresh ? 1.5 : 1,
+                      onTap: () async {
+                        await Navigator.of(context).push(MaterialPageRoute(builder: (_) => InboxDetailScreen(requestId: i['requestId'] as String)));
+                        ref.invalidate(inboxProvider);
+                      },
+                      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                        Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                          Expanded(child: Text(r['title'] as String, style: Theme.of(context).textTheme.titleMedium, maxLines: 2, overflow: TextOverflow.ellipsis)),
+                          if (fresh) ...[const SizedBox(width: 8), StatusChip(l.newChip, Tone.warn)],
+                        ]),
+                        const SizedBox(height: 6),
+                        Text(
+                          [
+                            l.unitsCount((r['quantity'] as num).toInt()),
+                            l.buyerInCountry(buyerPlace(r)),
+                            if (by != null) l.neededByShort(DateFormat('d MMM', locale).format(DateTime.parse(by))),
+                          ].join(' · '),
+                          style: const TextStyle(fontSize: 14, color: AppColors.text2),
+                        ),
+                        if (budget != null) ...[
+                          const SizedBox(height: 4),
+                          Text(l.targetAmount(formatMinor('$budget', r['currency'] as String, exponentFor(currencies, r['currency'] as String))), style: monoStyle(size: 13, color: AppColors.muted)),
+                        ],
+                      ]),
+                    );
+                  }),
+                  const SizedBox(height: 12),
+                ],
               ]),
-            ),
-    );
+            );
+          },
+        ),
+      ),
+    ]);
   }
 }
 
+/// One routed request in full (design PA-07): enough to decide, with the buyer's contact details kept private.
 class InboxDetailScreen extends ConsumerWidget {
   const InboxDetailScreen({super.key, required this.requestId});
   final String requestId;
@@ -58,7 +151,7 @@ class InboxDetailScreen extends ConsumerWidget {
           title: Text(l.declineRequest),
           actions: [
             TextButton(onPressed: () => Navigator.pop(c, false), child: Text(l.cancel)),
-            FilledButton(onPressed: () => Navigator.pop(c, true), child: Text(l.declineRequest)),
+            FilledButton(onPressed: () => Navigator.pop(c, true), style: FilledButton.styleFrom(backgroundColor: AppColors.error), child: Text(l.declineRequest)),
           ],
         ),
       );
@@ -82,42 +175,63 @@ class InboxDetailScreen extends ConsumerWidget {
       }
     }
 
+    Widget row(String label, Widget value) => Padding(
+          padding: const EdgeInsets.symmetric(vertical: 5),
+          child: Row(crossAxisAlignment: CrossAxisAlignment.start, mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
+            Text(label, style: const TextStyle(color: AppColors.muted)),
+            const SizedBox(width: 16),
+            Flexible(child: value),
+          ]),
+        );
+
     return Scaffold(
-      appBar: AppBar(title: Text(l.requestDetails)),
+      appBar: AppBar(title: Text(l.detailsTitle)),
       body: item.when(
         loading: () => const Center(child: CircularProgressIndicator()),
         error: (_, __) => Center(child: TextButton(onPressed: () => ref.invalidate(inboxItemProvider(requestId)), child: Text(l.retry))),
         data: (r) {
           final budget = r['targetBudgetMinor'];
+          final by = r['requiredBy'] as String?;
+          final images = [for (final i in r['images'] as List) (i as Map)['url'] as String];
+          final links = [for (final x in r['links'] as List) (x as Map)['url'] as String];
           return ListView(padding: const EdgeInsets.all(16), children: [
-            Text(r['title'] as String, style: Theme.of(context).textTheme.titleLarge),
-            const SizedBox(height: 8),
-            Text(r['description'] as String),
-            const SizedBox(height: 8),
-            Text('${l.quantity}: ${r['quantity']} · ${r['destinationCountry']}'),
-            if (budget != null)
-              Text('${l.targetBudget}: ${formatMinor('$budget', r['currency'] as String, exponentFor(currencies, r['currency'] as String))}'),
-            for (final link in r['links'] as List) Text(link['url'] as String, style: const TextStyle(decoration: TextDecoration.underline)),
-            if ((r['images'] as List).isNotEmpty) ...[
+            PCard(
+              child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                Text(r['title'] as String, style: displayStyle(22)),
+                const SizedBox(height: 8),
+                row(l.quantity, Text('${r['quantity']}', style: const TextStyle(fontWeight: FontWeight.w700), textAlign: TextAlign.end)),
+                if (budget != null) row(l.reviewTarget, Text(formatMinor('$budget', r['currency'] as String, exponentFor(currencies, r['currency'] as String)), style: monoStyle(size: 14, weight: FontWeight.w700), textAlign: TextAlign.end)),
+                row(l.buyerInLabel, Text(buyerPlace(Map<String, dynamic>.from(r)), style: const TextStyle(fontWeight: FontWeight.w700), textAlign: TextAlign.end)),
+                if (by != null) row(l.neededByLabel, Text(by.substring(0, 10), style: const TextStyle(fontWeight: FontWeight.w700), textAlign: TextAlign.end)),
+              ]),
+            ),
+            const SizedBox(height: 12),
+            PCard(child: Text(r['description'] as String)),
+            RequestFacts(request: r, currencies: currencies, hideLocationAndDate: true),
+            if (images.isNotEmpty) ...[
               const SizedBox(height: 12),
-              SizedBox(
-                height: 84,
-                child: ListView(scrollDirection: Axis.horizontal, children: [
-                  for (final i in r['images'] as List)
-                    Padding(padding: const EdgeInsets.only(right: 8), child: ClipRRect(borderRadius: BorderRadius.circular(8), child: Image.network(i['url'] as String, width: 84, height: 84, fit: BoxFit.cover))),
-                ]),
+              GridView.count(
+                crossAxisCount: 3,
+                shrinkWrap: true,
+                physics: const NeverScrollableScrollPhysics(),
+                mainAxisSpacing: 8,
+                crossAxisSpacing: 8,
+                children: [for (final url in images) ClipRRect(borderRadius: BorderRadius.circular(12), child: Image.network(url, fit: BoxFit.cover))],
               ),
             ],
+            for (final link in links) Padding(padding: const EdgeInsets.only(top: 8), child: Text(link, style: const TextStyle(decoration: TextDecoration.underline, color: AppColors.info))),
             const SizedBox(height: 20),
             FilledButton(
               onPressed: () async {
                 await Navigator.of(context).push(MaterialPageRoute(builder: (_) => QuoteFormScreen(request: r)));
                 ref.invalidate(myQuotationsProvider);
               },
-              child: Text(l.sendQuotation),
+              child: Text(l.makeQuotation),
             ),
-            OutlinedButton.icon(onPressed: message, icon: const Icon(Icons.chat_bubble_outline), label: Text(l.message)),
-            TextButton(onPressed: decline, child: Text(l.declineRequest)),
+            const SizedBox(height: 10),
+            OutlinedButton(onPressed: message, child: Text('${l.message} · ${l.buyer}')),
+            const SizedBox(height: 6),
+            TextButton(onPressed: decline, style: TextButton.styleFrom(foregroundColor: AppColors.error), child: Text(l.declineRequest)),
           ]);
         },
       ),

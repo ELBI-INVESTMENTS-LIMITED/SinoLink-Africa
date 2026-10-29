@@ -8,9 +8,11 @@ function setup(opts: { addresses?: any[]; user?: any; kyc?: any; head?: any; sca
   const addrs = opts.addresses ?? [];
   const prisma: any = {
     country: { findFirst: jest.fn<Fn>().mockResolvedValue({ code: 'KE' }) },
+    category: { findMany: jest.fn<Fn>().mockResolvedValue([{ id: 'c1', nameEn: 'Lighting', nameZh: '照明', parentId: null }]) },
     profile: {
       findUnique: jest.fn<Fn>().mockResolvedValue({ userId: 'u', avatarKey: null }),
       update: jest.fn<Fn>().mockImplementation(async (a: any) => ({ userId: 'u', avatarKey: null, ...a.data })),
+      upsert: jest.fn<Fn>().mockImplementation(async (a: any) => ({ userId: 'u', avatarKey: null, ...a.create })),
     },
     user: { findFirst: jest.fn<Fn>().mockResolvedValue(opts.user ?? null) },
     reputation: { findUnique: jest.fn<Fn>().mockResolvedValue({ ratingCount: 4, score: 450, completed: 7 }) },
@@ -38,6 +40,36 @@ function setup(opts: { addresses?: any[]; user?: any; kyc?: any; head?: any; sca
 }
 
 const addr = { label: 'Home', recipient: 'A', line1: 'x', city: 'Nairobi', countryCode: 'KE' };
+
+describe('ProfilesService business buyers', () => {
+  const base = { displayName: 'Amina Otieno', countryCode: 'KE' };
+  it('requires a business name from a business buyer', async () => {
+    await expect(setup().svc.upsert('u', 'BUYER_BUSINESS', base)).rejects.toMatchObject({ code: 'VALIDATION_FAILED' });
+    await expect(setup().svc.upsert('u', 'BUYER_BUSINESS', { ...base, businessName: '   ' })).rejects.toMatchObject({ code: 'VALIDATION_FAILED' });
+  });
+  it('keeps the business name and the optional tax number', async () => {
+    const { svc } = setup();
+    await expect(svc.upsert('u', 'BUYER_BUSINESS', { ...base, businessName: 'Otieno Traders Ltd', taxId: 'P051234567Z' })).resolves.toMatchObject({ businessName: 'Otieno Traders Ltd', taxId: 'P051234567Z' });
+    await expect(svc.upsert('u', 'BUYER_BUSINESS', { ...base, businessName: 'Otieno Traders Ltd' })).resolves.toBeDefined();
+  });
+  it('refuses a tax number from an individual buyer', async () => {
+    await expect(setup().svc.upsert('u', 'BUYER_INDIVIDUAL', { ...base, taxId: 'P051234567Z' })).rejects.toMatchObject({ code: 'VALIDATION_FAILED' });
+  });
+  it('never puts the tax number on a public provider page', async () => {
+    const { svc } = setup({ user: { id: 'p1', role: 'SUPPLIER', profile: { displayName: 'S', taxId: 'SECRET-1', avatarKey: null } }, kyc: { id: 'k' } });
+    expect(JSON.stringify(await svc.publicProvider('p1'))).not.toContain('SECRET-1');
+  });
+});
+
+describe('ProfilesService categories', () => {
+  it('lists only active categories, in the order the administrator set', async () => {
+    const { svc, prisma } = setup();
+    expect(await svc.categories()).toEqual([{ id: 'c1', nameEn: 'Lighting', nameZh: '照明', parentId: null }]);
+    const q = prisma.category.findMany.mock.calls[0][0];
+    expect(q.where).toEqual({ active: true });
+    expect(q.orderBy).toEqual([{ sortOrder: 'asc' }, { nameEn: 'asc' }]);
+  });
+});
 
 describe('ProfilesService addresses', () => {
   it('makes the first address the default', async () => {

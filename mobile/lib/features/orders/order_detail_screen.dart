@@ -1,12 +1,8 @@
-import 'dart:io';
-
 import 'package:dio/dio.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/secure_screen.dart';
-import 'package:open_filex/open_filex.dart';
-import 'package:path_provider/path_provider.dart';
 import 'package:url_launcher/url_launcher.dart';
 import '../../core/api/api_client.dart';
 import '../../core/api/presigned_upload.dart';
@@ -15,7 +11,13 @@ import '../../l10n/app_localizations.dart';
 import '../auth/auth_controller.dart';
 import '../profile/profile_repository.dart';
 import '../requests/requests_repository.dart';
+import '../../core/theme/app_theme.dart';
+import '../../core/theme/widgets.dart';
+import 'issue_screen.dart';
+import 'order_timeline.dart';
+import 'review_screen.dart';
 import 'orders_repository.dart';
+import 'receipt.dart';
 import 'orders_screen.dart';
 
 /// One order, with the actions the viewer's side may take at this stage. The server decides what is allowed;
@@ -114,34 +116,9 @@ class _OrderDetailScreenState extends ConsumerState<OrderDetailScreen> {
 
   Future<void> _review() async {
     final l = AppLocalizations.of(context);
-    var stars = 5;
-    final comment = TextEditingController();
-    final ok = await showDialog<bool>(
-      context: context,
-      builder: (d) => StatefulBuilder(
-        builder: (d, setD) => AlertDialog(
-          title: Text(l.rateOrder),
-          content: Column(mainAxisSize: MainAxisSize.min, children: [
-            Row(mainAxisAlignment: MainAxisAlignment.center, children: [
-              for (var i = 1; i <= 5; i++)
-                IconButton(
-                  tooltip: '$i',
-                  icon: Icon(i <= stars ? Icons.star : Icons.star_border, color: Colors.amber[700]),
-                  onPressed: () => setD(() => stars = i),
-                ),
-            ]),
-            TextField(controller: comment, maxLines: 3, maxLength: 1000, decoration: InputDecoration(labelText: l.reviewComment)),
-          ]),
-          actions: [
-            TextButton(onPressed: () => Navigator.pop(d, false), child: Text(l.cancel)),
-            FilledButton(onPressed: () => Navigator.pop(d, true), child: Text(l.submit)),
-          ],
-        ),
-      ),
-    );
-    if (ok != true) return;
-    await _run((dio) => dio.post('/orders/${widget.id}/review', options: idempotent(), data: {'rating': stars, if (comment.text.trim().isNotEmpty) 'comment': comment.text.trim()}));
+    final sent = await Navigator.of(context).push<bool>(MaterialPageRoute(builder: (_) => ReviewScreen(orderId: widget.id)));
     ref.invalidate(orderReviewProvider(widget.id));
+    if (sent == true && mounted) _toast(l.reviewThanks);
   }
 
   Widget _reviews(AppLocalizations l, Json o) {
@@ -162,21 +139,14 @@ class _OrderDetailScreenState extends ConsumerState<OrderDetailScreen> {
     ]);
   }
 
-  /// Fetches the PDF receipt (buyer) or sale statement (provider) and opens it in the device's viewer.
+  /// Opens the PDF receipt (buyer) or sale statement (provider) in the device's viewer.
   Future<void> _receipt() async {
     final l = AppLocalizations.of(context);
     setState(() => _busy = true);
-    try {
-      final r = await ref.read(dioProvider).get<List<int>>('/orders/${widget.id}/receipt', options: Options(responseType: ResponseType.bytes));
-      final name = RegExp(r'filename="([^"]+)"').firstMatch(r.headers.value('content-disposition') ?? '')?.group(1) ?? 'receipt-${widget.id.substring(0, 8)}.pdf';
-      final file = File('${(await getTemporaryDirectory()).path}/$name');
-      await file.writeAsBytes(r.data!, flush: true);
-      await OpenFilex.open(file.path, type: 'application/pdf');
-    } catch (_) {
-      if (mounted) _toast(l.receiptFailed);
-    } finally {
-      if (mounted) setState(() => _busy = false);
-    }
+    final ok = await openReceipt(ref, widget.id);
+    if (!mounted) return;
+    setState(() => _busy = false);
+    if (!ok) _toast(l.receiptFailed);
   }
 
   Future<void> _dispute() async {
@@ -248,9 +218,20 @@ class _OrderDetailScreenState extends ConsumerState<OrderDetailScreen> {
     final detail = ref.watch(orderDetailProvider(widget.id));
     final currencies = ref.watch(currenciesProvider).value;
     final addresses = ref.watch(addressesProvider);
+    final fullId = (detail.valueOrNull?['id'] as String?) ?? widget.id;
+    final shortId = fullId.length >= 8 ? fullId.substring(0, 8).toUpperCase() : fullId;
+    final headerStatus = detail.valueOrNull?['status'] as String?;
 
     return Scaffold(
-      appBar: AppBar(title: Text(l.tabOrders)),
+      appBar: AppBar(
+        title: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Text(l.orderScreenTitle),
+          Text('#$shortId', style: monoStyle(size: 13, color: AppColors.muted)),
+        ]),
+        actions: [
+          if (headerStatus != null) Padding(padding: const EdgeInsets.only(right: 16), child: Center(child: StatusChip(orderStatusLabel(l, headerStatus), orderTone(headerStatus)))),
+        ],
+      ),
       body: detail.when(
         loading: () => const Center(child: CircularProgressIndicator()),
         error: (_, __) => Center(child: TextButton(onPressed: _refresh, child: Text(l.retry))),
@@ -261,82 +242,163 @@ class _OrderDetailScreenState extends ConsumerState<OrderDetailScreen> {
           final total = formatMinor('${o['buyerTotalMinor']}', cur, exponentFor(currencies, cur));
           final addr = o['shippingAddress'] as Map?;
           final live = ['PAID', 'SHIPPED', 'DELIVERED'].contains(status);
+          final history = [for (final h in o['history'] as List) Map<String, dynamic>.from(h as Map)];
+          final evidence = [for (final e in o['evidence'] as List) Map<String, dynamic>.from(e as Map)];
+          final photos = [for (final e in evidence) if (e['photoUrl'] != null) e['photoUrl'] as String];
+          // Each tracking update as one line: carrier, number and note, whichever were given.
+          final tracking = [
+            for (final e in evidence)
+              if ([e['carrier'], e['trackingNumber'], e['note']].any((x) => x != null && '$x'.isNotEmpty)) [e['carrier'], e['trackingNumber'], e['note']].where((x) => x != null && '$x'.isNotEmpty).join(' · '),
+          ];
+          final addressList = addresses.valueOrNull ?? const <Json>[];
+          final chosenAddress = _addressId ?? (addressList.isEmpty ? null : addressList.firstWhere((a) => a['isDefault'] == true, orElse: () => addressList.first)['id'] as String);
+
+          Widget escrow(String title, String body) => Container(
+                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+                decoration: BoxDecoration(color: AppColors.tint, borderRadius: BorderRadius.circular(12)),
+                child: Row(children: [
+                  const Icon(Icons.verified_user_outlined, color: AppColors.primaryDark),
+                  const SizedBox(width: 12),
+                  Expanded(child: Text.rich(TextSpan(style: const TextStyle(fontSize: 14, height: 1.4, color: AppColors.primaryDark), children: [TextSpan(text: '$title ', style: const TextStyle(fontWeight: FontWeight.w700)), TextSpan(text: body)]))),
+                ]),
+              );
+
           return RefreshIndicator(
             onRefresh: () async => _refresh(),
-            child: ListView(padding: const EdgeInsets.all(16), children: [
-              Text(o['title'] as String? ?? '', style: Theme.of(context).textTheme.titleLarge),
-              const SizedBox(height: 4),
-              Wrap(spacing: 8, children: [Chip(label: Text(orderStatusLabel(l, status))), Chip(label: Text(total))]),
-              if (o['escrowFrozen'] == true || status == 'DISPUTED')
-                Card(color: Theme.of(context).colorScheme.errorContainer, child: Padding(padding: const EdgeInsets.all(12), child: Text(l.disputeBanner))),
+            child: ListView(padding: const EdgeInsets.all(16), physics: const AlwaysScrollableScrollPhysics(), children: [
+              if (o['escrowFrozen'] == true || status == 'DISPUTED') ...[Banner12(l.disputeBanner, tone: Tone.bad), const SizedBox(height: 12)],
 
-              // ---- Buyer ----
+              // ---- Buyer: checkout (design BA-11) ----
               if (buyer && status == 'AWAITING_PAYMENT') ...[
+                PCard(
+                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    Text(o['title'] as String? ?? '', style: Theme.of(context).textTheme.titleMedium),
+                    const Divider(height: 24),
+                    Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
+                      Text(l.toPay, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 17)),
+                      Text(total, style: monoStyle(size: 17, weight: FontWeight.w700)),
+                    ]),
+                  ]),
+                ),
                 const SizedBox(height: 12),
+                escrow(l.checkoutEscrowTitle, l.checkoutEscrowBody),
+                const SizedBox(height: 16),
                 addresses.when(
                   loading: () => const LinearProgressIndicator(),
                   error: (_, __) => TextButton(onPressed: () => ref.invalidate(addressesProvider), child: Text(l.retry)),
                   data: (list) => list.isEmpty
-                      ? Text(l.addAddressFirst)
-                      : DropdownButtonFormField<String>(
-                          initialValue: _addressId ?? (list.firstWhere((a) => a['isDefault'] == true, orElse: () => list.first)['id'] as String),
-                          decoration: InputDecoration(labelText: l.chooseAddress),
-                          items: [for (final a in list) DropdownMenuItem(value: a['id'] as String, child: Text('${a['label']} · ${a['city']}'))],
-                          onChanged: (v) => setState(() => _addressId = v),
-                        ),
+                      ? Banner12(l.addAddressFirst, tone: Tone.warn)
+                      : Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                          Text(l.chooseAddress, style: Theme.of(context).textTheme.labelMedium),
+                          const SizedBox(height: 8),
+                          Wrap(spacing: 8, runSpacing: 8, children: [
+                            for (final a in list) Pill(label: '${a['label']} · ${a['city']}', selected: chosenAddress == a['id'], onTap: () => setState(() => _addressId = a['id'] as String)),
+                          ]),
+                        ]),
                 ),
-                const SizedBox(height: 8),
+                const SizedBox(height: 16),
                 FilledButton(
-                  onPressed: _busy || (addresses.value?.isEmpty ?? true) ? null : () {
-                    _addressId ??= (addresses.value!.firstWhere((a) => a['isDefault'] == true, orElse: () => addresses.value!.first)['id'] as String);
+                  onPressed: _busy || chosenAddress == null ? null : () {
+                    _addressId = chosenAddress;
                     _pay();
                   },
                   child: Text('${l.payNow} · $total'),
                 ),
-                Text(l.paymentHint, style: Theme.of(context).textTheme.bodySmall),
+                const SizedBox(height: 6),
+                Text(l.paymentHint, style: const TextStyle(fontSize: 13, color: AppColors.muted)),
+                const SizedBox(height: 16),
               ],
+
+              // ---- Buyer: payment confirmed, funds in escrow ----
+              if (buyer && status == 'PAID') ...[Banner12('${l.paymentConfirmedTitle}. ${l.paymentConfirmedBody}'), const SizedBox(height: 12)],
+              if (buyer && live) ...[escrow(l.escrowHeldTitle, l.escrowHeldBody), const SizedBox(height: 12)],
+
+              OrderTimeline(status: status, history: history),
+
               if (buyer && (status == 'PAID' || status == 'SHIPPED')) ...[
                 const SizedBox(height: 12),
-                Card(
-                  child: Padding(
-                    padding: const EdgeInsets.all(14),
-                    child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                      Text(l.deliveryCode, style: Theme.of(context).textTheme.titleSmall),
-                      Text(l.deliveryCodeHint, style: Theme.of(context).textTheme.bodySmall),
-                      const SizedBox(height: 8),
-                      _code == null
-                          ? OutlinedButton(onPressed: _busy ? null : _showCode, child: Text(l.showCode))
-                          : Row(children: [
-                              Text(_code!, style: Theme.of(context).textTheme.headlineMedium?.copyWith(letterSpacing: 4)),
-                              // No copy button: anything on the clipboard can be read by other apps (MASVS-STORAGE-2).
-                            ]),
-                    ]),
-                  ),
+                PCard(
+                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    Text(l.deliveryCode, style: Theme.of(context).textTheme.titleSmall),
+                    Text(l.deliveryCodeHint, style: const TextStyle(fontSize: 14, color: AppColors.muted)),
+                    const SizedBox(height: 8),
+                    _code == null
+                        ? OutlinedButton(onPressed: _busy ? null : _showCode, style: OutlinedButton.styleFrom(minimumSize: const Size.fromHeight(44)), child: Text(l.showCode))
+                        // No copy button: anything on the clipboard can be read by other apps (MASVS-STORAGE-2).
+                        : Text(_code!, style: monoStyle(size: 28, weight: FontWeight.w700).copyWith(letterSpacing: 6)),
+                  ]),
                 ),
               ],
-              if (buyer && status == 'SHIPPED')
-                FilledButton(
+
+              // ---- Evidence from the provider ----
+              if (photos.isNotEmpty || tracking.isNotEmpty) ...[
+                const SizedBox(height: 16),
+                Eyebrow(l.evidenceFromProvider),
+                const SizedBox(height: 8),
+                if (photos.isNotEmpty)
+                  GridView.count(
+                    crossAxisCount: 3,
+                    shrinkWrap: true,
+                    physics: const NeverScrollableScrollPhysics(),
+                    mainAxisSpacing: 8,
+                    crossAxisSpacing: 8,
+                    children: [for (final url in photos) ClipRRect(borderRadius: BorderRadius.circular(12), child: Image.network(url, fit: BoxFit.cover))],
+                  ),
+                for (final t in tracking)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 8),
+                    child: Row(crossAxisAlignment: CrossAxisAlignment.start, mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
+                      Text(l.trackingReference, style: const TextStyle(fontSize: 14, color: AppColors.muted)),
+                      const SizedBox(width: 12),
+                      Flexible(child: Text(t, textAlign: TextAlign.end, style: monoStyle(size: 14))),
+                    ]),
+                  ),
+              ],
+
+              // ---- Buyer: confirm receipt and report an issue ----
+              if (buyer && (status == 'PAID' || status == 'SHIPPED' || status == 'DELIVERED')) ...[
+                const SizedBox(height: 16),
+                if (status == 'DELIVERED')
+                  FilledButton(
+                    onPressed: _busy ? null : () async {
+                      if (await _confirm(l.confirmComplete)) await _run((dio) => dio.post('/orders/${widget.id}/complete', options: idempotent()));
+                    },
+                    child: Text(l.confirmComplete),
+                  )
+                else ...[
+                  FilledButton(
+                    onPressed: status == 'SHIPPED' && !_busy
+                        ? () async {
+                            if (await _confirm(l.confirmReceived)) await _run((dio) => dio.post('/orders/${widget.id}/deliver', data: {}, options: idempotent()));
+                          }
+                        : null,
+                    child: Text(l.confirmReceived),
+                  ),
+                  if (status == 'PAID') Padding(padding: const EdgeInsets.only(top: 6), child: Text(l.confirmReceiptHint, style: const TextStyle(fontSize: 13, color: AppColors.muted))),
+                ],
+              ],
+              if (buyer && live) ...[
+                const SizedBox(height: 12),
+                OutlinedButton(
                   onPressed: _busy ? null : () async {
-                    if (await _confirm(l.confirmReceived)) await _run((dio) => dio.post('/orders/${widget.id}/deliver', data: {}, options: idempotent()));
+                    final reported = await Navigator.of(context).push<bool>(MaterialPageRoute(builder: (_) => IssueScreen(orderId: widget.id)));
+                    if (reported == true) _refresh();
                   },
-                  child: Text(l.confirmReceived),
+                  style: OutlinedButton.styleFrom(foregroundColor: AppColors.error, side: const BorderSide(color: AppColors.error, width: 2)),
+                  child: Text(l.reportAnIssue),
                 ),
-              if (buyer && status == 'DELIVERED')
-                FilledButton(
-                  onPressed: _busy ? null : () async {
-                    if (await _confirm(l.confirmComplete)) await _run((dio) => dio.post('/orders/${widget.id}/complete', options: idempotent()));
-                  },
-                  child: Text(l.confirmComplete),
-                ),
+              ],
 
               // ---- Provider ----
               if (!buyer && addr != null) ...[
-                const SizedBox(height: 12),
-                Text(l.shippingTo, style: Theme.of(context).textTheme.titleSmall),
-                Text([addr['recipient'], addr['phone'], addr['line1'], addr['line2'], addr['city'], addr['region'], addr['postalCode'], addr['countryCode']].where((e) => e != null && '$e'.isNotEmpty).join('\n')),
+                const SizedBox(height: 16),
+                Eyebrow(l.shippingTo),
+                const SizedBox(height: 8),
+                PCard(child: Text([addr['recipient'], addr['phone'], addr['line1'], addr['line2'], addr['city'], addr['region'], addr['postalCode'], addr['countryCode']].where((e) => e != null && '$e'.isNotEmpty).join('\n'))),
               ],
-              if (!buyer && status == 'PAID') FilledButton(onPressed: _busy ? null : _ship, child: Text(l.markShipped)),
+              if (!buyer && status == 'PAID') ...[const SizedBox(height: 16), FilledButton(onPressed: _busy ? null : _ship, child: Text(l.markShipped))],
               if (!buyer && status == 'SHIPPED') ...[
+                const SizedBox(height: 16),
                 OutlinedButton(
                   onPressed: _busy ? null : () async {
                     final note = await _ask(l.addTrackingUpdate, l.trackingNote, minLength: 2, maxLength: 300);
@@ -344,6 +406,7 @@ class _OrderDetailScreenState extends ConsumerState<OrderDetailScreen> {
                   },
                   child: Text(l.addTrackingUpdate),
                 ),
+                const SizedBox(height: 10),
                 FilledButton(
                   onPressed: _busy ? null : () async {
                     final code = await _ask(l.enterDeliveryCode, l.deliveryCode, minLength: 6, numeric: true, maxLength: 6);
@@ -352,6 +415,7 @@ class _OrderDetailScreenState extends ConsumerState<OrderDetailScreen> {
                   child: Text(l.enterDeliveryCode),
                 ),
               ],
+              if (!buyer && live) TextButton(onPressed: _busy ? null : _dispute, child: Text(l.reportProblem)),
 
               // ---- Both ----
               if (status == 'AWAITING_PAYMENT' || status == 'PAID')
@@ -361,9 +425,9 @@ class _OrderDetailScreenState extends ConsumerState<OrderDetailScreen> {
                       await _run((dio) => dio.post('/orders/${widget.id}/cancel', data: {}, options: idempotent()));
                     }
                   },
+                  style: TextButton.styleFrom(foregroundColor: AppColors.error),
                   child: Text(l.cancelOrder),
                 ),
-              if (live) TextButton(onPressed: _busy ? null : _dispute, child: Text(l.reportProblem)),
               if (o['paidAt'] != null)
                 TextButton.icon(
                   onPressed: _busy ? null : _receipt,
@@ -372,24 +436,6 @@ class _OrderDetailScreenState extends ConsumerState<OrderDetailScreen> {
                 ),
 
               if (status == 'COMPLETED') _reviews(l, o),
-              const Divider(height: 32),
-              Text(l.timeline, style: Theme.of(context).textTheme.titleSmall),
-              for (final h in o['history'] as List)
-                ListTile(
-                  dense: true,
-                  contentPadding: EdgeInsets.zero,
-                  leading: const Icon(Icons.circle, size: 10),
-                  title: Text(orderStatusLabel(l, h['toState'] as String)),
-                  subtitle: Text('${(h['createdAt'] as String).substring(0, 16).replaceFirst('T', ' ')}${h['note'] != null ? ' · ${h['note']}' : ''}'),
-                ),
-              for (final e in o['evidence'] as List)
-                ListTile(
-                  dense: true,
-                  contentPadding: EdgeInsets.zero,
-                  leading: Icon(e['kind'] == 'TRACKING' ? Icons.local_shipping_outlined : Icons.inventory_2_outlined),
-                  title: Text([e['carrier'], e['trackingNumber'], e['note']].where((x) => x != null && '$x'.isNotEmpty).join(' · ')),
-                  subtitle: e['photoUrl'] != null ? Image.network(e['photoUrl'] as String, height: 90, alignment: Alignment.centerLeft) : null,
-                ),
             ]),
           );
         },

@@ -2,7 +2,6 @@ import 'package:dio/dio.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/api/api_client.dart';
 import '../../core/api/token_store.dart';
-import '../../core/auth/flavor.dart';
 import '../../core/auth/role.dart';
 
 final tokenStoreProvider = Provider((_) => TokenStore());
@@ -36,7 +35,7 @@ class AuthController extends Notifier<AuthState> {
     state = AuthState(role: Role.parse(t?.role), loading: false);
   }
 
-  /// Throws if credentials are wrong or the account is not a mobile-app role.
+  /// Throws if credentials are wrong, the account is not verified yet, or it is not a mobile-app role (admins).
   Future<void> signIn(String identifier, String password) async {
     final store = ref.read(tokenStoreProvider);
     final res = await ref.read(dioProvider).post('/auth/login', data: {
@@ -46,15 +45,6 @@ class AuthController extends Notifier<AuthState> {
     });
     final role = Role.parse(res.data['role'] as String?);
     if (role == null) throw StateError('unsupported role');
-    if (!roleAllowedInFlavor(role, currentFlavor)) {
-      // Signing in worked on the server, so end that session rather than leave it open, and keep nothing locally.
-      try {
-        await ref.read(dioProvider).post('/auth/logout', options: Options(headers: {'Authorization': 'Bearer ${res.data['accessToken']}'}));
-      } on DioException {
-        // the session expires on its own; the account is still kept out of this app
-      }
-      throw WrongAppException(currentFlavor!);
-    }
     await store.write(Tokens(
       access: res.data['accessToken'] as String,
       refresh: res.data['refreshToken'] as String,
@@ -62,6 +52,36 @@ class AuthController extends Notifier<AuthState> {
     ));
     state = AuthState(role: role, loading: false, epoch: state.epoch + 1);
   }
+
+  /// Creates the account; the server sends a 6-digit code to [identifier] (an email address or a phone number in E.164).
+  /// Throws a DioException: 409 when the account exists, 400 when the details are not accepted.
+  Future<void> register({required String identifier, required String password, required Role role}) async {
+    await ref.read(dioProvider).post('/auth/register', data: {
+      if (identifier.contains('@')) 'email': identifier else 'phone': identifier,
+      'password': password,
+      'role': role.wire,
+      'acceptTerms': true,
+      'device': 'mobile',
+    });
+  }
+
+  /// Asks for a fresh code. Returns how many seconds to wait before asking again.
+  Future<int> resendCode(String identifier) async {
+    final r = await ref.read(dioProvider).post('/auth/resend-otp', data: {'identifier': identifier});
+    return (r.data['retryAfterSeconds'] as num?)?.toInt() ?? 60;
+  }
+
+  /// Confirms the code. Throws a DioException (400) when it is wrong or expired.
+  Future<void> verifyCode(String identifier, String code) async {
+    await ref.read(dioProvider).post('/auth/verify-otp', data: {'identifier': identifier, 'code': code});
+  }
+
+  /// Sends a reset code to the contact. The server answers the same whether or not an account exists.
+  Future<void> forgotPassword(String identifier) => ref.read(dioProvider).post('/auth/forgot-password', data: {'identifier': identifier});
+
+  /// Sets a new password with the code that was sent. Throws a DioException (400 wrong or expired code, 429 too many tries).
+  Future<void> resetPassword({required String identifier, required String code, required String newPassword}) =>
+      ref.read(dioProvider).post('/auth/reset-password', data: {'identifier': identifier, 'code': code, 'newPassword': newPassword});
 
   Future<void> signOut() async {
     try {

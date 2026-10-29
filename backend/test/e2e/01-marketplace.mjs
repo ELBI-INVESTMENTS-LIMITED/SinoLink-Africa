@@ -75,6 +75,41 @@ export default async function run() {
   check('buyer compares quotation', cmp.status === 200 && cmp.body.length === 1 && cmp.body[0].providerName === 'Shenzhen Solar', JSON.stringify(cmp.body));
   const qid = cmp.body[0].id;
 
+  // --- the buyer's other options on a quotation: ask for changes, or turn it down (FR-QUO-05) ---
+  const rq3 = await call('POST', '/requests', { token: B.token, body: { title: 'Changes and rejection', description: 'A request used to try asking for changes', quantity: 2, currency: 'USD', destinationCountry: 'KE' } });
+  await call('POST', `/requests/${rq3.body.id}/publish`, { token: B.token, idem: true });
+  await eventually(async () => (await call('GET', '/inbox', { token: S.token })).body.items?.some((i) => i.requestId === rq3.body.id || i.request?.id === rq3.body.id));
+  const quoteBody = { currency: 'USD', itemMinor: '5000', shippingMinor: '1000', otherMinor: '0', leadTimeDays: 10, validUntil: new Date(Date.now() + 5 * 864e5).toISOString() };
+  const q3 = await call('POST', `/inbox/${rq3.body.id}/quotation`, { token: S.token, idem: true, body: quoteBody });
+  check('provider quotes the extra request', q3.status === 201 && q3.body.version === 1, JSON.stringify(q3.body));
+  const q3id = (await call('GET', `/requests/${rq3.body.id}/quotations`, { token: B.token })).body[0].id;
+  check('a comment is required to ask for changes', (await call('POST', `/quotations/${q3id}/request-changes`, { token: B.token, idem: true, body: { version: 1, comment: 'x' } })).status === 400);
+  check('an individual provider cannot ask for changes on a quotation', (await call('POST', `/quotations/${q3id}/request-changes`, { token: S.token, idem: true, body: { version: 1, comment: 'I should not be able to' } })).status === 403);
+  const ask = await call('POST', `/quotations/${q3id}/request-changes`, { token: B.token, idem: true, body: { version: 1, comment: 'Please include a pre-shipment inspection.' } });
+  check('the buyer asks for changes', ask.status === 200 && ask.body.status === 'SUBMITTED', JSON.stringify(ask.body));
+  const again3 = await call('POST', `/quotations/${q3id}/request-changes`, { token: B.token, idem: true, body: { version: 1, comment: 'Asking a second time' } });
+  check('asking twice for the same version is refused', again3.status === 409 && again3.body.error.code === 'CHANGES_ALREADY_REQUESTED', JSON.stringify(again3.body));
+  const withAsk = await call('GET', `/requests/${rq3.body.id}/quotations`, { token: B.token });
+  check('the comparison shows the open change request', withAsk.body[0].changeRequest?.comment === 'Please include a pre-shipment inspection.', JSON.stringify(withAsk.body[0]));
+  const mine3 = await call('GET', '/quotations/mine', { token: S.token });
+  const mineQ3 = mine3.body.find((q) => q.id === q3id);
+  check('the provider reads the comment on their quotation', mineQ3?.feedback?.[0]?.kind === 'CHANGES_REQUESTED' && mineQ3.feedback[0].comment === 'Please include a pre-shipment inspection.', JSON.stringify(mineQ3?.feedback));
+  await eventually(() => Number(sql(`SELECT count(*) FROM "Notification" WHERE type='quotation.changes_requested'`)) >= 1);
+  check('the provider was notified of the request', Number(sql(`SELECT count(*) FROM "Notification" WHERE type='quotation.changes_requested'`)) >= 1);
+  const revised = await call('POST', `/inbox/${rq3.body.id}/quotation`, { token: S.token, idem: true, body: { ...quoteBody, itemMinor: '5500', note: 'Inspection included' } });
+  check('the provider answers with a new version', revised.status === 201 && revised.body.version === 2, JSON.stringify(revised.body));
+  const answered = await call('GET', `/requests/${rq3.body.id}/quotations`, { token: B.token });
+  check('the change request is closed by the new version', answered.body[0].version === 2 && answered.body[0].changeRequest === null, JSON.stringify(answered.body[0]));
+  check('rejecting terms the buyer has not seen is refused', (await call('POST', `/quotations/${q3id}/reject`, { token: B.token, idem: true, body: { version: 1, comment: 'Not what I read' } })).status === 409);
+  const rej = await call('POST', `/quotations/${q3id}/reject`, { token: B.token, idem: true, body: { version: 2, comment: 'Lead time is too long for us.' } });
+  check('the buyer rejects the quotation with a reason', rej.status === 200 && rej.body.status === 'REJECTED', JSON.stringify(rej.body));
+  const afterRej = await call('GET', '/quotations/mine', { token: S.token });
+  const rejQ3 = afterRej.body.find((q) => q.id === q3id);
+  check('the provider sees it was rejected, and why', rejQ3?.status === 'REJECTED' && rejQ3.feedback?.[0]?.kind === 'REJECTION' && rejQ3.feedback[0].comment === 'Lead time is too long for us.', JSON.stringify(rejQ3));
+  check('a rejected quotation cannot be revised', (await call('POST', `/inbox/${rq3.body.id}/quotation`, { token: S.token, idem: true, body: quoteBody })).status === 409);
+  check('a rejected quotation cannot be accepted', (await call('POST', `/quotations/${q3id}/accept`, { token: B.token, idem: true, body: { version: 2 } })).status === 409);
+  check('a rejected quotation leaves the comparison', (await call('GET', `/requests/${rq3.body.id}/quotations`, { token: B.token })).body.length === 0);
+
   // --- messaging ---
   const th = await call('POST', '/threads', { token: B.token, body: { requestId: reqId, providerId: S.id } });
   check('open thread', th.status === 200, JSON.stringify(th.body));

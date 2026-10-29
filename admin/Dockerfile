@@ -14,6 +14,7 @@ ENV API_UPSTREAM=api:3000 DNS_RESOLVER=127.0.0.11
 USER root
 RUN apk upgrade --no-cache
 USER 101
+COPY --chmod=755 05-resolver.envsh /docker-entrypoint.d/05-resolver.envsh
 COPY security-headers.conf /etc/nginx/security-headers.conf
 COPY nginx.conf.template /etc/nginx/templates/default.conf.template
 COPY --from=build /app/dist /usr/share/nginx/html

@@ -31,3 +31,14 @@ dev_dependencies:
 flutter:
   uses-material-design: true
   generate: true
+  # Variable fonts from the approved design (SIL Open Font Licence, licence files beside them).
+  fonts:
+    - family: BricolageGrotesque
+      fonts:
+        - asset: assets/fonts/BricolageGrotesque.ttf
+    - family: InstrumentSans
+      fonts:
+        - asset: assets/fonts/InstrumentSans.ttf
+    - family: JetBrainsMono
+      fonts:
+        - asset: assets/fonts/JetBrainsMono.ttf
