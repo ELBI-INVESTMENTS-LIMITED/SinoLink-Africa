@@ -5,7 +5,7 @@ import { IsIn, IsInt, IsOptional, IsString, IsUUID, Length, Max, Min } from 'cla
 import { JwtGuard, Roles } from '../auth/jwt.guard';
 import { Idempotent } from '../common/idempotency.interceptor';
 import { PageQuery } from '../common/pagination';
-import { DisputesService } from '../disputes/disputes.service';
+import { DISPUTE_CATEGORIES, DisputeCategory, DisputesService } from '../disputes/disputes.service';
 import { MAX_EVIDENCE_BYTES, OrdersService } from './orders.service';
 
 class PayDto {
@@ -35,6 +35,7 @@ class DeliverDto {
 
 class ReasonDto {
   @IsString() @Length(10, 2000) reason: string;
+  @IsOptional() @IsIn(DISPUTE_CATEGORIES) category?: DisputeCategory;
 }
 
 class CancelDto {
@@ -132,9 +133,14 @@ export class OrdersController {
     return this.orders.cancel(req.user.sub, id, dto.reason);
   }
 
+  @Get(':id/dispute')
+  disputeOf(@Req() req: any, @Param('id') id: string) {
+    return this.disputes.forOrder(req.user.sub, id);
+  }
+
   @Post(':id/dispute')
   @Idempotent()
   dispute(@Req() req: any, @Param('id') id: string, @Body() dto: ReasonDto) {
-    return this.disputes.open(req.user.sub, id, dto.reason);
+    return this.disputes.open(req.user.sub, id, dto.reason, dto.category);
   }
 }

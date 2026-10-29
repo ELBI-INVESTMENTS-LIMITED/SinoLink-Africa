@@ -1,6 +1,7 @@
 import 'reflect-metadata';
 import { AdminController } from '../admin/admin.controller';
 import { KycController } from '../kyc/kyc.controller';
+import { DisputesController } from '../disputes/disputes.controller';
 import { DisputesAdminController } from '../disputes/disputes-admin.controller';
 import { MessagingController } from '../messaging/messaging.controller';
 import { ReportsController } from '../reports/reports.controller';
@@ -100,7 +101,15 @@ describe('role-by-endpoint matrix', () => {
       'POST /orders/:id/deliver': BOTH,
       'POST /orders/:id/complete': BUYER,
       'POST /orders/:id/cancel': BOTH,
+      'GET /orders/:id/dispute': BOTH,
       'POST /orders/:id/dispute': BOTH,
+    });
+  });
+
+  it('only the two sides of an order answer a dispute', () => {
+    expect(matrix(DisputesController)).toEqual({
+      'POST /disputes/:id/respond': [...BUYER, ...SOURCING_PROVIDER],
+      'POST /disputes/:id/evidence/upload-url': [...BUYER, ...SOURCING_PROVIDER],
     });
   });
 
@@ -125,7 +134,7 @@ describe('role-by-endpoint matrix', () => {
   });
 
   it('no handler on either controller is left without roles', () => {
-    for (const ctrl of [AdminController, KycController, RequestsController, InboxController, QuotationsController, MessagingController, OrdersController, DisputesAdminController, PayoutsAdminController, ReportsController])
+    for (const ctrl of [AdminController, KycController, RequestsController, InboxController, QuotationsController, MessagingController, OrdersController, DisputesController, DisputesAdminController, PayoutsAdminController, ReportsController])
       for (const roles of Object.values(matrix(ctrl))) expect(roles?.length).toBeGreaterThan(0);
   });
 });

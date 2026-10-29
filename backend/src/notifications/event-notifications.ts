@@ -85,6 +85,14 @@ export const RULES: Record<string, Rule> = {
       PROVIDER: same('Dispute opened', 'A dispute was opened on an order. The funds are on hold.', '已发起争议', '订单已发起争议，款项已冻结。'),
     },
   },
+  'dispute.response': {
+    category: 'ORDERS',
+    recipients: (p) => (p.authorId === p.buyerId ? provider(p) : buyer(p)),
+    copy: {
+      BUYER: same('New dispute response', 'The provider added to the dispute. Open the order to read it.', '争议有新回复', '服务商补充了争议说明，请打开订单查看。'),
+      PROVIDER: same('New dispute response', 'The buyer added to the dispute. Open the order to read it.', '争议有新回复', '买家补充了争议说明，请打开订单查看。'),
+    },
+  },
   'dispute.resolved': {
     category: 'ORDERS', recipients: both,
     copy: {

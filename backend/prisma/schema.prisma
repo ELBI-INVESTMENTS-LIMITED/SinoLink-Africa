@@ -563,6 +563,7 @@ model Dispute {
   order        Order         @relation(fields: [orderId], references: [id])
   openedBy     String
   reason       String
+  category     String        @default("OTHER") // one of DISPUTE_CATEGORIES (FR-DSP)
   status       DisputeStatus @default(OPEN)
   outcome      String? // RELEASE | REFUND
   decidedBy    String?
@@ -570,9 +571,23 @@ model Dispute {
   priorStatus  String // order status to restore context if needed
   createdAt    DateTime      @default(now())
   resolvedAt   DateTime?
+  responses    DisputeResponse[]
 
   @@index([status, createdAt])
   @@index([orderId])
+}
+
+// What each party says after a dispute is opened, with optional photo evidence. Append-only (FR-DSP-05).
+model DisputeResponse {
+  id          String   @id @default(uuid())
+  disputeId   String
+  dispute     Dispute  @relation(fields: [disputeId], references: [id], onDelete: Cascade)
+  authorId    String
+  body        String
+  storageKeys String[] @default([])
+  createdAt   DateTime @default(now())
+
+  @@index([disputeId, createdAt])
 }
 
 // Dual control (FR-PAY): a dispute outcome moves money only after a second, different admin approves it.
