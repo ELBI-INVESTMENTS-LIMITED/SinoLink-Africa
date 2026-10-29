@@ -2,6 +2,7 @@ import 'package:dio/dio.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:intl/intl.dart';
 import '../../core/secure_screen.dart';
 import 'package:url_launcher/url_launcher.dart';
 import '../../core/api/api_client.dart';
@@ -16,6 +17,7 @@ import '../../core/theme/widgets.dart';
 import 'dispute_screen.dart';
 import 'issue_screen.dart';
 import 'order_timeline.dart';
+import 'shipment_section.dart';
 import 'review_screen.dart';
 import 'orders_repository.dart';
 import 'receipt.dart';
@@ -161,16 +163,53 @@ class _OrderDetailScreenState extends ConsumerState<OrderDetailScreen> {
     final l = AppLocalizations.of(context);
     final tracking = TextEditingController();
     final carrier = TextEditingController();
+    final packages = TextEditingController();
+    final weight = TextEditingController();
+    final volume = TextEditingController();
     PlatformFile? photo;
+    String? mode;
+    DateTime? etd;
+    DateTime? eta;
+    final dayFormat = DateFormat('d MMM yyyy', Localizations.localeOf(context).toString());
+    Future<DateTime?> pickDate(BuildContext d, DateTime? current) => showDatePicker(
+          context: d,
+          initialDate: current ?? DateTime.now(),
+          firstDate: DateTime.now().subtract(const Duration(days: 30)),
+          lastDate: DateTime.now().add(const Duration(days: 730)),
+        );
     final ok = await showDialog<bool>(
       context: context,
       builder: (d) => StatefulBuilder(
         builder: (d, setD) => AlertDialog(
           title: Text(l.markShipped),
           content: SingleChildScrollView(
-            child: Column(mainAxisSize: MainAxisSize.min, children: [
+            child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
               TextField(controller: carrier, decoration: InputDecoration(labelText: l.carrier)),
               TextField(controller: tracking, decoration: InputDecoration(labelText: l.trackingNumber)),
+              const SizedBox(height: 12),
+              Text(l.shipmentTransport, style: Theme.of(d).textTheme.labelMedium),
+              const SizedBox(height: 6),
+              Wrap(spacing: 8, children: [
+                for (final m in const ['AIR', 'SEA', 'ROAD']) Pill(label: shipmentModeLabel(l, m), selected: mode == m, onTap: () => setD(() => mode = mode == m ? null : m)),
+              ]),
+              TextField(controller: packages, keyboardType: TextInputType.number, decoration: InputDecoration(labelText: l.shipmentPackages)),
+              TextField(controller: weight, keyboardType: const TextInputType.numberWithOptions(decimal: true), decoration: InputDecoration(labelText: l.shipmentWeight)),
+              TextField(controller: volume, keyboardType: const TextInputType.numberWithOptions(decimal: true), decoration: InputDecoration(labelText: l.shipmentVolume)),
+              const SizedBox(height: 8),
+              OutlinedButton(
+                onPressed: () async {
+                  final p = await pickDate(d, etd);
+                  if (p != null) setD(() => etd = p);
+                },
+                child: Text(etd == null ? l.shipmentDeparture : '${l.shipmentDeparture}: ${dayFormat.format(etd!)}'),
+              ),
+              OutlinedButton(
+                onPressed: () async {
+                  final p = await pickDate(d, eta);
+                  if (p != null) setD(() => eta = p);
+                },
+                child: Text(eta == null ? l.shipmentArrival : '${l.shipmentArrival}: ${dayFormat.format(eta!)}'),
+              ),
               const SizedBox(height: 12),
               OutlinedButton.icon(
                 icon: const Icon(Icons.add_a_photo_outlined),
@@ -192,19 +231,80 @@ class _OrderDetailScreenState extends ConsumerState<OrderDetailScreen> {
       ),
     );
     if (ok != true) return;
+    final count = int.tryParse(packages.text.trim());
+    final kg = double.tryParse(weight.text.trim().replaceAll(',', '.'));
+    final cbm = double.tryParse(volume.text.trim().replaceAll(',', '.'));
     await _run((dio) async {
-      String? key;
-      final f = photo;
-      if (f != null && f.bytes != null) {
-        final type = contentTypeFor(f.name);
-        if (type == null) throw DioException(requestOptions: RequestOptions(), message: 'unsupported photo');
-        final r = await dio.post('/orders/${widget.id}/evidence/upload-url', data: {'contentType': type, 'sizeBytes': f.size});
-        await uploadPresigned(upload: Map<String, dynamic>.from(r.data['upload'] as Map), bytes: f.bytes!, filename: f.name, contentType: type);
-        key = r.data['key'] as String;
-      }
+      final key = await _uploadEvidence(dio, photo);
       return dio.post('/orders/${widget.id}/ship', options: idempotent(), data: {
         if (carrier.text.trim().isNotEmpty) 'carrier': carrier.text.trim(),
         if (tracking.text.trim().isNotEmpty) 'trackingNumber': tracking.text.trim(),
+        if (key != null) 'evidenceKey': key,
+        if (mode != null) 'mode': mode,
+        if (count != null && count > 0) 'packages': count,
+        if (kg != null && kg >= 0) 'weightKg': double.parse(kg.toStringAsFixed(2)),
+        if (cbm != null && cbm >= 0) 'volumeCbm': double.parse(cbm.toStringAsFixed(3)),
+        if (etd != null) 'etd': etd!.toUtc().toIso8601String(),
+        if (eta != null) 'eta': eta!.toUtc().toIso8601String(),
+      });
+    });
+  }
+
+  /// Sends a chosen photo straight to storage and returns the key the order will refer to, or null when none was chosen.
+  Future<String?> _uploadEvidence(Dio dio, PlatformFile? f) async {
+    if (f == null || f.bytes == null) return null;
+    final type = contentTypeFor(f.name);
+    if (type == null) throw DioException(requestOptions: RequestOptions(), message: 'unsupported photo');
+    final r = await dio.post('/orders/${widget.id}/evidence/upload-url', data: {'contentType': type, 'sizeBytes': f.size});
+    await uploadPresigned(upload: Map<String, dynamic>.from(r.data['upload'] as Map), bytes: f.bytes!, filename: f.name, contentType: type);
+    return r.data['key'] as String;
+  }
+
+  /// A tracking step (FR-LOG-02): where the parcel is now, a note, and optionally a photo such as the waybill.
+  Future<void> _track() async {
+    final l = AppLocalizations.of(context);
+    final note = TextEditingController();
+    final location = TextEditingController();
+    var status = 'IN_TRANSIT';
+    PlatformFile? photo;
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (d) => StatefulBuilder(
+        builder: (d, setD) => AlertDialog(
+          title: Text(l.addTrackingUpdate),
+          content: SingleChildScrollView(
+            child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text(l.shipmentWhereNow, style: Theme.of(d).textTheme.labelMedium),
+              const SizedBox(height: 6),
+              Wrap(spacing: 8, runSpacing: 8, children: [
+                for (final s in trackingStatuses) Pill(label: shipmentStatusLabel(l, s), selected: status == s, onTap: () => setD(() => status = s)),
+              ]),
+              TextField(controller: location, maxLength: 100, decoration: InputDecoration(labelText: l.shipmentLocation)),
+              TextField(controller: note, maxLength: 300, maxLines: 3, decoration: InputDecoration(labelText: l.trackingNote), onChanged: (_) => setD(() {})),
+              OutlinedButton.icon(
+                icon: const Icon(Icons.add_a_photo_outlined),
+                label: Text(photo == null ? l.addPhoto : photo!.name, overflow: TextOverflow.ellipsis),
+                onPressed: () async {
+                  final res = await FilePicker.pickFiles(type: FileType.image, withData: true);
+                  if (res != null) setD(() => photo = res.files.single);
+                },
+              ),
+            ]),
+          ),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(d, false), child: Text(l.cancel)),
+            FilledButton(onPressed: note.text.trim().length >= 2 ? () => Navigator.pop(d, true) : null, child: Text(l.submit)),
+          ],
+        ),
+      ),
+    );
+    if (ok != true) return;
+    await _run((dio) async {
+      final key = await _uploadEvidence(dio, photo);
+      return dio.post('/orders/${widget.id}/tracking', data: {
+        'note': note.text.trim(),
+        'status': status,
+        if (location.text.trim().isNotEmpty) 'location': location.text.trim(),
         if (key != null) 'evidenceKey': key,
       });
     });
@@ -245,9 +345,13 @@ class _OrderDetailScreenState extends ConsumerState<OrderDetailScreen> {
           final live = ['PAID', 'SHIPPED', 'DELIVERED'].contains(status);
           final history = [for (final h in o['history'] as List) Map<String, dynamic>.from(h as Map)];
           final evidence = [for (final e in o['evidence'] as List) Map<String, dynamic>.from(e as Map)];
-          final photos = [for (final e in evidence) if (e['photoUrl'] != null) e['photoUrl'] as String];
+          final shipment = o['shipment'] == null ? null : Map<String, dynamic>.from(o['shipment'] as Map);
+          // With a shipment record its timeline carries the photos and every step; the plain evidence rows are only
+          // shown for orders shipped before shipment records existed.
+          final photos = [if (shipment == null) for (final e in evidence) if (e['photoUrl'] != null) e['photoUrl'] as String];
           // Each tracking update as one line: carrier, number and note, whichever were given.
           final tracking = [
+            if (shipment == null)
             for (final e in evidence)
               if ([e['carrier'], e['trackingNumber'], e['note']].any((x) => x != null && '$x'.isNotEmpty)) [e['carrier'], e['trackingNumber'], e['note']].where((x) => x != null && '$x'.isNotEmpty).join(' · '),
           ];
@@ -336,6 +440,9 @@ class _OrderDetailScreenState extends ConsumerState<OrderDetailScreen> {
                 ),
               ],
 
+              // ---- The shipment and its timeline (FR-LOG-03) ----
+              if (shipment != null) ...[const SizedBox(height: 16), ShipmentSection(shipment: shipment)],
+
               // ---- Evidence from the provider ----
               if (photos.isNotEmpty || tracking.isNotEmpty) ...[
                 const SizedBox(height: 16),
@@ -405,13 +512,7 @@ class _OrderDetailScreenState extends ConsumerState<OrderDetailScreen> {
               if (!buyer && status == 'PAID') ...[const SizedBox(height: 16), FilledButton(onPressed: _busy ? null : _ship, child: Text(l.markShipped))],
               if (!buyer && status == 'SHIPPED') ...[
                 const SizedBox(height: 16),
-                OutlinedButton(
-                  onPressed: _busy ? null : () async {
-                    final note = await _ask(l.addTrackingUpdate, l.trackingNote, minLength: 2, maxLength: 300);
-                    if (note != null) await _run((dio) => dio.post('/orders/${widget.id}/tracking', data: {'note': note}));
-                  },
-                  child: Text(l.addTrackingUpdate),
-                ),
+                OutlinedButton(onPressed: _busy ? null : _track, child: Text(l.addTrackingUpdate)),
                 const SizedBox(height: 10),
                 FilledButton(
                   onPressed: _busy ? null : () async {

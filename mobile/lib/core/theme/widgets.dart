@@ -206,7 +206,8 @@ class Pill extends StatelessWidget {
                 padding: const EdgeInsets.symmetric(horizontal: 14),
                 child: Row(mainAxisSize: MainAxisSize.min, children: [
                   if (selected) ...[const Icon(Icons.check, size: 18, color: AppColors.primaryDark), const SizedBox(width: 6)],
-                  Text(label, style: TextStyle(fontSize: 15, fontWeight: selected ? FontWeight.w600 : FontWeight.w500, color: selected ? AppColors.primaryDark : AppColors.text, fontFamily: 'InstrumentSans')),
+                  // Flexible: a long label (or a large text size) wraps inside the pill instead of overflowing it.
+                  Flexible(child: Padding(padding: const EdgeInsets.symmetric(vertical: 10), child: Text(label, style: TextStyle(fontSize: 15, fontWeight: selected ? FontWeight.w600 : FontWeight.w500, color: selected ? AppColors.primaryDark : AppColors.text, fontFamily: 'InstrumentSans')))),
                 ]),
               ),
             ),
