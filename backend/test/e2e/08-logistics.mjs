@@ -8,9 +8,12 @@ const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR
 const pw = 'correct-horse-battery';
 
 // Asks for an upload link, then really uploads a tiny PNG to it. Returns the key the API will accept.
+// Files can only be stored and read back when the API runs with STORAGE_DRIVER=local; against S3 (as in CI, which has no
+// bucket) the link is still issued but nothing is uploaded, and the steps that need a stored photo are left out.
 async function uploadPhoto(token, route) {
   const r = await call('POST', route, { token, body: { contentType: 'image/png', sizeBytes: PNG.length } });
   if (r.status !== 200 && r.status !== 201) return { status: r.status, body: r.body };
+  if (!String(r.body.upload.url).includes('/dev-storage/')) return { status: r.status, key: r.body.key, uploaded: false, local: false };
   const form = new FormData();
   for (const [k, v] of Object.entries(r.body.upload.fields)) form.append(k, v);
   form.append('file', new Blob([PNG], { type: 'image/png' }), 'a.png');
@@ -173,8 +176,9 @@ export default async function run() {
   const t1 = await call('POST', `/logistics/jobs/${O1}/tracking`, { token: L1.token, body: { note: 'Loaded on the vessel', location: 'Shenzhen', status: 'IN_TRANSIT' } });
   check('the partner posts the first step', t1.status === 204, JSON.stringify(t1.body));
   const photo = await uploadPhoto(L1.token, `/logistics/jobs/${O1}/evidence/upload-url`);
-  check('the partner uploads a waybill photo', photo.uploaded === true && photo.key?.startsWith(`orders/${O1}/`), JSON.stringify(photo));
-  const t2 = await call('POST', `/logistics/jobs/${O1}/tracking`, { token: L1.token, body: { note: 'Held for inspection', location: 'Mombasa', status: 'CUSTOMS', evidenceKey: photo.key } });
+  const hasPhoto = photo.uploaded === true;
+  check('the partner gets an upload link for a waybill photo, and uploads it where files are stored locally', photo.key?.startsWith(`orders/${O1}/`) && (hasPhoto || photo.local === false), JSON.stringify(photo));
+  const t2 = await call('POST', `/logistics/jobs/${O1}/tracking`, { token: L1.token, body: { note: 'Held for inspection', location: 'Mombasa', status: 'CUSTOMS', ...(hasPhoto ? { evidenceKey: photo.key } : {}) } });
   check('the partner posts a customs step with the photo', t2.status === 204, JSON.stringify(t2.body));
   check('a shipment never goes back to an earlier step', (await call('POST', `/logistics/jobs/${O1}/tracking`, { token: L1.token, body: { note: 'Back at sea again', status: 'IN_TRANSIT' } })).status === 409);
   check('a photo from another order is refused', (await call('POST', `/logistics/jobs/${O1}/tracking`, { token: L1.token, body: { note: 'Wrong photo here', status: 'CUSTOMS', evidenceKey: 'orders/other/a.png' } })).status === 400);
@@ -188,8 +192,8 @@ export default async function run() {
   check('the buyer sees the shipment with carrier, reference and status', sh?.carrier === 'Mombasa Freight' && sh.trackingRef === 'MF-0001' && sh.mode === 'SEA' && sh.status === 'OUT_FOR_DELIVERY', JSON.stringify(sh).slice(0, 300));
   check('the timeline runs oldest first, step by step', sh?.events.map((e) => e.status).join('>') === 'SHIPPED>IN_TRANSIT>CUSTOMS>OUT_FOR_DELIVERY', sh?.events.map((e) => e.status).join('>'));
   const withPhoto = sh?.events.find((e) => e.status === 'CUSTOMS');
-  check('a step carries its place, note and a photo link', withPhoto?.locationText === 'Mombasa' && withPhoto.note === 'Held for inspection' && typeof withPhoto.photoUrl === 'string' && !('storageKey' in withPhoto), JSON.stringify(withPhoto));
-  check('the photo link serves the picture', (await fetch(withPhoto.photoUrl)).status === 200);
+  check('a step carries its place and note, and a photo link when it has a photo', withPhoto?.locationText === 'Mombasa' && withPhoto.note === 'Held for inspection' && (hasPhoto ? typeof withPhoto.photoUrl === 'string' : withPhoto.photoUrl === null) && !('storageKey' in withPhoto), JSON.stringify(withPhoto));
+  if (hasPhoto) check('the photo link serves the picture', (await fetch(withPhoto.photoUrl)).status === 200);
   check('the partner\'s steps are recorded as theirs', sql(`SELECT count(*) FROM "ShipmentEvent" WHERE "createdBy"='${L1.id}'`) === '2');
   const jobAfter = await call('GET', `/logistics/jobs/${O1}`, { token: L1.token });
   check('the partner sees the same timeline on their job', jobAfter.body.shipment?.events.length === 4 && jobAfter.body.orderStatus === 'SHIPPED', JSON.stringify(jobAfter.body).slice(0, 200));
@@ -227,17 +231,18 @@ export default async function run() {
   check('a stranger on the party roles gets nothing either', (await call('GET', `/orders/${O1}/dispute`, { token: S.token })).status === 404);
   check('a response needs some substance', (await call('POST', `/disputes/${D}/respond`, { token: S.token, idem: true, body: { body: 'no' } })).status === 400);
   const pp = await uploadPhoto(S.token, `/disputes/${D}/evidence/upload-url`);
-  check('the provider uploads a photo for the dispute', pp.uploaded === true && pp.key?.startsWith(`disputes/${D}/`), JSON.stringify(pp));
+  const hasDisputePhoto = pp.uploaded === true;
+  check('the provider gets an upload link for a dispute photo, and uploads it where files are stored locally', pp.key?.startsWith(`disputes/${D}/`) && (hasDisputePhoto || pp.local === false), JSON.stringify(pp));
   check('a photo for another dispute is refused', (await call('POST', `/disputes/${D}/respond`, { token: S.token, idem: true, body: { body: 'Using someone else\'s photo', photoKeys: ['disputes/other/a.png'] } })).status === 400);
   check('only JPG and PNG photos are accepted', (await call('POST', `/disputes/${D}/evidence/upload-url`, { token: S.token, body: { contentType: 'application/pdf', sizeBytes: 100 } })).status === 400);
-  const resp = await call('POST', `/disputes/${D}/respond`, { token: S.token, idem: true, body: { body: 'We packed them in a sealed double box, photo attached', photoKeys: [pp.key] } });
-  check('the provider responds with the photo', resp.status === 201 || resp.status === 200, JSON.stringify(resp.body));
+  const resp = await call('POST', `/disputes/${D}/respond`, { token: S.token, idem: true, body: { body: 'We packed them in a sealed double box, photo attached', photoKeys: hasDisputePhoto ? [pp.key] : [] } });
+  check('the provider responds, with the photo where there is one', resp.status === 201 || resp.status === 200, JSON.stringify(resp.body));
   const resp2 = await call('POST', `/disputes/${D}/respond`, { token: B.token, idem: true, body: { body: 'The outer box was crushed when I opened it' } });
   check('the buyer replies', resp2.status === 201 || resp2.status === 200, JSON.stringify(resp2.body));
   check('a partner cannot respond to a dispute that is not theirs', (await call('POST', `/disputes/${D}/respond`, { token: L1.token, idem: true, body: { body: 'I am not part of this order' } })).status === 403);
   const seenD = await call('GET', `/orders/${O3}/dispute`, { token: B.token });
-  check('the conversation reads in order, with who said what and a photo link', seenD.body.responses.map((r) => r.from).join('>') === 'PROVIDER>BUYER' && seenD.body.responses[0].photos.length === 1, JSON.stringify(seenD.body.responses));
-  check('the photo link serves the picture', (await fetch(seenD.body.responses[0].photos[0])).status === 200);
+  check('the conversation reads in order, with who said what and a photo link', seenD.body.responses.map((r) => r.from).join('>') === 'PROVIDER>BUYER' && seenD.body.responses[0].photos.length === (hasDisputePhoto ? 1 : 0), JSON.stringify(seenD.body.responses));
+  if (hasDisputePhoto) check('the photo link serves the picture', (await fetch(seenD.body.responses[0].photos[0])).status === 200);
   const told = (u) => Number(sql(`SELECT count(*) FROM "Notification" WHERE type='dispute.response' AND "userId"='${u.id}'`));
   await eventually(() => told(B) >= 1 && told(S) >= 1);
   check('each side was told about the other\'s response, and only the other\'s', told(B) === 1 && told(S) === 1, `buyer ${told(B)}, provider ${told(S)}`);
@@ -249,7 +254,7 @@ export default async function run() {
   const support = await adminLogin('support@e2e.test');
   const finance = await adminLogin('finance@e2e.test');
   const adminView = await call('GET', `/admin/disputes/${D}`, { token: support });
-  check('the admin workspace shows the category and the responses with photos', adminView.status === 200 && adminView.body.category === 'DAMAGED_IN_TRANSIT' && adminView.body.responses.length === 2 && adminView.body.responses[0].photos.length === 1, JSON.stringify(adminView.body).slice(0, 300));
+  check('the admin workspace shows the category and the responses with photos', adminView.status === 200 && adminView.body.category === 'DAMAGED_IN_TRANSIT' && adminView.body.responses.length === 2 && adminView.body.responses[0].photos.length === (hasDisputePhoto ? 1 : 0), JSON.stringify(adminView.body).slice(0, 300));
   const prop = await call('POST', `/admin/disputes/${D}/decision`, { token: support, body: { outcome: 'REFUND', note: 'Photos and the buyer\'s report agree on the damage' } });
   const ok = await call('POST', `/admin/release-requests/${prop.body.id}/approve`, { token: finance });
   check('the dispute is decided and the refund executed', ok.status === 200 && ok.body.status === 'REFUNDED', JSON.stringify(ok.body));
