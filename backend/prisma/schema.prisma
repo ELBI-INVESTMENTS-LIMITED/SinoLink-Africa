@@ -244,8 +244,8 @@ model Profile {
   locale         String       @default("en") // en | zh; zh is offered to providers only (NFR-USA-01)
   availability   Availability @default(AVAILABLE) // providers only; ignored for buyers
   // Logistics partners (FR-PRF-05): the country pairs they serve ("CN-KE"), how they move goods, who to call, typical times.
-  serviceLanes   String[]
-  transportModes String[] // AIR | SEA | ROAD
+  serviceLanes   String[]     @default([])
+  transportModes String[]     @default([]) // AIR | SEA | ROAD
   contactPerson  String?
   transitTimes   String?
   createdAt      DateTime     @default(now())
