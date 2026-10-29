@@ -132,7 +132,7 @@ void main() {
       await tester.tap(find.widgetWithText(FilledButton, 'Submit report'));
       await tester.pumpAndSettle();
       final sent = server.to('POST', '/orders/o1/dispute').single;
-      expect(sent.data, {'reason': 'Arrived damaged: Three of the ten lanterns were cracked.'});
+      expect(sent.data, {'reason': 'Arrived damaged: Three of the ten lanterns were cracked.', 'category': 'DAMAGED_IN_TRANSIT'});
       expect(sent.headers.keys.map((k) => k.toLowerCase()), contains('idempotency-key'));
       expect(find.text('Report an issue'), findsNothing, reason: 'the screen closed');
     });

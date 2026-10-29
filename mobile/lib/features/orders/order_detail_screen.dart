@@ -13,6 +13,7 @@ import '../profile/profile_repository.dart';
 import '../requests/requests_repository.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/theme/widgets.dart';
+import 'dispute_screen.dart';
 import 'issue_screen.dart';
 import 'order_timeline.dart';
 import 'review_screen.dart';
@@ -266,7 +267,12 @@ class _OrderDetailScreenState extends ConsumerState<OrderDetailScreen> {
           return RefreshIndicator(
             onRefresh: () async => _refresh(),
             child: ListView(padding: const EdgeInsets.all(16), physics: const AlwaysScrollableScrollPhysics(), children: [
-              if (o['escrowFrozen'] == true || status == 'DISPUTED') ...[Banner12(l.disputeBanner, tone: Tone.bad), const SizedBox(height: 12)],
+              if (o['escrowFrozen'] == true || status == 'DISPUTED') ...[
+                Banner12(l.disputeBanner, tone: Tone.bad),
+                const SizedBox(height: 8),
+                OutlinedButton(onPressed: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => DisputeScreen(orderId: widget.id))), child: Text(l.viewDispute)),
+                const SizedBox(height: 12),
+              ],
 
               // ---- Buyer: checkout (design BA-11) ----
               if (buyer && status == 'AWAITING_PAYMENT') ...[

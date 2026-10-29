@@ -606,5 +606,22 @@
     }
   },
   "buyerInLabel": "买家所在地",
-  "todoChip": "待办"
+  "todoChip": "待办",
+  "viewDispute": "查看争议",
+  "disputeTitle": "争议",
+  "disputeRaisedByBuyer": "由买家发起",
+  "disputeRaisedByProvider": "由服务商发起",
+  "disputeSideBuyer": "买家",
+  "disputeSideProvider": "服务商",
+  "disputeSideYou": "您",
+  "disputeNoResponses": "暂无回复。",
+  "disputeRespondTitle": "添加您的回复",
+  "disputeRespondHint": "请说明情况。对方和平台团队都能看到。",
+  "disputeSendResponse": "发送回复",
+  "disputeAddPhotos": "添加照片（最多 5 张）",
+  "disputeDecisionRelease": "裁决：款项已发放给服务商。",
+  "disputeDecisionRefund": "裁决：款项已退还买家。",
+  "disputeClosedNote": "该争议已关闭，无法再添加回复。",
+  "issueUnauthorised": "未经授权的扣款",
+  "issueUnresponsive": "服务商未回复"
 }

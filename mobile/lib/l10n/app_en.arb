@@ -616,5 +616,22 @@
     }
   },
   "buyerInLabel": "Buyer in",
-  "todoChip": "To do"
+  "todoChip": "To do",
+  "viewDispute": "View dispute",
+  "disputeTitle": "Dispute",
+  "disputeRaisedByBuyer": "Raised by the buyer",
+  "disputeRaisedByProvider": "Raised by the provider",
+  "disputeSideBuyer": "Buyer",
+  "disputeSideProvider": "Provider",
+  "disputeSideYou": "You",
+  "disputeNoResponses": "No responses yet.",
+  "disputeRespondTitle": "Add your response",
+  "disputeRespondHint": "Explain what happened. The other side and our team can read this.",
+  "disputeSendResponse": "Send response",
+  "disputeAddPhotos": "Add photos (up to 5)",
+  "disputeDecisionRelease": "Decision: the payment was released to the provider.",
+  "disputeDecisionRefund": "Decision: the payment was refunded to the buyer.",
+  "disputeClosedNote": "This dispute is closed. No more responses can be added.",
+  "issueUnauthorised": "Unauthorised charge",
+  "issueUnresponsive": "Provider not responding"
 }

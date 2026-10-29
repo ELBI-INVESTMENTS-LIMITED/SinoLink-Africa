@@ -18,6 +18,26 @@ String issueLabel(AppLocalizations l, IssueKind k) => switch (k) {
       IssueKind.other => l.issueOther,
     };
 
+/// The server's category for each choice (FR-DSP).
+String issueCategory(IssueKind k) => switch (k) {
+      IssueKind.notDelivered => 'LATE_OR_NO_DELIVERY',
+      IssueKind.damaged => 'DAMAGED_IN_TRANSIT',
+      IssueKind.notAsDescribed => 'NOT_AS_DESCRIBED',
+      IssueKind.wrongItem => 'WRONG_OR_MISSING',
+      IssueKind.other => 'OTHER',
+    };
+
+/// A stored dispute category in words; unknown values read as "something else".
+String disputeCategoryLabel(AppLocalizations l, String category) => switch (category) {
+      'LATE_OR_NO_DELIVERY' => l.issueNotDelivered,
+      'DAMAGED_IN_TRANSIT' => l.issueDamaged,
+      'NOT_AS_DESCRIBED' => l.issueNotAsDescribed,
+      'WRONG_OR_MISSING' => l.issueWrongItem,
+      'UNAUTHORISED_CHARGE' => l.issueUnauthorised,
+      'PROVIDER_UNRESPONSIVE' => l.issueUnresponsive,
+      _ => l.issueOther,
+    };
+
 /// The text sent to the server: the category the buyer picked, then what they wrote.
 String issueReason(AppLocalizations l, IssueKind kind, String description) => '${issueLabel(l, kind)}: ${description.trim()}';
 
@@ -55,7 +75,7 @@ class _IssueScreenState extends ConsumerState<IssueScreen> {
       _failed = false;
     });
     try {
-      await ref.read(dioProvider).post('/orders/${widget.orderId}/dispute', data: {'reason': issueReason(l, _kind!, _text.text)}, options: idempotent());
+      await ref.read(dioProvider).post('/orders/${widget.orderId}/dispute', data: {'reason': issueReason(l, _kind!, _text.text), 'category': issueCategory(_kind!)}, options: idempotent());
       if (mounted) Navigator.of(context).pop(true);
     } on DioException {
       if (mounted) setState(() => _failed = true);
