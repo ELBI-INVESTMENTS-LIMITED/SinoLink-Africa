@@ -10,7 +10,7 @@ const base = (o: any = {}) => ({
   totalMinor: 10_300n, feeMinor: 300n, releasedMinor: 0n, escrowFrozen: false, shippingAddress: { line1: 'x' }, deliveredAt: null, ...o,
 });
 
-function setup(o: { order?: any; due?: any[]; scheme?: any; file?: Buffer; head?: any } = {}) {
+function setup(o: { order?: any; due?: any[]; scheme?: any; file?: Buffer; head?: any; shipment?: any } = {}) {
   const ledger: any[] = [];
   const order = o.order ?? base();
   const prisma: any = {
@@ -25,6 +25,12 @@ function setup(o: { order?: any; due?: any[]; scheme?: any; file?: Buffer; head?
     currency: { findMany: jest.fn<Fn>().mockResolvedValue([{ code: 'USD', minorUnit: 2 }]) },
     orderStatusEvent: { create: jest.fn<Fn>().mockResolvedValue({}), findMany: jest.fn<Fn>().mockResolvedValue([]) },
     orderEvidence: { create: jest.fn<Fn>().mockResolvedValue({}), findMany: jest.fn<Fn>().mockResolvedValue([]) },
+    shipment: {
+      create: jest.fn<Fn>().mockImplementation(async (a: any) => ({ id: 's1', status: 'SHIPPED', ...a.data })),
+      findUnique: jest.fn<Fn>().mockResolvedValue(o.shipment ?? null),
+      update: jest.fn<Fn>().mockResolvedValue({}),
+    },
+    shipmentEvent: { create: jest.fn<Fn>().mockResolvedValue({}) },
     ledgerEntry: { createMany: jest.fn<Fn>().mockImplementation(async (a: any) => void ledger.push(...a.data)) },
     payout: { create: jest.fn<Fn>().mockResolvedValue({}) },
     payment: { updateMany: jest.fn<Fn>().mockResolvedValue({}), findFirst: jest.fn<Fn>().mockResolvedValue({ gatewayRef: 'g1' }) },
@@ -104,6 +110,62 @@ describe('OrdersService.ship', () => {
     expect(await setup({ file: png }).svc.ship('p1', 'o1', { evidenceKey: 'orders/o1/a.png' })).toEqual({ status: 'SHIPPED' });
     await expect(setup().svc.ship('p1', 'o1', { evidenceKey: 'orders/other/a.png' })).rejects.toMatchObject({ code: 'VALIDATION_FAILED' });
     await expect(setup().svc.ship('p1', 'o1', { evidenceKey: 'orders/o1/a.png' })).rejects.toMatchObject({ code: 'UPLOAD_REJECTED' });
+  });
+});
+
+describe('OrdersService shipment record (FR-LOG-01/02/03)', () => {
+  const shippedOrder = () => base({ status: 'SHIPPED' });
+
+  it('saves the carrier, mode, packages, weight and dates with the first timeline entry', async () => {
+    const s = setup();
+    await s.svc.ship('p1', 'o1', { trackingNumber: 'SF123456', carrier: 'SF', mode: 'AIR', packages: 3, weightKg: 12.5, volumeCbm: 0.08, etd: '2026-11-01', eta: '2026-11-09' });
+    const data = s.prisma.shipment.create.mock.calls[0][0].data;
+    expect(data).toMatchObject({ orderId: 'o1', carrier: 'SF', mode: 'AIR', trackingRef: 'SF123456', packages: 3, weightKg: 12.5, volumeCbm: 0.08, createdBy: 'p1' });
+    expect(data.eta).toEqual(new Date('2026-11-09'));
+    expect(data.events.create).toMatchObject({ status: 'SHIPPED' });
+  });
+  it('refuses an arrival date before the departure date', async () => {
+    await expect(setup().svc.ship('p1', 'o1', { trackingNumber: 'SF123456', etd: '2026-11-10', eta: '2026-11-01' })).rejects.toMatchObject({ code: 'VALIDATION_FAILED' });
+  });
+  it('adds a tracking step to the timeline and moves the shipment status on', async () => {
+    const s = setup({ order: shippedOrder(), shipment: { id: 's1', status: 'IN_TRANSIT' } });
+    await s.svc.addTracking('p1', 'o1', { note: 'Held for inspection', location: 'Mombasa', status: 'CUSTOMS' });
+    expect(s.prisma.shipmentEvent.create.mock.calls[0][0].data).toMatchObject({ shipmentId: 's1', status: 'CUSTOMS', note: 'Held for inspection', locationText: 'Mombasa', createdBy: 'p1' });
+    expect(s.prisma.shipment.update.mock.calls[0][0]).toMatchObject({ where: { id: 's1' }, data: { status: 'CUSTOMS' } });
+    expect(s.outbox.enqueue).toHaveBeenCalledWith('order.tracking', expect.objectContaining({ orderId: 'o1', buyerId: 'b1' }), expect.anything());
+  });
+  it('defaults an update to in transit', async () => {
+    const s = setup({ order: shippedOrder(), shipment: { id: 's1', status: 'SHIPPED' } });
+    await s.svc.addTracking('p1', 'o1', { note: 'Left the warehouse' });
+    expect(s.prisma.shipmentEvent.create.mock.calls[0][0].data.status).toBe('IN_TRANSIT');
+  });
+  it('never moves a shipment back to an earlier step', async () => {
+    const s = setup({ order: shippedOrder(), shipment: { id: 's1', status: 'OUT_FOR_DELIVERY' } });
+    await expect(s.svc.addTracking('p1', 'o1', { note: 'Back in customs', status: 'CUSTOMS' })).rejects.toMatchObject({ code: 'SHIPMENT_STATUS_BACKWARDS' });
+    expect(s.prisma.shipmentEvent.create).not.toHaveBeenCalled();
+  });
+  it('creates the shipment record for an order shipped before they existed', async () => {
+    const s = setup({ order: shippedOrder() });
+    await s.svc.addTracking('p1', 'o1', { note: 'Arrived at the hub', status: 'IN_TRANSIT' });
+    expect(s.prisma.shipment.create).toHaveBeenCalled();
+    expect(s.prisma.shipmentEvent.create).toHaveBeenCalled();
+  });
+  it('allows tracking only on a shipped order and only from the provider', async () => {
+    await expect(setup({ order: base({ status: 'PAID' }) }).svc.addTracking('p1', 'o1', { note: 'Too early to track' })).rejects.toMatchObject({ code: 'ORDER_INVALID_STATE' });
+    await expect(setup({ order: shippedOrder() }).svc.addTracking('b1', 'o1', { note: 'Buyer cannot post' })).rejects.toMatchObject({ code: 'FORBIDDEN' });
+  });
+  it('closes the timeline with a delivered step when delivery is confirmed', async () => {
+    const s = setup({ order: shippedOrder(), shipment: { id: 's1', status: 'OUT_FOR_DELIVERY' } });
+    await s.svc.deliver('b1', 'o1');
+    expect(s.prisma.shipmentEvent.create.mock.calls[0][0].data).toMatchObject({ shipmentId: 's1', status: 'DELIVERED' });
+    expect(s.prisma.shipment.update.mock.calls[0][0].data).toEqual({ status: 'DELIVERED' });
+  });
+  it('shows the buyer the shipment and its timeline, with photo links', async () => {
+    const shipment = { id: 's1', orderId: 'o1', status: 'IN_TRANSIT', carrier: 'SF', events: [{ id: 'e1', status: 'SHIPPED', note: null, locationText: null, storageKey: 'orders/o1/a.jpg', createdAt: new Date() }] };
+    const got = await setup({ order: shippedOrder(), shipment }).svc.get('b1', 'o1');
+    expect(got.shipment).toMatchObject({ carrier: 'SF', status: 'IN_TRANSIT' });
+    expect(got.shipment!.events[0]).toMatchObject({ status: 'SHIPPED', photoUrl: 'https://signed' });
+    expect(got.shipment!.events[0]).not.toHaveProperty('storageKey');
   });
 });
 

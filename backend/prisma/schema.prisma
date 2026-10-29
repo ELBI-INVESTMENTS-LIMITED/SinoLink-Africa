@@ -444,6 +444,7 @@ model Order {
   updatedAt        DateTime           @updatedAt
   history          OrderStatusEvent[]
   evidence         OrderEvidence[]
+  shipment         Shipment?
   payments         Payment[]
   disputes         Dispute[]
 
@@ -480,6 +481,41 @@ model OrderEvidence {
   createdAt      DateTime @default(now())
 
   @@index([orderId])
+}
+
+// The parcel's journey (FR-LOG-01/02): one record per order, plus an append-only timeline of status updates.
+model Shipment {
+  id                 String          @id @default(uuid())
+  orderId            String          @unique
+  order              Order           @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  carrier            String?
+  mode               String? // AIR | SEA | ROAD
+  trackingRef        String?
+  packages           Int?
+  weightKg           Decimal?        @db.Decimal(10, 2)
+  volumeCbm          Decimal?        @db.Decimal(10, 3)
+  etd                DateTime?
+  eta                DateTime?
+  status             String          @default("SHIPPED") // SHIPMENT_STATUSES
+  logisticsPartnerId String? // set when a logistics partner is assigned (FR-LOG-04)
+  createdBy          String
+  createdAt          DateTime        @default(now())
+  updatedAt          DateTime        @updatedAt
+  events             ShipmentEvent[]
+}
+
+model ShipmentEvent {
+  id           String   @id @default(uuid())
+  shipmentId   String
+  shipment     Shipment @relation(fields: [shipmentId], references: [id], onDelete: Cascade)
+  status       String
+  note         String?
+  locationText String?
+  storageKey   String? // waybill or parcel photo
+  createdBy    String
+  createdAt    DateTime @default(now())
+
+  @@index([shipmentId, createdAt])
 }
 
 enum PaymentStatus {

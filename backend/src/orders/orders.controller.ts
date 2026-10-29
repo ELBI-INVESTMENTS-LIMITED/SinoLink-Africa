@@ -1,12 +1,13 @@
 import { Body, Controller, Get, HttpCode, Param, Post, Query, Req, Res, StreamableFile, UseGuards } from '@nestjs/common';
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 import type { Response } from 'express';
-import { IsIn, IsInt, IsOptional, IsString, IsUUID, Length, Max, Min } from 'class-validator';
+import { IsDateString, IsIn, IsInt, IsNumber, IsOptional, IsString, IsUUID, Length, Max, Min } from 'class-validator';
 import { JwtGuard, Roles } from '../auth/jwt.guard';
 import { Idempotent } from '../common/idempotency.interceptor';
 import { PageQuery } from '../common/pagination';
 import { DISPUTE_CATEGORIES, DisputeCategory, DisputesService } from '../disputes/disputes.service';
 import { MAX_EVIDENCE_BYTES, OrdersService } from './orders.service';
+import { SHIPMENT_MODES, ShipmentMode, TRACKING_STATUSES, TrackingStatus } from './shipment-state';
 
 class PayDto {
   @IsUUID() addressId: string;
@@ -17,11 +18,19 @@ class ShipDto {
   @IsOptional() @IsString() @Length(3, 80) trackingNumber?: string;
   @IsOptional() @IsString() evidenceKey?: string;
   @IsOptional() @IsString() @Length(0, 500) note?: string;
+  @IsOptional() @IsIn(SHIPMENT_MODES) mode?: ShipmentMode;
+  @IsOptional() @IsInt() @Min(1) @Max(100000) packages?: number;
+  @IsOptional() @IsNumber({ maxDecimalPlaces: 2 }) @Min(0) @Max(10_000_000) weightKg?: number;
+  @IsOptional() @IsNumber({ maxDecimalPlaces: 3 }) @Min(0) @Max(1_000_000) volumeCbm?: number;
+  @IsOptional() @IsDateString() etd?: string;
+  @IsOptional() @IsDateString() eta?: string;
 }
 
 class TrackingDto {
   @IsString() @Length(2, 300) note: string;
   @IsOptional() @IsString() @Length(1, 100) location?: string;
+  @IsOptional() @IsIn(TRACKING_STATUSES) status?: TrackingStatus;
+  @IsOptional() @IsString() evidenceKey?: string;
 }
 
 class EvidenceUploadDto {
@@ -108,7 +117,7 @@ export class OrdersController {
   @Roles('AGENT', 'SUPPLIER')
   @HttpCode(204)
   async tracking(@Req() req: any, @Param('id') id: string, @Body() dto: TrackingDto) {
-    await this.orders.addTracking(req.user.sub, id, dto.note, dto.location);
+    await this.orders.addTracking(req.user.sub, id, dto);
   }
 
   @Post(':id/deliver')

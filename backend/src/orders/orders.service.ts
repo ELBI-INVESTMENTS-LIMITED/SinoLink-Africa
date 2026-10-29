@@ -16,6 +16,7 @@ import { buildReceipt, renderReceipt } from './receipt';
 import { buyerSummary, providerSummary } from './order-summary';
 import { actorMay, DEFAULT_AUTO_COMPLETE_DAYS, dueForAutoComplete, OrderAction, OrderActor } from './order-state';
 import { transitionOrder } from './order-transition';
+import { canAdvance, ShipmentMode, TrackingStatus, validDates } from './shipment-state';
 
 export const MAX_EVIDENCE_BYTES = 5 * 1024 * 1024;
 const EVIDENCE_EXT: Record<string, string> = { 'image/jpeg': 'jpg', 'image/png': 'png' };
@@ -26,6 +27,12 @@ export interface ShipInput {
   trackingNumber?: string;
   evidenceKey?: string;
   note?: string;
+  mode?: ShipmentMode;
+  packages?: number;
+  weightKg?: number;
+  volumeCbm?: number;
+  etd?: string;
+  eta?: string;
 }
 
 @Injectable()
@@ -126,10 +133,11 @@ export class OrdersService {
 
   async get(userId: string, id: string) {
     const { order, actor } = await this.load(userId, id);
-    const [history, evidence, request] = await Promise.all([
+    const [history, evidence, request, shipment] = await Promise.all([
       this.prisma.orderStatusEvent.findMany({ where: { orderId: id }, orderBy: { createdAt: 'asc' } }),
       this.prisma.orderEvidence.findMany({ where: { orderId: id }, orderBy: { createdAt: 'asc' } }),
       this.prisma.sourcingRequest.findUnique({ where: { id: order.requestId }, select: { title: true } }),
+      this.prisma.shipment.findUnique({ where: { orderId: id }, include: { events: { orderBy: { createdAt: 'asc' } } } }),
     ]);
     const { shippingAddress, escrowFrozen, ...rest } = order;
     return {
@@ -140,6 +148,11 @@ export class OrdersService {
       // BRL-14: the provider sees where to send the goods only once the buyer has paid.
       shippingAddress: actor === 'BUYER' || ADDRESS_VISIBLE.includes(order.status) ? shippingAddress : null,
       history,
+      // FR-LOG-03: the carrier, reference and every step so far, oldest first.
+      shipment: shipment && {
+        ...shipment,
+        events: await Promise.all(shipment.events.map(async ({ storageKey, ...e }) => ({ ...e, photoUrl: storageKey ? await this.storage.presignDownload(storageKey, 3600) : null }))),
+      },
       evidence: await Promise.all(evidence.map(async (e) => ({ ...e, storageKey: undefined, photoUrl: e.storageKey ? await this.storage.presignDownload(e.storageKey, 3600) : null }))),
     };
   }
@@ -173,14 +186,22 @@ export class OrdersService {
     this.require(actor, 'SHIP');
     if (!input.trackingNumber && !input.evidenceKey)
       throw new AppError('EVIDENCE_REQUIRED', 'Add a tracking number or a photo of the parcel.', 422, [{ field: 'trackingNumber', issue: 'required' }]);
-    if (input.evidenceKey) {
-      if (!input.evidenceKey.startsWith(`orders/${id}/`)) throw new AppError('VALIDATION_FAILED', 'Unknown upload.', 400, [{ field: 'evidenceKey', issue: 'invalid' }]);
-      await intakeImage(this.storage, this.scanner, input.evidenceKey, 1600);
-    }
+    const etd = input.etd ? new Date(input.etd) : null;
+    const eta = input.eta ? new Date(input.eta) : null;
+    if (!validDates(etd, eta)) throw new AppError('VALIDATION_FAILED', 'The arrival date cannot be before the departure date.', 400, [{ field: 'eta', issue: 'before_etd' }]);
+    if (input.evidenceKey) await this.checkedUpload(id, input.evidenceKey);
     return this.prisma.$transaction(async (tx) => {
       const status = await transitionOrder(tx, order, 'SHIP', providerId, {}, input.note);
       await tx.orderEvidence.create({
         data: { orderId: id, kind: 'SHIPMENT', carrier: input.carrier ?? null, trackingNumber: input.trackingNumber ?? null, storageKey: input.evidenceKey ?? null, note: input.note ?? null, createdBy: providerId },
+      });
+      // FR-LOG-01: the structured record, with the first entry of its timeline.
+      await tx.shipment.create({
+        data: {
+          orderId: id, carrier: input.carrier ?? null, mode: input.mode ?? null, trackingRef: input.trackingNumber ?? null, packages: input.packages ?? null,
+          weightKg: input.weightKg ?? null, volumeCbm: input.volumeCbm ?? null, etd, eta, createdBy: providerId,
+          events: { create: { status: 'SHIPPED', note: input.note ?? null, storageKey: input.evidenceKey ?? null, createdBy: providerId } },
+        },
       });
       // RS-2 pays its upfront share here; under RS-1 this releases nothing.
       const released = await this.escrow.release(tx, order, 'SHIPPED');
@@ -190,13 +211,27 @@ export class OrdersService {
     });
   }
 
-  // Manual tracking updates while the parcel is in transit (FR-LOG).
-  async addTracking(providerId: string, id: string, note: string, location?: string) {
+  private async checkedUpload(orderId: string, key: string) {
+    if (!key.startsWith(`orders/${orderId}/`)) throw new AppError('VALIDATION_FAILED', 'Unknown upload.', 400, [{ field: 'evidenceKey', issue: 'invalid' }]);
+    await intakeImage(this.storage, this.scanner, key, 1600);
+  }
+
+  // Manual tracking updates while the parcel is in transit (FR-LOG-02): each one is an entry on the shipment's timeline
+  // and moves the shipment's status forward, never back.
+  async addTracking(providerId: string, id: string, input: { note: string; location?: string; status?: TrackingStatus; evidenceKey?: string }) {
     const { order, actor } = await this.load(providerId, id);
     this.require(actor, 'SHIP');
     if (order.status !== 'SHIPPED') throw new AppError('ORDER_INVALID_STATE', 'Tracking updates apply to shipped orders.', 409);
-    await this.prisma.orderEvidence.create({ data: { orderId: id, kind: 'TRACKING', note: location ? `${location}: ${note}` : note, createdBy: providerId } });
-    await this.outbox.enqueue('order.tracking', { orderId: id, buyerId: order.buyerId }, undefined);
+    const status = input.status ?? 'IN_TRANSIT';
+    if (input.evidenceKey) await this.checkedUpload(id, input.evidenceKey);
+    await this.prisma.$transaction(async (tx) => {
+      // Orders shipped before shipment records existed get theirs the first time they are updated.
+      const shipment = (await tx.shipment.findUnique({ where: { orderId: id } })) ?? (await tx.shipment.create({ data: { orderId: id, createdBy: providerId } }));
+      if (!canAdvance(shipment.status, status)) throw new AppError('SHIPMENT_STATUS_BACKWARDS', 'A shipment cannot go back to an earlier step.', 409);
+      await tx.shipmentEvent.create({ data: { shipmentId: shipment.id, status, note: input.note, locationText: input.location ?? null, storageKey: input.evidenceKey ?? null, createdBy: providerId } });
+      await tx.shipment.update({ where: { id: shipment.id }, data: { status } });
+      await this.outbox.enqueue('order.tracking', { orderId: id, buyerId: order.buyerId }, tx);
+    });
   }
 
   // Either side can confirm delivery; a provider must present the buyer's code, which proves the goods reached them.
@@ -211,6 +246,11 @@ export class OrdersService {
     }
     return this.prisma.$transaction(async (tx) => {
       const status = await transitionOrder(tx, order, 'DELIVER', userId, { deliveredAt: new Date() }, actor === 'PROVIDER' ? 'confirmed with delivery code' : 'confirmed by buyer');
+      const shipment = await tx.shipment.findUnique({ where: { orderId: order.id } });
+      if (shipment) {
+        await tx.shipmentEvent.create({ data: { shipmentId: shipment.id, status: 'DELIVERED', note: actor === 'PROVIDER' ? 'Confirmed with the delivery code' : 'Confirmed by the buyer', createdBy: userId } });
+        await tx.shipment.update({ where: { id: shipment.id }, data: { status: 'DELIVERED' } });
+      }
       await this.outbox.enqueue('order.delivered', { orderId: id, buyerId: order.buyerId, providerId: order.providerId }, tx);
       return { status };
     });
