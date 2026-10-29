@@ -28,7 +28,7 @@ services:
     dockerfilePath: backend/Dockerfile
     healthCheckPath: /api/v1/health
     # Migrations run before each start (preDeployCommand is not available on the free plan; `migrate deploy` is safe to repeat).
-    dockerCommand: sh -c "node_modules/.bin/prisma migrate deploy && node dist/main.js"
+    dockerCommand: sh start-with-migrations.sh
     envVars:
       - key: NODE_ENV
         value: production
