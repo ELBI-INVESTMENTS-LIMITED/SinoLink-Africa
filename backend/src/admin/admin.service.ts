@@ -7,7 +7,7 @@ import { decodeCursor, toPage } from '../common/pagination';
 import { ConfigStore } from '../config/config-store.module';
 import { OutboxService } from '../events/outbox.service';
 import { PrismaService } from '../prisma/prisma.module';
-import { AuditQuery, CreateAdminDto, ALL_ADMIN_ROLES, SetStatusDto, UserListQuery } from './admin.dto';
+import { AuditQuery, CreateAdminDto, ALL_ADMIN_ROLES, OrderListQuery, SetStatusDto, UserListQuery } from './admin.dto';
 
 export interface Actor {
   id: string;
@@ -92,6 +92,58 @@ export class AdminService {
       ...(after ? { cursor: { id: after }, skip: 1 } : {}),
     });
     return toPage(rows, limit);
+  }
+
+  // Read-only view of orders for support and finance.
+  async listOrders(q: OrderListQuery) {
+    const limit = q.limit ?? 20;
+    const where: Prisma.OrderWhereInput = {
+      ...(q.status ? { status: q.status as never } : {}),
+      ...(q.q ? { id: { startsWith: q.q.trim().toLowerCase() } } : {}),
+    };
+    const after = decodeCursor(q.cursor);
+    const rows = await this.prisma.order.findMany({
+      where,
+      select: { id: true, requestId: true, buyerId: true, providerId: true, status: true, buyerCurrency: true, buyerTotalMinor: true, createdAt: true },
+      orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+      take: limit + 1,
+      ...(after ? { cursor: { id: after }, skip: 1 } : {}),
+    });
+    const page = toPage(rows, limit);
+    const names = await this.namesFor(page.items);
+    return { ...page, items: page.items.map((o) => ({ ...o, ...names(o) })) };
+  }
+
+  async getOrder(id: string) {
+    const o = await this.prisma.order.findUnique({
+      where: { id },
+      include: {
+        history: { orderBy: { createdAt: 'asc' } },
+        shipment: { include: { events: { orderBy: { createdAt: 'asc' } } } },
+        disputes: { select: { id: true, status: true, reason: true, createdAt: true }, orderBy: { createdAt: 'desc' } },
+        payments: { select: { id: true, status: true, amountMinor: true, currency: true, createdAt: true } },
+      },
+    });
+    if (!o) throw new AppError('ORDER_NOT_FOUND', 'Order not found.', 404);
+    const names = await this.namesFor([o]);
+    // The delivery address is for the provider and the carrier; support sees only the country.
+    const { shippingAddress, ...rest } = o;
+    const shipToCountry = (shippingAddress as { country?: string } | null)?.country ?? null;
+    return { ...rest, ...names(o), shipToCountry };
+  }
+
+  private async namesFor(orders: { requestId: string; buyerId: string; providerId: string }[]) {
+    const [users, requests] = await Promise.all([
+      this.prisma.user.findMany({ where: { id: { in: [...new Set(orders.flatMap((o) => [o.buyerId, o.providerId]))] } }, select: { id: true, email: true, phone: true } }),
+      this.prisma.sourcingRequest.findMany({ where: { id: { in: orders.map((o) => o.requestId) } }, select: { id: true, title: true } }),
+    ]);
+    const who = new Map(users.map((u) => [u.id, u.email ?? u.phone]));
+    const title = new Map(requests.map((r) => [r.id, r.title]));
+    return (o: { requestId: string; buyerId: string; providerId: string }) => ({
+      requestTitle: title.get(o.requestId) ?? null,
+      buyer: who.get(o.buyerId) ?? null,
+      provider: who.get(o.providerId) ?? null,
+    });
   }
 
   async getUser(id: string) {

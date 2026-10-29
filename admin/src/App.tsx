@@ -13,7 +13,7 @@ import Settings from './pages/Settings'
 import Reports from './pages/Reports'
 import Disputes from './pages/Disputes'
 import Payments from './pages/Payments'
-import Placeholder from './pages/Placeholder'
+import Orders from './pages/Orders'
 
 const queryClient = new QueryClient()
 
@@ -26,9 +26,7 @@ export default function App() {
             <Route path="/login" element={<Login />} />
             <Route element={<Shell />}>
               <Route index element={<Dashboard />} />
-              {['orders'].map((p) => (
-                <Route key={p} path={p} element={<Placeholder />} />
-              ))}
+              <Route path="orders" element={<Orders />} />
               <Route path="reports" element={<Reports />} />
               <Route path="payments" element={<Payments />} />
               <Route path="disputes" element={<Disputes />} />

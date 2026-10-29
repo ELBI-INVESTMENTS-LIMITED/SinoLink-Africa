@@ -7,7 +7,7 @@ const NAV = [
   { to: '/', label: 'Dashboard', end: true },
   { to: '/kyc', label: 'KYC queue', roles: ['ADMIN_SUPER', 'ADMIN_COMPLIANCE'] },
   { to: '/users', label: 'Users', roles: ['ADMIN_SUPER', 'ADMIN_SUPPORT', 'ADMIN_COMPLIANCE', 'ADMIN_ANALYST'] },
-  { to: '/orders', label: 'Orders' },
+  { to: '/orders', label: 'Orders', roles: ['ADMIN_SUPER', 'ADMIN_SUPPORT', 'ADMIN_FINANCE', 'ADMIN_ANALYST'] },
   { to: '/payments', label: 'Payouts', roles: ['ADMIN_SUPER', 'ADMIN_FINANCE'] },
   { to: '/disputes', label: 'Disputes', roles: ['ADMIN_SUPER', 'ADMIN_SUPPORT', 'ADMIN_FINANCE'] },
   { to: '/master', label: 'Master data' },

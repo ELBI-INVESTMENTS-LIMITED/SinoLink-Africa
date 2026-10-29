@@ -10,6 +10,11 @@ export class UserListQuery extends PageQuery {
   @IsOptional() @IsIn(['PENDING_VERIFICATION', 'ACTIVE', 'SUSPENDED', 'DEACTIVATED']) status?: string;
 }
 
+export class OrderListQuery extends PageQuery {
+  @IsOptional() @IsString() q?: string; // order id fragment
+  @IsOptional() @IsIn(['AWAITING_PAYMENT', 'PAID', 'SHIPPED', 'DELIVERED', 'COMPLETED', 'DISPUTED', 'CANCELLED', 'REFUNDED']) status?: string;
+}
+
 export class SetStatusDto {
   @IsIn(['ACTIVE', 'SUSPENDED', 'DEACTIVATED']) status: 'ACTIVE' | 'SUSPENDED' | 'DEACTIVATED';
   @IsString() @Length(5, 500) reason: string; // mandatory (FR-ADM-02)
