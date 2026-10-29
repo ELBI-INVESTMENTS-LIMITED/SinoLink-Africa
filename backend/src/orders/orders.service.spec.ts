@@ -10,7 +10,7 @@ const base = (o: any = {}) => ({
   totalMinor: 10_300n, feeMinor: 300n, releasedMinor: 0n, escrowFrozen: false, shippingAddress: { line1: 'x' }, deliveredAt: null, ...o,
 });
 
-function setup(o: { order?: any; due?: any[]; scheme?: any; file?: Buffer; head?: any; shipment?: any } = {}) {
+function setup(o: { order?: any; due?: any[]; scheme?: any; file?: Buffer; head?: any; shipment?: any; assigned?: any } = {}) {
   const ledger: any[] = [];
   const order = o.order ?? base();
   const prisma: any = {
@@ -31,6 +31,7 @@ function setup(o: { order?: any; due?: any[]; scheme?: any; file?: Buffer; head?
       update: jest.fn<Fn>().mockResolvedValue({}),
     },
     shipmentEvent: { create: jest.fn<Fn>().mockResolvedValue({}) },
+    shipmentRequest: { findFirst: jest.fn<Fn>().mockResolvedValue(o.assigned ?? null) },
     ledgerEntry: { createMany: jest.fn<Fn>().mockImplementation(async (a: any) => void ledger.push(...a.data)) },
     payout: { create: jest.fn<Fn>().mockResolvedValue({}) },
     payment: { updateMany: jest.fn<Fn>().mockResolvedValue({}), findFirst: jest.fn<Fn>().mockResolvedValue({ gatewayRef: 'g1' }) },
@@ -166,6 +167,36 @@ describe('OrdersService shipment record (FR-LOG-01/02/03)', () => {
     expect(got.shipment).toMatchObject({ carrier: 'SF', status: 'IN_TRANSIT' });
     expect(got.shipment!.events[0]).toMatchObject({ status: 'SHIPPED', photoUrl: 'https://signed' });
     expect(got.shipment!.events[0]).not.toHaveProperty('storageKey');
+  });
+});
+
+describe('OrdersService logistics partner (FR-LOG-04)', () => {
+  const assigned = { id: 'r1', assignedPartnerId: 'l1' };
+  it('remembers the assigned partner on the shipment when the order ships', async () => {
+    const s = setup({ assigned });
+    await s.svc.ship('p1', 'o1', { trackingNumber: 'SF123456' });
+    expect(s.prisma.shipment.create.mock.calls[0][0].data.logisticsPartnerId).toBe('l1');
+  });
+  it('leaves the partner empty when none was assigned', async () => {
+    const s = setup();
+    await s.svc.ship('p1', 'o1', { trackingNumber: 'SF123456' });
+    expect(s.prisma.shipment.create.mock.calls[0][0].data.logisticsPartnerId).toBeNull();
+  });
+  it('lets the assigned partner post tracking on a shipped order, as themselves', async () => {
+    const s = setup({ order: base({ status: 'SHIPPED' }), assigned, shipment: { id: 's1', status: 'SHIPPED' } });
+    await s.svc.addTrackingByPartner('l1', 'o1', { note: 'Cleared customs', status: 'CUSTOMS', location: 'Mombasa' });
+    expect(s.prisma.shipmentEvent.create.mock.calls[0][0].data).toMatchObject({ status: 'CUSTOMS', locationText: 'Mombasa', createdBy: 'l1' });
+    expect(s.prisma.shipmentRequest.findFirst.mock.calls[0][0].where).toEqual({ orderId: 'o1', assignedPartnerId: 'l1', status: 'ASSIGNED' });
+  });
+  it('refuses a partner who was not assigned to the order', async () => {
+    const s = setup({ order: base({ status: 'SHIPPED' }) });
+    await expect(s.svc.addTrackingByPartner('l2', 'o1', { note: 'Not my shipment' })).rejects.toMatchObject({ code: 'NOT_FOUND' });
+    expect(s.prisma.shipmentEvent.create).not.toHaveBeenCalled();
+  });
+  it('still requires the order to be shipped, and lets the partner add photos before and after shipping', async () => {
+    await expect(setup({ order: base({ status: 'PAID' }), assigned }).svc.addTrackingByPartner('l1', 'o1', { note: 'Too early to track' })).rejects.toMatchObject({ code: 'ORDER_INVALID_STATE' });
+    await expect(setup({ assigned }).svc.evidenceUploadForPartner('l1', 'o1', 'image/png', 1000)).resolves.toMatchObject({ key: expect.stringMatching(/^orders\/o1\//) });
+    await expect(setup().svc.evidenceUploadForPartner('l9', 'o1', 'image/png', 1000)).rejects.toMatchObject({ code: 'NOT_FOUND' });
   });
 });
 

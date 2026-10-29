@@ -230,21 +230,26 @@ enum Availability {
 }
 
 model Profile {
-  id           String       @id @default(uuid())
-  userId       String       @unique
-  user         User         @relation(fields: [userId], references: [id], onDelete: Cascade)
-  displayName  String
-  businessName String?
-  taxId        String? // business buyers only; private, never part of the public provider projection
-  countryCode  String
-  city         String?
-  bio          String?
-  languages    String[]
-  avatarKey    String?
-  locale       String       @default("en") // en | zh; zh is offered to providers only (NFR-USA-01)
-  availability Availability @default(AVAILABLE) // providers only; ignored for buyers
-  createdAt    DateTime     @default(now())
-  updatedAt    DateTime     @updatedAt
+  id             String       @id @default(uuid())
+  userId         String       @unique
+  user           User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  displayName    String
+  businessName   String?
+  taxId          String? // business buyers only; private, never part of the public provider projection
+  countryCode    String
+  city           String?
+  bio            String?
+  languages      String[]
+  avatarKey      String?
+  locale         String       @default("en") // en | zh; zh is offered to providers only (NFR-USA-01)
+  availability   Availability @default(AVAILABLE) // providers only; ignored for buyers
+  // Logistics partners (FR-PRF-05): the country pairs they serve ("CN-KE"), how they move goods, who to call, typical times.
+  serviceLanes   String[]
+  transportModes String[] // AIR | SEA | ROAD
+  contactPerson  String?
+  transitTimes   String?
+  createdAt      DateTime     @default(now())
+  updatedAt      DateTime     @updatedAt
 
   @@index([countryCode])
 }
@@ -518,6 +523,49 @@ model ShipmentEvent {
   @@index([shipmentId, createdAt])
 }
 
+// A provider's call for a carrier on a paid order (FR-LOG-04). Partners whose lanes match see it and quote; accepting
+// one assigns that partner, who then posts the shipment's status updates.
+model ShipmentRequest {
+  id                 String          @id @default(uuid())
+  orderId            String
+  createdBy          String
+  originCountry      String
+  destinationCountry String
+  mode               String? // AIR | SEA | ROAD; empty means any
+  packages           Int?
+  weightKg           Decimal?        @db.Decimal(10, 2)
+  volumeCbm          Decimal?        @db.Decimal(10, 3)
+  readyDate          DateTime?
+  notes              String?
+  status             String          @default("OPEN") // OPEN | ASSIGNED | CANCELLED
+  assignedPartnerId  String?
+  assignedQuoteId    String?
+  createdAt          DateTime        @default(now())
+  updatedAt          DateTime        @updatedAt
+  quotes             ShipmentQuote[]
+
+  @@index([orderId])
+  @@index([status, originCountry, destinationCountry])
+  @@index([assignedPartnerId])
+}
+
+model ShipmentQuote {
+  id          String          @id @default(uuid())
+  requestId   String
+  request     ShipmentRequest @relation(fields: [requestId], references: [id], onDelete: Cascade)
+  partnerId   String
+  amountMinor BigInt
+  currency    String
+  transitDays Int
+  note        String?
+  status      String          @default("SUBMITTED") // SUBMITTED | ACCEPTED | REJECTED | WITHDRAWN
+  createdAt   DateTime        @default(now())
+  updatedAt   DateTime        @updatedAt
+
+  @@unique([requestId, partnerId])
+  @@index([partnerId])
+}
+
 enum PaymentStatus {
   INITIATED
   CAPTURED
@@ -594,18 +642,18 @@ enum DisputeStatus {
 }
 
 model Dispute {
-  id           String        @id @default(uuid())
+  id           String            @id @default(uuid())
   orderId      String
-  order        Order         @relation(fields: [orderId], references: [id])
+  order        Order             @relation(fields: [orderId], references: [id])
   openedBy     String
   reason       String
-  category     String        @default("OTHER") // one of DISPUTE_CATEGORIES (FR-DSP)
-  status       DisputeStatus @default(OPEN)
+  category     String            @default("OTHER") // one of DISPUTE_CATEGORIES (FR-DSP)
+  status       DisputeStatus     @default(OPEN)
   outcome      String? // RELEASE | REFUND
   decidedBy    String?
   decisionNote String?
   priorStatus  String // order status to restore context if needed
-  createdAt    DateTime      @default(now())
+  createdAt    DateTime          @default(now())
   resolvedAt   DateTime?
   responses    DisputeResponse[]
 

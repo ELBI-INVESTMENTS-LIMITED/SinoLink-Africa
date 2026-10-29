@@ -4,7 +4,14 @@ import { ArrayMaxSize, IsArray, IsBoolean, IsIn, IsInt, IsNotEmpty, IsOptional, 
 import { JwtGuard, Roles } from '../auth/jwt.guard';
 import { MAX_AVATAR_BYTES, ProfilesService } from './profiles.service';
 
-class ProfileDto {
+class LaneProfileFields {
+  @IsOptional() @IsArray() @ArrayMaxSize(50) @IsString({ each: true }) serviceLanes?: string[];
+  @IsOptional() @IsArray() @ArrayMaxSize(3) @IsIn(['AIR', 'SEA', 'ROAD'], { each: true }) transportModes?: string[];
+  @IsOptional() @IsString() @Length(0, 120) contactPerson?: string;
+  @IsOptional() @IsString() @Length(0, 300) transitTimes?: string;
+}
+
+class ProfileDto extends LaneProfileFields {
   @IsString() @Length(2, 80) displayName: string;
   @IsOptional() @IsString() @Length(2, 120) businessName?: string;
   @IsOptional() @Matches(/^[A-Za-z0-9][A-Za-z0-9 \-/.]{3,29}$/, { message: 'taxId must be 4 to 30 letters, digits, spaces, dashes, dots or slashes' }) taxId?: string;

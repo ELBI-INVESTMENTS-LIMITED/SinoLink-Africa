@@ -93,6 +93,14 @@ export const RULES: Record<string, Rule> = {
       PROVIDER: same('New dispute response', 'The buyer added to the dispute. Open the order to read it.', '争议有新回复', '买家补充了争议说明，请打开订单查看。'),
     },
   },
+  'shipment.quote': {
+    category: 'ORDERS', recipients: (p) => [{ userId: p.recipientId, audience: 'PROVIDER' }],
+    copy: { PROVIDER: same('New shipping quote', 'A logistics partner quoted on your shipment request. Open the order to compare.', '收到新的运输报价', '有物流商对您的运输需求报价，打开订单查看比较。') },
+  },
+  'shipment.assigned': {
+    category: 'ORDERS', recipients: (p) => [{ userId: p.recipientId, audience: 'PROVIDER' }],
+    copy: { PROVIDER: same('You were chosen', 'A provider accepted your shipping quote. Open Jobs to see the shipment.', '您已被选中', '服务商接受了您的运输报价，请在任务中查看该货运。') },
+  },
   'dispute.resolved': {
     category: 'ORDERS', recipients: both,
     copy: {
