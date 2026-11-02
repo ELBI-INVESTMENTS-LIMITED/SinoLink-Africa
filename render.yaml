@@ -9,7 +9,11 @@ databases:
     region: frankfurt
     databaseName: sinolink
     user: sinolink
-    ipAllowList: []   # private network only
+    # Open to the internet so teammates can connect with the External Database URL (the password is the only protection).
+    # Replace with your teammates' IPs, or set to [] for private network only, once you no longer need shared access.
+    ipAllowList:
+      - source: 0.0.0.0/0
+        description: shared team access
 
 services:
   - type: keyvalue
