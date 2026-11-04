@@ -2,7 +2,7 @@ import { Body, Controller, Delete, Get, HttpCode, Param, Post, Put, Req, UseGuar
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 import { ArrayMaxSize, IsArray, IsBoolean, IsIn, IsInt, IsNotEmpty, IsOptional, IsString, Length, Matches, Max, Min } from 'class-validator';
 import { JwtGuard, Roles } from '../auth/jwt.guard';
-import { MAX_AVATAR_BYTES, ProfilesService } from './profiles.service';
+import { BUYER_TYPES, BuyerType, MAX_AVATAR_BYTES, ProfilesService } from './profiles.service';
 
 class LaneProfileFields {
   @IsOptional() @IsArray() @ArrayMaxSize(50) @IsString({ each: true }) serviceLanes?: string[];
@@ -20,6 +20,11 @@ class ProfileDto extends LaneProfileFields {
   @IsOptional() @IsString() @Length(0, 1000) bio?: string;
   @IsOptional() @IsArray() @ArrayMaxSize(8) @IsString({ each: true }) languages?: string[];
   @IsOptional() @IsIn(['en', 'zh']) locale?: 'en' | 'zh';
+}
+
+export class BuyerTypeDto {
+  @IsIn([...BUYER_TYPES]) type: BuyerType;
+  @IsOptional() @IsString() @Length(2, 120) businessName?: string;
 }
 
 class AvailabilityDto {
@@ -78,6 +83,12 @@ export class ProfilesController {
   @Put('profile')
   save(@Req() req: any, @Body() dto: ProfileDto) {
     return this.profiles.upsert(req.user.sub, req.user.role, dto);
+  }
+
+  @Put('profile/buyer-type')
+  @Roles('BUYER_INDIVIDUAL', 'BUYER_BUSINESS')
+  setBuyerType(@Req() req: any, @Body() dto: BuyerTypeDto) {
+    return this.profiles.setBuyerType(req.user.sub, dto.type, { businessName: dto.businessName });
   }
 
   @Put('profile/availability')

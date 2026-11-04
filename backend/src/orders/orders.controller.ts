@@ -135,6 +135,11 @@ export class OrdersController {
     return this.orders.complete(req.user.sub, id);
   }
 
+  @Get(':id/cancel-preview')
+  cancelPreview(@Req() req: any, @Param('id') id: string) {
+    return this.orders.cancelPreview(req.user.sub, id);
+  }
+
   @Post(':id/cancel')
   @Idempotent()
   @HttpCode(200)

@@ -32,6 +32,7 @@ export class MessagingService {
     if ((isBuyer && buyerId !== userId) || !pid) throw new AppError('NOT_FOUND', 'Request not found.', 404);
     const routed = await this.prisma.requestRecipient.findUnique({ where: { requestId_providerId: { requestId, providerId: pid } } });
     if (!routed || routed.declinedAt) throw new AppError('NOT_FOUND', 'Request not found.', 404);
+    await this.assertNotBlocked(buyerId, pid);
     return this.prisma.thread.upsert({
       where: { requestId_buyerId_providerId: { requestId, buyerId, providerId: pid } },
       create: { requestId, buyerId, providerId: pid },
@@ -95,6 +96,7 @@ export class MessagingService {
 
   async send(userId: string, threadId: string, body: string, attachmentKey?: string) {
     const t = await this.member(userId, threadId);
+    await this.assertNotBlocked(t.buyerId, t.providerId);
     const text = body.trim();
     if (!text && !attachmentKey) throw new AppError('VALIDATION_FAILED', 'Write a message or attach an image.', 400, [{ field: 'body', issue: 'empty' }]);
     if (text.length > MAX_MESSAGE_CHARS) throw new AppError('VALIDATION_FAILED', 'That message is too long.', 400, [{ field: 'body', issue: 'too_long' }]);
@@ -117,6 +119,52 @@ export class MessagingService {
   async markRead(userId: string, threadId: string) {
     await this.member(userId, threadId);
     await this.prisma.threadRead.upsert({ where: { threadId_userId: { threadId, userId } }, create: { threadId, userId }, update: { lastReadAt: new Date() } });
+  }
+
+  // FR-MSG-06: a block in either direction stops new threads and new messages between the two people.
+  private async assertNotBlocked(a: string, b: string) {
+    const hit = await this.prisma.userBlock.findFirst({ where: { OR: [{ blockerId: a, blockedId: b }, { blockerId: b, blockedId: a }] }, select: { blockerId: true } });
+    if (hit) throw new AppError('MESSAGING_BLOCKED', 'You cannot message this person.', 403);
+  }
+
+  private otherParty(t: { buyerId: string; providerId: string }, userId: string) {
+    return t.buyerId === userId ? t.providerId : t.buyerId;
+  }
+
+  // Blocks the other person in a conversation. Safe to repeat.
+  async block(userId: string, threadId: string) {
+    const other = this.otherParty(await this.member(userId, threadId), userId);
+    await this.prisma.userBlock.upsert({ where: { blockerId_blockedId: { blockerId: userId, blockedId: other } }, create: { blockerId: userId, blockedId: other }, update: {} });
+    return { blocked: true };
+  }
+
+  async unblock(userId: string, threadId: string) {
+    const other = this.otherParty(await this.member(userId, threadId), userId);
+    await this.prisma.userBlock.deleteMany({ where: { blockerId: userId, blockedId: other } });
+    return { blocked: false };
+  }
+
+  // Lets the app offer Block or Unblock, and say when the other person has blocked you.
+  async blockState(userId: string, threadId: string) {
+    const other = this.otherParty(await this.member(userId, threadId), userId);
+    const [mine, theirs] = await Promise.all([
+      this.prisma.userBlock.findUnique({ where: { blockerId_blockedId: { blockerId: userId, blockedId: other } } }),
+      this.prisma.userBlock.findUnique({ where: { blockerId_blockedId: { blockerId: other, blockedId: userId } } }),
+    ]);
+    return { blockedByMe: !!mine, blockedByThem: !!theirs };
+  }
+
+  // A report about the other person. The reported message is copied so an administrator can judge it without opening the thread.
+  async report(userId: string, threadId: string, reason: string, messageId?: string) {
+    const other = this.otherParty(await this.member(userId, threadId), userId);
+    let messageBody: string | null = null;
+    if (messageId) {
+      const m = await this.prisma.message.findFirst({ where: { id: messageId, threadId, senderId: other }, select: { body: true } });
+      if (!m) throw new AppError('NOT_FOUND', 'Message not found.', 404);
+      messageBody = m.body;
+    }
+    const r = await this.prisma.messageReport.create({ data: { threadId, messageId: messageId ?? null, reporterId: userId, reportedId: other, reason: reason.trim(), messageBody } });
+    return { id: r.id };
   }
 
   private async member(userId: string, threadId: string) {

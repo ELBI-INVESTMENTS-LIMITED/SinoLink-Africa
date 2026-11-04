@@ -198,9 +198,15 @@ export class AuthService {
   // may have expired). Always answers in the same shape, so it cannot be used to find out who has an account.
   async resendVerification(dto: ForgotPasswordDto) {
     const wait = this.num('OTP_RESEND_SECONDS', 60);
+    // FR-AUTH-02: at most OTP_RESEND_PER_HOUR resends an hour, on top of the short wait between two of them.
+    const hourKey = `otp:resend:hour:${dto.identifier.toLowerCase()}`;
+    if (Number((await this.redis.get(hourKey)) ?? 0) >= this.num('OTP_RESEND_PER_HOUR', 3)) {
+      return { sent: false, retryAfterSeconds: Math.max(1, await this.redis.ttl(hourKey)) };
+    }
     if (!(await this.startResendWindow(dto.identifier))) {
       return { sent: false, retryAfterSeconds: Math.max(1, await this.redis.ttl(this.resendKey(dto.identifier))) };
     }
+    if ((await this.redis.incr(hourKey)) === 1) await this.redis.expire(hourKey, 3600);
     const user = await this.findByIdentifier(dto.identifier);
     if (user?.status === 'PENDING_VERIFICATION') await this.issueOtp(user.id, dto.identifier, 'VERIFY');
     return { sent: true, retryAfterSeconds: wait };
