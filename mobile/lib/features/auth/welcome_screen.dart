@@ -42,7 +42,7 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
               child: Container(
                 padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
                 decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(12)),
-                child: Image.asset('assets/images/logo.jpg', height: 56, semanticLabel: l.appName),
+                child: Image.asset('assets/images/logo.png', height: 56, semanticLabel: l.appName),
               ),
             ),
             Expanded(

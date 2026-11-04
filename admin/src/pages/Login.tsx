@@ -28,7 +28,7 @@ const saveEmail = (email: string | null) => {
 function Brand() {
   return (
     <div className="brand">
-      <img src="/logo.jpg" alt="SinoLink Africa – Connecting Markets. Creating Opportunities." />
+      <img src="/logo.png" alt="SinoLink Africa – Connecting Markets. Creating Opportunities." />
     </div>
   )
 }
