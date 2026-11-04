@@ -1,0 +1,48 @@
+{
+  "project_info": {
+    "project_number": "1020641894586",
+    "project_id": "sinolink-africa-aa89b",
+    "storage_bucket": "sinolink-africa-aa89b.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:1020641894586:android:fd7bcf2b65fd3d4b03e283",
+        "android_client_info": {
+          "package_name": "africa.sinolink.buyer"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyCPygd5Qy-mfU3fE3mllu5NCmF6t28Vfjk"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    },
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:1020641894586:android:70bce40f9ed7c5a003e283",
+        "android_client_info": {
+          "package_name": "africa.sinolink.partner"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyCPygd5Qy-mfU3fE3mllu5NCmF6t28Vfjk"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
