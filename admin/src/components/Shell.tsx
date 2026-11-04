@@ -11,6 +11,7 @@ const NAV = [
   { to: '/payments', label: 'Payouts', roles: ['ADMIN_SUPER', 'ADMIN_FINANCE'] },
   { to: '/disputes', label: 'Disputes', roles: ['ADMIN_SUPER', 'ADMIN_SUPPORT', 'ADMIN_FINANCE'] },
   { to: '/message-reports', label: 'Message reports', roles: ['ADMIN_SUPER', 'ADMIN_SUPPORT'] },
+  { to: '/listings', label: 'Listings', roles: ['ADMIN_SUPER', 'ADMIN_SUPPORT'] },
   { to: '/master', label: 'Master data' },
   { to: '/config', label: 'Configuration', roles: ['ADMIN_SUPER'] },
   { to: '/reports', label: 'Reports' },

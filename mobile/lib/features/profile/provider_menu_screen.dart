@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/auth/role.dart';
 import '../../core/theme/app_theme.dart';
+import '../catalogue/catalogue_repository.dart';
+import '../catalogue/my_listings_screen.dart';
 import '../../core/theme/widgets.dart';
 import '../../l10n/app_localizations.dart';
 import '../auth/auth_controller.dart';
@@ -37,6 +39,8 @@ class ProviderMenuScreen extends ConsumerWidget {
     final entries = <(String, IconData, VoidCallback)>[
       (l.myProfile, Icons.badge_outlined, () => open(ProfileScreen(role: role))),
       (l.verification, Icons.verified_user_outlined, () => open(const KycScreen())),
+      // The catalogue is optional (FR-CAT) and for suppliers only.
+      if (role == Role.supplier && ref.watch(catalogueEnabledProvider).valueOrNull == true) (l.myListings, Icons.storefront_outlined, () => open(const MyListingsScreen())),
       // Sourcing quotations and buyer chat belong to agents and suppliers; logistics partners quote on shipments instead.
       if (role != Role.logistics) (l.menuQuotations, Icons.request_quote_outlined, () => open(page(l.menuQuotations, const MyQuotesScreen()))),
       if (role != Role.logistics) (l.tabMessages, Icons.chat_bubble_outline, () => open(page(l.tabMessages, const ThreadsScreen()))),

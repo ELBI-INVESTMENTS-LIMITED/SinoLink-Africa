@@ -720,5 +720,106 @@
   },
   "verifiedBuyer": "已认证买家",
   "verificationApprovedBuyer": "已通过认证，服务商可以看到您是已认证买家。",
-  "verificationOptionalBuyer": "可选。完成认证后，服务商会知道您是真实买家。"
+  "verificationOptionalBuyer": "可选。完成认证后，服务商会知道您是真实买家。",
+  "browseCatalogue": "浏览商品目录",
+  "catalogueTitle": "商品目录",
+  "catalogueSearchHint": "搜索商品",
+  "catalogueAll": "全部",
+  "catalogueEmpty": "没有找到商品。",
+  "catalogueMore": "显示更多",
+  "cataloguePriceFrom": "{price} 起",
+  "@cataloguePriceFrom": {
+    "placeholders": {
+      "price": {
+        "type": "String"
+      }
+    }
+  },
+  "catalogueMoq": "起订量 {qty}",
+  "@catalogueMoq": {
+    "placeholders": {
+      "qty": {
+        "type": "String"
+      }
+    }
+  },
+  "catalogueSoldBy": "卖家：{name}",
+  "@catalogueSoldBy": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "catalogueStartRequest": "发起需求",
+  "catalogueTiers": "阶梯价格",
+  "catalogueTierRow": "{qty} 件起：{price}",
+  "@catalogueTierRow": {
+    "placeholders": {
+      "qty": {
+        "type": "String"
+      },
+      "price": {
+        "type": "String"
+      }
+    }
+  },
+  "catalogueSpecs": "规格参数",
+  "catalogueLoadFailed": "无法加载商品目录，请重试。",
+  "availabilityInStock": "现货",
+  "availabilityMadeToOrder": "按订单生产",
+  "availabilityLimited": "库存有限",
+  "requestFromListing": "我对 {supplier} 的“{title}”感兴趣，请按我的数量报价。",
+  "@requestFromListing": {
+    "placeholders": {
+      "title": {
+        "type": "String"
+      },
+      "supplier": {
+        "type": "String"
+      }
+    }
+  },
+  "myListings": "我的商品",
+  "listingNew": "新建商品",
+  "listingEdit": "编辑商品",
+  "listingName": "商品名称",
+  "listingDescription": "商品描述",
+  "listingCategory": "分类",
+  "listingCurrency": "价格币种",
+  "listingMoq": "最小起订量",
+  "listingAvailability": "供货情况",
+  "listingTiers": "阶梯价格（选填）",
+  "listingTierQty": "起始数量",
+  "listingTierPrice": "单价",
+  "listingAddTier": "添加价格档位",
+  "listingSpecs": "规格参数（选填）",
+  "listingSpecName": "名称",
+  "listingSpecValue": "内容",
+  "listingAddSpec": "添加规格",
+  "listingPhotos": "商品图片（最多 8 张）",
+  "listingAddPhoto": "添加图片",
+  "listingSave": "保存",
+  "listingSubmit": "提交审核",
+  "listingHide": "隐藏商品",
+  "listingRevise": "重新编辑",
+  "listingStatusDraft": "草稿",
+  "listingStatusPending": "待审核",
+  "listingStatusPublished": "已上架",
+  "listingStatusHidden": "已隐藏",
+  "listingStatusRejected": "未通过",
+  "listingReason": "原因：{reason}",
+  "@listingReason": {
+    "placeholders": {
+      "reason": {
+        "type": "String"
+      }
+    }
+  },
+  "listingSaved": "已保存。",
+  "listingSubmitted": "已提交审核。",
+  "listingNone": "您还没有商品。",
+  "listingLocked": "只有草稿或已隐藏的商品可以编辑。",
+  "listingNeedPhoto": "请先至少添加一张图片。",
+  "listingFailed": "商品保存失败，请重试。"
 }

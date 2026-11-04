@@ -33,7 +33,10 @@ class StagedPhoto {
 /// Four short steps (design BA-06): what, how many and by when, where to, then review. Nothing is sent until the buyer
 /// submits, so leaving costs nothing but what was typed.
 class RequestWizardScreen extends ConsumerStatefulWidget {
-  const RequestWizardScreen({super.key});
+  const RequestWizardScreen({super.key, this.listing});
+
+  /// A catalogue listing the buyer is starting from (FR-CAT-04). It pre-fills the form and links the request to it.
+  final Map<String, dynamic>? listing;
 
   @override
   ConsumerState<RequestWizardScreen> createState() => _RequestWizardScreenState();
@@ -64,6 +67,28 @@ class _RequestWizardScreenState extends ConsumerState<RequestWizardScreen> {
   bool _choiceMissing = false;
 
   bool get _isBusiness => ref.read(authProvider).role == Role.buyerBusiness;
+
+  @override
+  void initState() {
+    super.initState();
+    final listing = widget.listing;
+    if (listing != null) {
+      _title.text = listing['title'] as String;
+      _qty.text = '${listing['minOrderQty'] ?? 1}';
+      _categoryId = listing['categoryId'] as String?;
+      _currency = listing['currency'] as String?;
+    }
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    // The description needs the translated sentence, so it is filled in once the locale is available.
+    final listing = widget.listing;
+    if (listing != null && _desc.text.isEmpty) {
+      _desc.text = AppLocalizations.of(context).requestFromListing(listing['title'] as String, (listing['supplierName'] as String?) ?? '');
+    }
+  }
 
   @override
   void dispose() {
@@ -115,6 +140,7 @@ class _RequestWizardScreenState extends ConsumerState<RequestWizardScreen> {
       'title': _title.text.trim(),
       'description': _desc.text.trim(),
       if (_categoryId != null) 'categoryId': _categoryId,
+      if (widget.listing != null) 'listingId': widget.listing!['id'],
       'quantity': int.parse(_qty.text.trim()),
       if (budget != null) 'targetBudgetMinor': budget,
       'currency': _currency,
