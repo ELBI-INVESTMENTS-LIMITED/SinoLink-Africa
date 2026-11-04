@@ -2,6 +2,7 @@ import { Global, Injectable, Logger, Module } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { Locale, OtpPurpose, renderOtp } from './templates';
 import { SmtpEmailAdapter } from './smtp-email.adapter';
+import { BrevoEmailAdapter } from './brevo-email.adapter';
 import { EmailAdapter, PushAdapter, SmsAdapter } from './adapters';
 
 export { EmailAdapter, PushAdapter, SmsAdapter };
@@ -71,10 +72,15 @@ export class NotificationOtpSender extends OtpSender {
     {
       provide: EmailAdapter,
       inject: [ConfigService],
-      // SMTP is used only when credentials are configured; otherwise emails are logged to the console (dev).
+      // Brevo (HTTPS) when BREVO_API_KEY is set, else SMTP when credentials are set, else the dev console stub.
       useFactory: (c: ConfigService): EmailAdapter => {
+        const log = new Logger('Email');
+        if (c.get('BREVO_API_KEY')) {
+          log.log('using Brevo API');
+          return new BrevoEmailAdapter(c);
+        }
         const smtp = !!c.get('SMTP_USER') && !!c.get('SMTP_PASS');
-        new Logger('Email').log(smtp ? `using SMTP (${c.get('SMTP_HOST') ?? 'smtp.gmail.com'})` : 'no SMTP settings: using console stub');
+        log.log(smtp ? `using SMTP (${c.get('SMTP_HOST') ?? 'smtp.gmail.com'})` : 'no email settings: using console stub');
         return smtp ? new SmtpEmailAdapter(c) : new ConsoleEmailAdapter();
       },
     },
