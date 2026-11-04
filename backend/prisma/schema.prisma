@@ -713,6 +713,37 @@ model Message {
   @@index([threadId, createdAt])
 }
 
+// One person stopping another from contacting them (FR-MSG-06). While either direction exists neither can open a thread
+// with the other or send in an existing one.
+model UserBlock {
+  blockerId String
+  blockedId String
+  createdAt DateTime @default(now())
+
+  @@id([blockerId, blockedId])
+  @@index([blockedId])
+}
+
+// A report about a conversation. The reported message is copied here so an administrator can judge it without opening
+// the private thread (reading threads needs a recorded justification, FR-MSG-05).
+model MessageReport {
+  id          String    @id @default(uuid())
+  threadId    String
+  messageId   String?
+  reporterId  String
+  reportedId  String
+  reason      String
+  messageBody String?
+  status      String    @default("OPEN") // OPEN | REVIEWED
+  reviewedBy  String?
+  reviewedAt  DateTime?
+  reviewNote  String?
+  createdAt   DateTime  @default(now())
+
+  @@index([status, createdAt])
+  @@index([reportedId])
+}
+
 model ThreadRead {
   threadId   String
   thread     Thread   @relation(fields: [threadId], references: [id], onDelete: Cascade)

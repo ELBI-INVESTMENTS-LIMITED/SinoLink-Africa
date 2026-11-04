@@ -3,13 +3,20 @@ import { MessagingService } from './messaging.service';
 
 type Fn = (...a: any[]) => Promise<any>;
 
-function setup(o: { thread?: any; routed?: any } = {}) {
+function setup(o: { thread?: any; routed?: any; blocked?: boolean } = {}) {
   const thread = o.thread === undefined ? { id: 't1', requestId: 'r1', buyerId: 'b1', providerId: 'p1' } : o.thread;
   const prisma: any = {
     sourcingRequest: { findUnique: jest.fn<Fn>().mockResolvedValue({ buyerId: 'b1' }) },
     requestRecipient: { findUnique: jest.fn<Fn>().mockResolvedValue(o.routed === undefined ? { declinedAt: null } : o.routed) },
     thread: { findUnique: jest.fn<Fn>().mockResolvedValue(thread), upsert: jest.fn<Fn>().mockResolvedValue(thread) },
-    message: { create: jest.fn<Fn>().mockImplementation(async (a: any) => ({ id: 'm1', createdAt: new Date(), attachmentKey: null, ...a.data })) },
+    userBlock: {
+      findFirst: jest.fn<Fn>().mockResolvedValue(o.blocked ? { blockerId: 'x' } : null),
+      findUnique: jest.fn<Fn>().mockResolvedValue(null),
+      upsert: jest.fn<Fn>().mockResolvedValue({}),
+      deleteMany: jest.fn<Fn>().mockResolvedValue({ count: 1 }),
+    },
+    messageReport: { create: jest.fn<Fn>().mockResolvedValue({ id: 'rep1' }) },
+    message: { findFirst: jest.fn<Fn>().mockResolvedValue({ body: 'pay me outside' }), create: jest.fn<Fn>().mockImplementation(async (a: any) => ({ id: 'm1', createdAt: new Date(), attachmentKey: null, ...a.data })) },
     threadRead: { upsert: jest.fn<Fn>().mockResolvedValue({}) },
     $transaction: (fn: (t: unknown) => unknown) => fn(prisma),
   };
@@ -53,5 +60,48 @@ describe('MessagingService.send', () => {
   });
   it('refuses attachment keys from another thread', async () => {
     await expect(setup().svc.send('b1', 't1', 'hi', 'messages/other/x.png')).rejects.toMatchObject({ code: 'VALIDATION_FAILED' });
+  });
+});
+
+describe('blocking and reporting (FR-MSG-06)', () => {
+  it('stops a new thread when either side has blocked the other', async () => {
+    await expect(setup({ blocked: true }).svc.open('b1', 'BUYER_INDIVIDUAL', 'r1', 'p1')).rejects.toMatchObject({ code: 'MESSAGING_BLOCKED', status: 403 });
+  });
+
+  it('stops sending in an existing thread once blocked, and sends nothing', async () => {
+    const { svc, prisma, outbox } = setup({ blocked: true });
+    await expect(svc.send('b1', 't1', 'hello')).rejects.toMatchObject({ code: 'MESSAGING_BLOCKED' });
+    expect(prisma.message.create).not.toHaveBeenCalled();
+    expect(outbox.enqueue).not.toHaveBeenCalled();
+  });
+
+  it('blocks the other person, whichever side the caller is on', async () => {
+    const { svc, prisma } = setup();
+    await svc.block('b1', 't1');
+    expect(prisma.userBlock.upsert.mock.calls[0][0].create).toEqual({ blockerId: 'b1', blockedId: 'p1' });
+    await svc.block('p1', 't1');
+    expect(prisma.userBlock.upsert.mock.calls[1][0].create).toEqual({ blockerId: 'p1', blockedId: 'b1' });
+  });
+
+  it('removes only the callers own block when unblocking', async () => {
+    const { svc, prisma } = setup();
+    await svc.unblock('b1', 't1');
+    expect(prisma.userBlock.deleteMany).toHaveBeenCalledWith({ where: { blockerId: 'b1', blockedId: 'p1' } });
+  });
+
+  it('files a report with a copy of the reported message', async () => {
+    const { svc, prisma } = setup();
+    expect(await svc.report('b1', 't1', 'Asked me to pay outside the app', 'm1')).toEqual({ id: 'rep1' });
+    expect(prisma.messageReport.create.mock.calls[0][0].data).toMatchObject({ threadId: 't1', reporterId: 'b1', reportedId: 'p1', messageBody: 'pay me outside' });
+  });
+
+  it('will not report a message the other person did not send', async () => {
+    const { svc, prisma } = setup();
+    prisma.message.findFirst.mockResolvedValue(null);
+    await expect(svc.report('b1', 't1', 'Something wrong here', 'm9')).rejects.toMatchObject({ code: 'NOT_FOUND' });
+  });
+
+  it('keeps strangers out', async () => {
+    await expect(setup().svc.report('stranger', 't1', 'Something wrong here')).rejects.toMatchObject({ code: 'NOT_FOUND' });
   });
 });

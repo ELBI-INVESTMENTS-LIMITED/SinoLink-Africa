@@ -185,6 +185,25 @@ export class RequestsService {
     });
   }
 
+  // A buyer may invite one specific provider to an open request (FR-REQ-06). An invited provider sees it whatever their
+  // categories or availability, but still has to be approved and active like anyone else.
+  async invite(buyerId: string, id: string, providerId: string) {
+    const r = await this.owned(buyerId, id);
+    if (r.status !== 'OPEN') throw new AppError('REQUEST_LOCKED', 'You can invite providers to a request that is open.', 409);
+    const provider = await this.prisma.user.findFirst({ where: { id: providerId, status: 'ACTIVE', role: { in: ['AGENT', 'SUPPLIER'] } }, select: { id: true } });
+    const approved = provider && (await this.prisma.kycCase.count({ where: { userId: providerId, status: 'APPROVED' } })) > 0;
+    if (!provider || !approved) throw new AppError('NOT_FOUND', 'Provider not found.', 404);
+    return this.prisma.$transaction(async (tx) => {
+      const existing = await tx.requestRecipient.findUnique({ where: { requestId_providerId: { requestId: id, providerId } } });
+      if (existing && !existing.declinedAt) return { invited: false, alreadyAsked: true };
+      if (existing) await tx.requestRecipient.update({ where: { id: existing.id }, data: { declinedAt: null } });
+      else await tx.requestRecipient.create({ data: { requestId: id, providerId } });
+      await this.audit.record({ actorId: buyerId, action: 'REQUEST_PROVIDER_INVITED', entityType: 'SourcingRequest', entityId: id, after: { providerId } }, tx);
+      await this.outbox.enqueue('request.invited', { requestId: id, buyerId, providerId, title: r.title }, tx);
+      return { invited: true, alreadyAsked: false };
+    });
+  }
+
   // Provider inbox (FR-REQ): only requests routed to this provider, newest first.
   async inbox(providerId: string, limit: number, cursor?: string) {
     const after = decodeCursor(cursor);

@@ -36,7 +36,7 @@ function setup(opts: { addresses?: any[]; user?: any; kyc?: any; head?: any; sca
     write: jest.fn<Fn>().mockResolvedValue(undefined),
   };
   const scanner: any = { scan: jest.fn<Fn>().mockResolvedValue(opts.scan ?? 'CLEAN') };
-  return { svc: new ProfilesService(prisma, storage, scanner), prisma, storage };
+  return { svc: new ProfilesService(prisma, storage, scanner, { record: jest.fn<(...a: any[]) => Promise<any>>().mockResolvedValue({ id: 'a' }) } as any), prisma, storage };
 }
 
 const addr = { label: 'Home', recipient: 'A', line1: 'x', city: 'Nairobi', countryCode: 'KE' };

@@ -37,6 +37,10 @@ export const RULES: Record<string, Rule> = {
     category: 'QUOTES', recipients: provider,
     copy: { PROVIDER: same('Changes requested', 'A buyer asked you to change your quotation. Read the comment and send a revised version.', '买家要求修改报价', '买家希望您修改报价。请查看留言并发送修改后的版本。') },
   },
+  'request.invited': {
+    category: 'QUOTES', recipients: provider,
+    copy: { PROVIDER: same('You were invited', 'A buyer invited you to quote on their request. Open your inbox to see it.', '您收到邀请', '有买家邀请您为其需求报价，请打开需求箱查看。') },
+  },
   'request.expired': {
     category: 'QUOTES', recipients: buyer,
     copy: { BUYER: same('Request expired', 'Your request reached its deadline. You can post it again.', '需求已过期', '您的需求已到截止时间，可以重新发布。') },

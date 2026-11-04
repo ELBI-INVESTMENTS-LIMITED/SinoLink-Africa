@@ -27,6 +27,10 @@ class RequestDto {
   @IsOptional() @IsArray() @ArrayMaxSize(MAX_LINKS) @IsString({ each: true }) links?: string[];
 }
 
+class InviteDto {
+  @IsUUID() providerId: string;
+}
+
 class ListQuery extends PageQuery {
   @IsOptional() @IsIn(['DRAFT', 'OPEN', 'ACCEPTED', 'EXPIRED', 'CANCELLED']) status?: RequestStatus;
 }
@@ -90,6 +94,13 @@ export class RequestsController {
   @HttpCode(200)
   publish(@Req() req: any, @Param('id') id: string) {
     return this.requests.publish(req.user.sub, id);
+  }
+
+  @Post(':id/invite')
+  @Idempotent()
+  @HttpCode(200)
+  invite(@Req() req: any, @Param('id') id: string, @Body() dto: InviteDto) {
+    return this.requests.invite(req.user.sub, id, dto.providerId);
   }
 
   @Post(':id/cancel')

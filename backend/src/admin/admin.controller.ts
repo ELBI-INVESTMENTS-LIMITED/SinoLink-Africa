@@ -2,6 +2,8 @@ import { Body, Controller, Get, HttpCode, NotFoundException, Param, Post, Put, Q
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 import { JwtGuard, Roles } from '../auth/jwt.guard';
 import { Idempotent } from '../common/idempotency.interceptor';
+import { ProfilesService } from '../profiles/profiles.service';
+import { BuyerTypeDto } from '../profiles/profiles.controller';
 import { Actor, AdminService } from './admin.service';
 import { KycAdminService } from './kyc-admin.service';
 import { isResource, MasterDataService } from './master-data.service';
@@ -21,7 +23,7 @@ const actor = (req: any): Actor => ({
 @UseGuards(JwtGuard)
 @Controller('admin')
 export class AdminController {
-  constructor(private admin: AdminService, private kyc: KycAdminService, private master: MasterDataService) {}
+  constructor(private admin: AdminService, private kyc: KycAdminService, private master: MasterDataService, private profiles: ProfilesService) {}
 
   @Get('metrics')
   @Roles(...ALL_ADMIN_ROLES)
@@ -58,6 +60,13 @@ export class AdminController {
   @Roles('ADMIN_SUPER', 'ADMIN_SUPPORT')
   setStatus(@Req() req: any, @Param('id') id: string, @Body() dto: SetStatusDto) {
     return this.admin.setStatus(actor(req), id, dto);
+  }
+
+  // FR-PRF-02: after a first order only an administrator can change a buyer's type.
+  @Put('users/:id/buyer-type')
+  @Roles('ADMIN_SUPER', 'ADMIN_SUPPORT')
+  setBuyerType(@Req() req: any, @Param('id') id: string, @Body() dto: BuyerTypeDto) {
+    return this.profiles.setBuyerType(id, dto.type, { businessName: dto.businessName, admin: actor(req) });
   }
 
   @Post('admins')

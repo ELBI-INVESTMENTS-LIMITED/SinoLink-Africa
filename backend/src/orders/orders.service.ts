@@ -14,7 +14,7 @@ import { displayRating } from '../reviews/reputation';
 import { ScannerAdapter, StorageAdapter } from '../storage/storage.module';
 import { buildReceipt, renderReceipt } from './receipt';
 import { buyerSummary, providerSummary } from './order-summary';
-import { actorMay, DEFAULT_AUTO_COMPLETE_DAYS, dueForAutoComplete, OrderAction, OrderActor } from './order-state';
+import { actorMay, canTransition, DEFAULT_AUTO_COMPLETE_DAYS, dueForAutoComplete, nextOrderStatus, OrderAction, OrderActor, OrderStatus } from './order-state';
 import { transitionOrder } from './order-transition';
 import { canAdvance, ShipmentMode, TrackingStatus, validDates } from './shipment-state';
 
@@ -306,6 +306,17 @@ export class OrdersService {
       await this.outbox.enqueue('order.completed', { orderId: order.id, buyerId: order.buyerId, providerId: order.providerId }, tx);
       return { status };
     });
+  }
+
+  // What cancelling would do, shown before the buyer confirms (FR-ORD-09). Mirrors cancel(): the outcome comes from the
+  // same state table and the refund is whatever is still held in escrow.
+  async cancelPreview(userId: string, id: string) {
+    const { order, actor } = await this.load(userId, id);
+    this.require(actor, 'CANCEL');
+    if (!canTransition(order.status as OrderStatus, 'CANCEL')) throw new AppError('ORDER_INVALID_STATE', 'This order can no longer be cancelled.', 409);
+    const outcome = nextOrderStatus(order.status as OrderStatus, 'CANCEL');
+    const refundMinor = outcome === 'REFUNDED' ? order.buyerTotalMinor - order.releasedMinor : 0n;
+    return { outcome, refundMinor, currency: order.buyerCurrency };
   }
 
   // An unpaid order is simply cancelled. A paid one that has not shipped is refunded in full to the buyer.

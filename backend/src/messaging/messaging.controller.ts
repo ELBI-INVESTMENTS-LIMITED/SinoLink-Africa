@@ -1,4 +1,4 @@
-import { Body, Controller, Get, HttpCode, Param, Post, Query, Req, UseGuards } from '@nestjs/common';
+import { Body, Controller, Delete, Get, HttpCode, Param, Post, Query, Req, UseGuards } from '@nestjs/common';
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 import { IsIn, IsInt, IsOptional, IsString, IsUUID, Length, Max, Min } from 'class-validator';
 import { JwtGuard, Roles } from '../auth/jwt.guard';
@@ -14,6 +14,11 @@ class OpenThreadDto {
 class SendDto {
   @IsString() @Length(0, MAX_MESSAGE_CHARS) body: string;
   @IsOptional() @IsString() attachmentKey?: string;
+}
+
+class ReportDto {
+  @IsString() @Length(5, 1000) reason: string;
+  @IsOptional() @IsUUID() messageId?: string;
 }
 
 class AttachmentDto {
@@ -54,6 +59,29 @@ export class MessagingController {
   @Post(':id/attachments/upload-url')
   attachment(@Req() req: any, @Param('id') id: string, @Body() dto: AttachmentDto) {
     return this.messaging.attachmentUpload(req.user.sub, id, dto.contentType, dto.sizeBytes);
+  }
+
+  @Get(':id/block')
+  blockState(@Req() req: any, @Param('id') id: string) {
+    return this.messaging.blockState(req.user.sub, id);
+  }
+
+  @Post(':id/block')
+  @HttpCode(200)
+  block(@Req() req: any, @Param('id') id: string) {
+    return this.messaging.block(req.user.sub, id);
+  }
+
+  @Delete(':id/block')
+  unblock(@Req() req: any, @Param('id') id: string) {
+    return this.messaging.unblock(req.user.sub, id);
+  }
+
+  @Post(':id/report')
+  @Idempotent()
+  @HttpCode(200)
+  report(@Req() req: any, @Param('id') id: string, @Body() dto: ReportDto) {
+    return this.messaging.report(req.user.sub, id, dto.reason, dto.messageId);
   }
 
   @Post(':id/read')

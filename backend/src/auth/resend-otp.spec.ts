@@ -5,6 +5,7 @@ type Fn = (...a: any[]) => Promise<any>;
 
 function setup(user: any = { id: 'u1', status: 'PENDING_VERIFICATION' }) {
   const windows = new Set<string>();
+  const counts = new Map<string, number>();
   const prisma: any = {
     user: { findUnique: jest.fn<Fn>().mockResolvedValue(user) },
     otpCode: { create: jest.fn<Fn>().mockResolvedValue({}) },
@@ -13,11 +14,14 @@ function setup(user: any = { id: 'u1', status: 'PENDING_VERIFICATION' }) {
     // behaves like SET key value EX n NX: only the first call in a window succeeds
     set: jest.fn<Fn>().mockImplementation(async (key: string) => (windows.has(key) ? null : (windows.add(key), 'OK'))),
     ttl: jest.fn<Fn>().mockResolvedValue(42),
+    get: jest.fn<Fn>().mockImplementation(async (key: string) => (counts.has(key) ? String(counts.get(key)) : null)),
+    incr: jest.fn<Fn>().mockImplementation(async (key: string) => counts.set(key, (counts.get(key) ?? 0) + 1).get(key)),
+    expire: jest.fn<Fn>().mockResolvedValue(1),
   };
   const sender: any = { send: jest.fn<Fn>().mockResolvedValue(undefined) };
   const config: any = { get: () => undefined };
   const svc = new AuthService(prisma, redis, {} as any, config, sender, {} as any);
-  return { svc, prisma, redis, sender };
+  return { svc, prisma, redis, sender, windows };
 }
 
 describe('resending the verification code', () => {
@@ -60,5 +64,15 @@ describe('resending the verification code', () => {
     const { svc, sender } = setup({ id: 'u1', status: 'ACTIVE' });
     expect(await svc.resendVerification({ identifier: '+254700000001' })).toEqual({ sent: true, retryAfterSeconds: 60 });
     expect(sender.send).not.toHaveBeenCalled();
+  });
+
+  it('allows three resends an hour, then says to wait', async () => {
+    const { svc, sender, windows } = setup();
+    for (let i = 0; i < 3; i++) {
+      expect((await svc.resendVerification({ identifier: '+254700000001' })).sent).toBe(true);
+      windows.clear(); // the short wait between two resends has passed
+    }
+    expect(await svc.resendVerification({ identifier: '+254700000001' })).toEqual({ sent: false, retryAfterSeconds: 42 });
+    expect(sender.send).toHaveBeenCalledTimes(3);
   });
 });

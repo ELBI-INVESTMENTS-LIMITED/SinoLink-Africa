@@ -3,6 +3,7 @@ import { AdminController } from '../admin/admin.controller';
 import { KycController } from '../kyc/kyc.controller';
 import { LogisticsController } from '../logistics/logistics.controller';
 import { DisputesController } from '../disputes/disputes.controller';
+import { MessageReportsController } from '../messaging/message-reports.controller';
 import { DisputesAdminController } from '../disputes/disputes-admin.controller';
 import { MessagingController } from '../messaging/messaging.controller';
 import { ReportsController } from '../reports/reports.controller';
@@ -48,6 +49,7 @@ describe('role-by-endpoint matrix', () => {
       'GET /admin/orders': ['ADMIN_SUPER', 'ADMIN_SUPPORT', 'ADMIN_FINANCE', 'ADMIN_ANALYST'],
       'GET /admin/orders/:id': ['ADMIN_SUPER', 'ADMIN_SUPPORT', 'ADMIN_FINANCE', 'ADMIN_ANALYST'],
       'POST /admin/users/:id/status': ['ADMIN_SUPER', 'ADMIN_SUPPORT'],
+      'PUT /admin/users/:id/buyer-type': ['ADMIN_SUPER', 'ADMIN_SUPPORT'],
       'POST /admin/admins': SUPER,
       'GET /admin/audit': REVIEW,
       'GET /admin/audit/verify': REVIEW,
@@ -72,7 +74,7 @@ describe('role-by-endpoint matrix', () => {
 
   it('sourcing requests are buyer-only and the inbox is for sourcing providers', () => {
     for (const roles of Object.values(matrix(RequestsController))) expect(roles).toEqual(BUYER);
-    expect(Object.keys(matrix(RequestsController))).toHaveLength(10);
+    expect(Object.keys(matrix(RequestsController))).toHaveLength(11);
     for (const roles of Object.values(matrix(InboxController))) expect(roles).toEqual(SOURCING_PROVIDER);
   });
 
@@ -90,6 +92,13 @@ describe('role-by-endpoint matrix', () => {
     for (const roles of Object.values(matrix(MessagingController))) expect(roles).toEqual([...BUYER, ...SOURCING_PROVIDER]);
   });
 
+  it('the message-report queue is for support administrators only', () => {
+    expect(matrix(MessageReportsController)).toEqual({
+      'GET /admin/message-reports': ['ADMIN_SUPER', 'ADMIN_SUPPORT'],
+      'POST /admin/message-reports/:id/review': ['ADMIN_SUPER', 'ADMIN_SUPPORT'],
+    });
+  });
+
   it('order actions are split by side', () => {
     const m = matrix(OrdersController);
     const BOTH = [...BUYER, ...SOURCING_PROVIDER];
@@ -105,6 +114,7 @@ describe('role-by-endpoint matrix', () => {
       'POST /orders/:id/tracking': SOURCING_PROVIDER,
       'POST /orders/:id/deliver': BOTH,
       'POST /orders/:id/complete': BUYER,
+      'GET /orders/:id/cancel-preview': BOTH,
       'POST /orders/:id/cancel': BOTH,
       'GET /orders/:id/dispute': BOTH,
       'POST /orders/:id/dispute': BOTH,
