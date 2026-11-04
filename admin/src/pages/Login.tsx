@@ -28,11 +28,7 @@ const saveEmail = (email: string | null) => {
 function Brand() {
   return (
     <div className="brand">
-      <svg viewBox="0 0 40 40" width="40" height="40" aria-hidden="true">
-        <circle cx="15" cy="20" r="11" fill="none" stroke="#0b5d4b" strokeWidth="4" />
-        <circle cx="25" cy="20" r="11" fill="none" stroke="#f2a900" strokeWidth="4" />
-      </svg>
-      <span>SinoLink<b>Africa</b></span>
+      <img src="/logo.jpg" alt="SinoLink Africa – Connecting Markets. Creating Opportunities." />
     </div>
   )
 }

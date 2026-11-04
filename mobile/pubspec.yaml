@@ -31,6 +31,8 @@ dev_dependencies:
 flutter:
   uses-material-design: true
   generate: true
+  assets:
+    - assets/images/logo.jpg
   # Variable fonts from the approved design (SIL Open Font Licence, licence files beside them).
   fonts:
     - family: BricolageGrotesque
