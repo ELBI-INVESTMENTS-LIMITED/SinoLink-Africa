@@ -1,15 +1,16 @@
 /* Design tokens taken from the approved Milestone 2 prototype. */
 :root {
-  --primary: #0b5d4b;
-  --primary-dark: #084437;
-  --primary-tint: #e1f0ea;
-  --text: #10211c;
-  --text-2: #3e4a45;
-  --muted: #5b6b65;
-  --border: #dde3df;
-  --surface: #f4f6f3;
+  --primary: #12406e; /* navy, from the logo */
+  --primary-dark: #0b2d50;
+  --primary-tint: #e3ecf5;
+  --green: #0a7249; /* green, from the logo */
+  --text: #0f1d2e;
+  --text-2: #3b4859;
+  --muted: #586678;
+  --border: #dbe2ea;
+  --surface: #f3f6f9;
   --bg: #ffffff;
-  --amber: #f2a900;
+  --amber: #c99a2e; /* gold, from the logo ring */
   --error: #b3261e;
   --info: #1b5fa8;
   font-family: system-ui, -apple-system, 'Segoe UI', sans-serif;
@@ -37,11 +38,12 @@ button, input { font: inherit; }
 
 
 .shell { display: grid; grid-template-columns: 240px 1fr; min-height: 100vh; }
-.sidebar { background: var(--primary-dark); color: #fff; padding: 20px 12px; display: flex; flex-direction: column; gap: 4px; }
+.sidebar { background: #fff; border-right: 1px solid var(--border); color: var(--text); padding: 20px 12px; display: flex; flex-direction: column; gap: 4px; }
 .sidebar h1 { font-size: 18px; margin: 0 4px 20px; }
 .sidebar h1 img { display: block; width: 100%; height: auto; }
-.sidebar a { color: #d5e8e1; text-decoration: none; padding: 10px 12px; border-radius: 8px; }
-.sidebar a.active, .sidebar a:hover { background: var(--primary); color: #fff; }
+.sidebar a { color: var(--text-2); text-decoration: none; padding: 10px 12px; border-radius: 8px; }
+.sidebar a:hover { background: var(--surface); color: var(--primary-dark); }
+.sidebar a.active { background: var(--primary-tint); color: var(--primary); font-weight: 600; box-shadow: inset 3px 0 0 var(--green); }
 .sidebar .spacer { flex: 1; }
 .main { padding: 32px; }
 .main h2 { margin-top: 0; }
@@ -105,9 +107,9 @@ summary { cursor: pointer; color: var(--primary); }
 .auth {
   min-height: 100vh; display: grid; place-items: center; padding: 24px;
   background:
-    radial-gradient(60% 60% at 15% 20%, rgba(242, 169, 0, 0.35), transparent 60%),
+    radial-gradient(60% 60% at 15% 20%, rgba(201, 154, 46, 0.35), transparent 60%),
     radial-gradient(55% 55% at 85% 80%, rgba(28, 122, 74, 0.7), transparent 60%),
-    linear-gradient(135deg, #062a23, #0b5d4b 55%, #0a3d33);
+    linear-gradient(135deg, #081f38, #12406e 55%, #0a7249);
   background-size: 140% 140%, 140% 140%, 100% 100%;
   animation: auth-bg 18s ease-in-out infinite alternate;
 }
@@ -128,14 +130,14 @@ summary { cursor: pointer; color: var(--primary); }
 .auth-form h1 { margin: 0 0 6px; font-size: 30px; color: var(--primary-dark); }
 .auth-form .lede { margin: 0 0 24px; color: var(--muted); }
 .auth-form .field input { padding: 12px 14px; background: rgba(255, 255, 255, 0.9); }
-.auth-form .field input:focus { outline: none; border-color: var(--amber); box-shadow: 0 0 0 3px rgba(242, 169, 0, 0.3); }
-.auth .btn { background: linear-gradient(135deg, #ffc93c, var(--amber)); color: #1d1600; width: 100%; padding: 12px 16px; transition: transform 0.15s, box-shadow 0.15s; }
-.auth .btn:hover:not(:disabled) { transform: translateY(-1px); box-shadow: 0 8px 20px rgba(242, 169, 0, 0.4); }
+.auth-form .field input:focus { outline: none; border-color: var(--amber); box-shadow: 0 0 0 3px rgba(201, 154, 46, 0.3); }
+.auth .btn { background: linear-gradient(135deg, #e0c068, var(--amber)); color: #1d1600; width: 100%; padding: 12px 16px; transition: transform 0.15s, box-shadow 0.15s; }
+.auth .btn:hover:not(:disabled) { transform: translateY(-1px); box-shadow: 0 8px 20px rgba(201, 154, 46, 0.4); }
 .auth .btn.ghost { background: transparent; color: var(--primary-dark); border: 1px solid var(--border); }
 .auth .actions { flex-wrap: nowrap; }
 .auth-foot { margin: 0; font-size: 12px; color: var(--muted); }
 
-.auth-art { position: relative; overflow: hidden; background: #0b5d4b; }
+.auth-art { position: relative; overflow: hidden; background: #12406e; }
 .auth-art svg { position: absolute; inset: 0; width: 100%; height: 100%; }
 .art-sun { animation: art-sun 14s ease-in-out infinite alternate; }
 @keyframes art-sun { from { transform: translate(-30px, 10px) scale(0.95); } to { transform: translate(20px, 40px) scale(1.1); } }
@@ -198,7 +200,7 @@ summary { cursor: pointer; color: var(--primary); }
 }
 .avatar {
   width: 32px; height: 32px; border-radius: 50%; display: grid; place-items: center; font-weight: 700; font-size: 14px;
-  background: linear-gradient(135deg, #ffc93c, var(--amber)); color: #1d1600;
+  background: linear-gradient(135deg, #e0c068, var(--amber)); color: #1d1600;
 }
 .pop { position: relative; }
 .pop-menu {

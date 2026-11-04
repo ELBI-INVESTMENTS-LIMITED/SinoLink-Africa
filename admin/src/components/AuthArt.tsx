@@ -15,18 +15,18 @@ export default function AuthArt() {
       <svg viewBox="0 0 400 560" preserveAspectRatio="xMidYMid slice">
         <defs>
           <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0" stopColor="#0a3d33" />
-            <stop offset="0.55" stopColor="#0b5d4b" />
-            <stop offset="1" stopColor="#1c7a4a" />
+            <stop offset="0" stopColor="#0b2d50" />
+            <stop offset="0.55" stopColor="#12406e" />
+            <stop offset="1" stopColor="#0a7249" />
           </linearGradient>
           <radialGradient id="sun" cx="0.5" cy="0.5" r="0.5">
             <stop offset="0" stopColor="#ffd45c" stopOpacity="0.95" />
-            <stop offset="0.45" stopColor="#f2a900" stopOpacity="0.45" />
-            <stop offset="1" stopColor="#f2a900" stopOpacity="0" />
+            <stop offset="0.45" stopColor="#c99a2e" stopOpacity="0.45" />
+            <stop offset="1" stopColor="#c99a2e" stopOpacity="0" />
           </radialGradient>
           <linearGradient id="route" x1="0" y1="0" x2="1" y2="1">
             <stop offset="0" stopColor="#ffd45c" />
-            <stop offset="1" stopColor="#f2a900" />
+            <stop offset="1" stopColor="#c99a2e" />
           </linearGradient>
           <filter id="glow" x="-50%" y="-50%" width="200%" height="200%">
             <feGaussianBlur stdDeviation="4" result="b" />
@@ -47,10 +47,10 @@ export default function AuthArt() {
 
         {/* Rolling hills in two layers */}
         <g className="art-hills-back">
-          <path d="M-100 470 Q 20 410 140 450 T 380 440 T 620 450 V 560 H -100 Z" fill="#0a3d33" opacity="0.55" />
+          <path d="M-100 470 Q 20 410 140 450 T 380 440 T 620 450 V 560 H -100 Z" fill="#0b2d50" opacity="0.55" />
         </g>
         <g className="art-hills-front">
-          <path d="M-100 500 Q 30 450 160 490 T 400 485 T 640 490 V 560 H -100 Z" fill="#073229" opacity="0.8" />
+          <path d="M-100 500 Q 30 450 160 490 T 400 485 T 640 490 V 560 H -100 Z" fill="#081f38" opacity="0.8" />
         </g>
 
         {/* The route itself */}
@@ -60,7 +60,7 @@ export default function AuthArt() {
         {NODES.map((n) => (
           <g key={n.label} transform={`translate(${n.x} ${n.y})`}>
             <circle className="art-pulse" r="10" fill="none" stroke="#ffd45c" strokeWidth="1.5" />
-            <circle r="5.5" fill="#f2a900" filter="url(#glow)" />
+            <circle r="5.5" fill="#c99a2e" filter="url(#glow)" />
             <circle r="2" fill="#fff6d6" />
             <text x={n.dx} y={n.dy} textAnchor={n.anchor as 'start' | 'end'} className="art-label">{n.label}</text>
           </g>
