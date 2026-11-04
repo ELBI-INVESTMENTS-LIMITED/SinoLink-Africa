@@ -27,11 +27,76 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
   bool _loading = true;
   bool _failed = false;
   bool _sending = false;
+  // FR-MSG-06: who has blocked whom in this conversation.
+  bool _blockedByMe = false;
+  bool _blockedByThem = false;
 
   @override
   void initState() {
     super.initState();
     _load();
+    _loadBlock();
+  }
+
+  Future<void> _loadBlock() async {
+    try {
+      final r = await ref.read(dioProvider).get('/threads/${widget.threadId}/block');
+      if (mounted) {
+        setState(() {
+          _blockedByMe = r.data['blockedByMe'] == true;
+          _blockedByThem = r.data['blockedByThem'] == true;
+        });
+      }
+    } catch (_) {
+      // The menu still works; sending is checked by the server either way.
+    }
+  }
+
+  void _toast(String text) => ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(text)));
+
+  Future<void> _toggleBlock() async {
+    final l = AppLocalizations.of(context);
+    if (!_blockedByMe) {
+      final ok = await showDialog<bool>(
+        context: context,
+        builder: (d) => AlertDialog(
+          content: Text(l.blockConfirm),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(d, false), child: Text(l.cancel)),
+            TextButton(onPressed: () => Navigator.pop(d, true), child: Text(l.chatBlock)),
+          ],
+        ),
+      );
+      if (ok != true) return;
+    }
+    try {
+      final dio = ref.read(dioProvider);
+      if (_blockedByMe) {
+        await dio.delete('/threads/${widget.threadId}/block');
+      } else {
+        await dio.post('/threads/${widget.threadId}/block');
+      }
+      if (mounted) setState(() => _blockedByMe = !_blockedByMe);
+    } catch (_) {
+      if (mounted) _toast(l.blockFailed);
+    }
+  }
+
+  // Reports the conversation, or one message when `message` is given (the server keeps a copy for the reviewer).
+  Future<void> _report({Json? message}) async {
+    final l = AppLocalizations.of(context);
+    final text = await showDialog<String>(context: context, builder: (_) => _ReasonDialog(title: message == null ? l.reportTitle : l.reportMessageTitle));
+    if (text == null) return;
+    try {
+      await ref.read(dioProvider).post(
+            '/threads/${widget.threadId}/report',
+            data: {'reason': text, if (message != null) 'messageId': message['id']},
+            options: idempotent(),
+          );
+      if (mounted) _toast(l.reportSent);
+    } catch (_) {
+      if (mounted) _toast(l.reportFailed);
+    }
   }
 
   @override
@@ -119,7 +184,18 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
     });
 
     return Scaffold(
-      appBar: AppBar(title: Text(widget.title)),
+      appBar: AppBar(
+        title: Text(widget.title),
+        actions: [
+          PopupMenuButton<String>(
+            onSelected: (v) => v == 'report' ? _report() : _toggleBlock(),
+            itemBuilder: (_) => [
+              PopupMenuItem(value: 'report', child: Text(l.chatReport)),
+              PopupMenuItem(value: 'block', child: Text(_blockedByMe ? l.chatUnblock : l.chatBlock)),
+            ],
+          ),
+        ],
+      ),
       body: Column(children: [
         Expanded(
           child: _loading
@@ -131,7 +207,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
                       reverse: true,
                       padding: const EdgeInsets.all(12),
                       itemCount: _messages.length,
-                      itemBuilder: (_, i) => _Bubble(m: _messages[i]),
+                      itemBuilder: (_, i) => _Bubble(m: _messages[i], onReport: _messages[i]['mine'] == true ? null : () => _report(message: _messages[i])),
                     ),
         ),
         Container(
@@ -139,7 +215,12 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
           child: SafeArea(
           child: Padding(
             padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
-            child: Row(children: [
+            child: (_blockedByMe || _blockedByThem)
+                ? Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 6),
+                    child: Text(_blockedByMe ? l.blockedByMe : l.blockedByThem, textAlign: TextAlign.center, style: const TextStyle(color: AppColors.muted)),
+                  )
+                : Row(children: [
               IconButton(onPressed: _sending ? null : _attach, icon: const Icon(Icons.attach_file), style: IconButton.styleFrom(side: const BorderSide(color: AppColors.field, width: 1.5))),
               const SizedBox(width: 8),
               Expanded(
@@ -165,15 +246,18 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
 }
 
 class _Bubble extends StatelessWidget {
-  const _Bubble({required this.m});
+  const _Bubble({required this.m, this.onReport});
   final Json m;
+
+  /// Long-press on the other person's message offers to report it.
+  final VoidCallback? onReport;
 
   @override
   Widget build(BuildContext context) {
     final mine = m['mine'] == true;
     final url = m['attachmentUrl'] as String?;
     final body = m['body'] as String;
-    return Align(
+    return GestureDetector(onLongPress: onReport, child: Align(
       alignment: mine ? Alignment.centerRight : Alignment.centerLeft,
       child: Container(
         margin: const EdgeInsets.symmetric(vertical: 3),
@@ -190,6 +274,46 @@ class _Bubble extends StatelessWidget {
           if (body.isNotEmpty) Padding(padding: EdgeInsets.only(top: url != null ? 6 : 0), child: Text(body, style: TextStyle(fontSize: 15, height: 1.4, color: mine ? Colors.white : AppColors.text))),
         ]),
       ),
+    ));
+  }
+}
+
+/// Asks why, and returns the reason (at least 5 characters). It owns its text controller so it is disposed only after the dialog has gone.
+class _ReasonDialog extends StatefulWidget {
+  const _ReasonDialog({required this.title});
+  final String title;
+
+  @override
+  State<_ReasonDialog> createState() => _ReasonDialogState();
+}
+
+class _ReasonDialogState extends State<_ReasonDialog> {
+  final _reason = TextEditingController();
+
+  @override
+  void dispose() {
+    _reason.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final l = AppLocalizations.of(context);
+    return AlertDialog(
+      title: Text(widget.title),
+      content: TextField(
+        controller: _reason,
+        autofocus: true,
+        minLines: 2,
+        maxLines: 5,
+        maxLength: 1000,
+        onChanged: (_) => setState(() {}),
+        decoration: InputDecoration(hintText: l.reportReasonHint),
+      ),
+      actions: [
+        TextButton(onPressed: () => Navigator.pop(context), child: Text(l.cancel)),
+        TextButton(onPressed: _reason.text.trim().length < 5 ? null : () => Navigator.pop(context, _reason.text.trim()), child: Text(l.reportSend)),
+      ],
     );
   }
 }

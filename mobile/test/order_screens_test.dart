@@ -33,6 +33,28 @@ class _Server extends Interceptor {
   Iterable<RequestOptions> to(String method, String path) => calls.where((c) => c.method == method && c.path == path);
 }
 
+/// Answers the cancel preview with a refund (or fails it), and accepts the cancel itself.
+class _Cancel extends Interceptor {
+  _Cancel({this.previewFails = false});
+  final bool previewFails;
+  final calls = <RequestOptions>[];
+  @override
+  void onRequest(RequestOptions options, RequestInterceptorHandler handler) {
+    calls.add(options);
+    if (options.path.endsWith('/cancel-preview')) {
+      if (previewFails) {
+        handler.reject(DioException(requestOptions: options, type: DioExceptionType.connectionError));
+      } else {
+        handler.resolve(Response(requestOptions: options, statusCode: 200, data: {'outcome': 'REFUNDED', 'refundMinor': '1287500', 'currency': 'KES'}));
+      }
+    } else {
+      handler.resolve(Response(requestOptions: options, statusCode: 200, data: <String, dynamic>{}));
+    }
+  }
+
+  Iterable<RequestOptions> to(String method, String path) => calls.where((c) => c.method == method && c.path == path);
+}
+
 J _h(String to, String at, {String? note}) => {'toState': to, 'createdAt': at, 'note': note};
 
 J _order(String status, {String role = 'BUYER', List<J>? history, List<J> evidence = const [], bool frozen = false, J? address}) => {
@@ -303,6 +325,35 @@ void main() {
       ]));
       expect(find.text('Shipment'), findsNothing);
       expect(find.textContaining('JD0123'), findsOneWidget);
+    });
+  });
+
+  group('cancelling a paid order (FR-ORD-09)', () {
+    testWidgets('the confirmation states the exact refund before anything is cancelled', (tester) async {
+      final server = _Cancel();
+      await _showOrder(tester, _order('PAID'), dio: Dio()..interceptors.add(server));
+      await tester.tap(find.text('Cancel order'));
+      await tester.pumpAndSettle();
+      expect(find.text('Cancel this order? You will be refunded KES 12,875.00.'), findsOneWidget);
+      expect(server.to('POST', '/orders/o1/cancel'), isEmpty, reason: 'nothing is cancelled until the buyer confirms');
+      await tester.tap(find.widgetWithText(FilledButton, 'Confirm'));
+      await tester.pumpAndSettle();
+      expect(server.to('POST', '/orders/o1/cancel'), hasLength(1));
+    });
+
+    testWidgets('if the preview cannot be fetched the general wording is used instead', (tester) async {
+      await _showOrder(tester, _order('PAID'), dio: Dio()..interceptors.add(_Cancel(previewFails: true)));
+      await tester.tap(find.text('Cancel order'));
+      await tester.pumpAndSettle();
+      expect(find.text('Cancel this order and refund your payment?'), findsOneWidget);
+    });
+
+    testWidgets('an unpaid order has no refund to mention and asks nothing of the server first', (tester) async {
+      final server = _Cancel();
+      await _showOrder(tester, _order('AWAITING_PAYMENT'), dio: Dio()..interceptors.add(server));
+      await tester.tap(find.text('Cancel order'));
+      await tester.pumpAndSettle();
+      expect(server.to('GET', '/orders/o1/cancel-preview'), isEmpty);
     });
   });
 }

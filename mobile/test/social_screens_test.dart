@@ -17,16 +17,21 @@ import 'package:sinolink/l10n/app_localizations.dart';
 typedef J = Map<String, dynamic>;
 
 class _Server extends Interceptor {
-  _Server([this.status = const {}, this.messages = const []]);
+  _Server([this.status = const {}, this.messages = const [], this.block = const {}]);
   final Map<String, int> status;
   final List<J> messages;
+  final J block;
   final calls = <RequestOptions>[];
   @override
   void onRequest(RequestOptions options, RequestInterceptorHandler handler) {
     calls.add(options);
     final key = '${options.method} ${options.path}';
     final code = status[key] ?? 200;
-    final data = options.path.endsWith('/messages') && options.method == 'GET' ? {'items': messages} : <String, dynamic>{};
+    final data = options.path.endsWith('/messages') && options.method == 'GET'
+        ? {'items': messages}
+        : options.path.endsWith('/block') && options.method == 'GET'
+            ? block
+            : <String, dynamic>{};
     final r = Response(requestOptions: options, statusCode: code, data: data);
     if (code >= 400) {
       handler.reject(DioException(requestOptions: options, response: r, type: DioExceptionType.badResponse));
@@ -187,6 +192,73 @@ void main() {
       expect(tester.getTopRight(find.text('Can you ship in 7 days?')).dx, greaterThan(tester.getTopLeft(find.text('Hello, how can I help?')).dx));
       expect(find.widgetWithText(FilledButton, 'Send'), findsOneWidget);
       expect(server.to('POST', '/threads/t1/read'), hasLength(1), reason: 'opening marks the conversation read');
+    });
+  });
+
+  group('blocking and reporting in a conversation', () {
+    Future<_Server> open(WidgetTester tester, {J block = const {}}) async {
+      _phone(tester);
+      final server = _Server(const {}, [
+        {'id': 'm1', 'mine': false, 'body': 'Pay me outside the app', 'attachmentUrl': null},
+      ], block);
+      await tester.pumpWidget(_app(const ChatScreen(threadId: 't1', title: 'Shenzhen Brightway'), [
+        chatEventsProvider.overrideWith((ref) => const Stream<ChatEvent>.empty()),
+        dioProvider.overrideWithValue(Dio()..interceptors.add(server)),
+      ]));
+      await tester.pumpAndSettle();
+      return server;
+    }
+
+    testWidgets('a conversation you blocked cannot be written in, and says why', (tester) async {
+      await open(tester, block: {'blockedByMe': true, 'blockedByThem': false});
+      expect(find.text('You blocked this person. Unblock to message again.'), findsOneWidget);
+      expect(find.widgetWithText(FilledButton, 'Send'), findsNothing);
+    });
+
+    testWidgets('when the other person blocked you the box is replaced too', (tester) async {
+      await open(tester, block: {'blockedByMe': false, 'blockedByThem': true});
+      expect(find.text('You can no longer message this person.'), findsOneWidget);
+      expect(find.widgetWithText(FilledButton, 'Send'), findsNothing);
+    });
+
+    testWidgets('blocking from the menu asks first, then calls the server', (tester) async {
+      final server = await open(tester);
+      await tester.tap(find.byType(PopupMenuButton<String>));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Block'));
+      await tester.pumpAndSettle();
+      expect(server.to('POST', '/threads/t1/block'), isEmpty, reason: 'nothing happens until the buyer confirms');
+      await tester.tap(find.descendant(of: find.byType(AlertDialog), matching: find.text('Block')));
+      await tester.pumpAndSettle();
+      expect(server.to('POST', '/threads/t1/block'), hasLength(1));
+      expect(find.text('You blocked this person. Unblock to message again.'), findsOneWidget);
+    });
+
+    testWidgets('reporting needs a reason, then sends it', (tester) async {
+      final server = await open(tester);
+      await tester.tap(find.byType(PopupMenuButton<String>));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Report'));
+      await tester.pumpAndSettle();
+      expect(tester.widget<TextButton>(find.widgetWithText(TextButton, 'Send report')).onPressed, isNull);
+      await tester.enterText(find.byType(TextField).last, 'Asked me to pay outside the app');
+      await tester.pumpAndSettle();
+      await tester.tap(find.widgetWithText(TextButton, 'Send report'));
+      await tester.pumpAndSettle();
+      final sent = server.to('POST', '/threads/t1/report');
+      expect(sent, hasLength(1));
+      expect(sent.first.data, {'reason': 'Asked me to pay outside the app'});
+    });
+
+    testWidgets('long-pressing a message from the other person reports that message', (tester) async {
+      final server = await open(tester);
+      await tester.longPress(find.text('Pay me outside the app'));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byType(TextField).last, 'Wants payment outside');
+      await tester.pumpAndSettle();
+      await tester.tap(find.widgetWithText(TextButton, 'Send report'));
+      await tester.pumpAndSettle();
+      expect(server.to('POST', '/threads/t1/report').first.data, {'reason': 'Wants payment outside', 'messageId': 'm1'});
     });
   });
 }

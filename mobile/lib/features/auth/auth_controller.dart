@@ -53,6 +53,15 @@ class AuthController extends Notifier<AuthState> {
     state = AuthState(role: role, loading: false, epoch: state.epoch + 1);
   }
 
+  /// The server changed this account's role (a buyer switching between individual and business). The server already
+  /// reads the live role on every request; this makes the app choose the matching screens straight away.
+  Future<void> roleChanged(Role role) async {
+    final store = ref.read(tokenStoreProvider);
+    final t = await store.read();
+    if (t != null) await store.write(Tokens(access: t.access, refresh: t.refresh, role: role.wire));
+    state = AuthState(role: role, loading: false, epoch: state.epoch + 1);
+  }
+
   /// Creates the account; the server sends a 6-digit code to [identifier] (an email address or a phone number in E.164).
   /// Throws a DioException: 409 when the account exists, 400 when the details are not accepted.
   Future<void> register({required String identifier, required String password, required Role role}) async {

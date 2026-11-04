@@ -92,6 +92,21 @@ class _OrderDetailScreenState extends ConsumerState<OrderDetailScreen> {
     );
   }
 
+  /// FR-ORD-09: before the buyer confirms, ask the server what cancelling does and say the exact refund.
+  Future<String> _cancelTitle(String status, List<Json>? currencies) async {
+    final l = AppLocalizations.of(context);
+    if (status != 'PAID') return l.cancelOrder;
+    try {
+      final r = await ref.read(dioProvider).get('/orders/${widget.id}/cancel-preview');
+      final cur = r.data['currency'] as String;
+      final refund = '${r.data['refundMinor']}';
+      if (r.data['outcome'] == 'REFUNDED' && refund != '0') return l.cancelRefundAmount(formatMinor(refund, cur, exponentFor(currencies, cur)));
+    } catch (_) {
+      // Fall through to the general wording; the server still decides the real outcome.
+    }
+    return l.cancelRefundConfirm;
+  }
+
   Future<bool> _confirm(String title) async {
     final l = AppLocalizations.of(context);
     return await showDialog<bool>(
@@ -486,7 +501,7 @@ class _OrderDetailScreenState extends ConsumerState<OrderDetailScreen> {
               if (status == 'AWAITING_PAYMENT' || status == 'PAID')
                 TextButton(
                   onPressed: _busy ? null : () async {
-                    if (await _confirm(status == 'PAID' ? l.cancelRefundConfirm : l.cancelOrder)) {
+                    if (await _confirm(await _cancelTitle(status, currencies))) {
                       await _run((dio) => dio.post('/orders/${widget.id}/cancel', data: {}, options: idempotent()));
                     }
                   },

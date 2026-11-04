@@ -691,5 +691,41 @@
   "carrierAccept": "Choose this partner",
   "carrierChosen": "Partner chosen",
   "carrierCancel": "Cancel request",
-  "carrierDays": "days"
+  "carrierDays": "days",
+  "chatReport": "Report",
+  "chatBlock": "Block",
+  "chatUnblock": "Unblock",
+  "reportTitle": "Report this conversation",
+  "reportMessageTitle": "Report this message",
+  "reportReasonHint": "Tell us what went wrong",
+  "reportSend": "Send report",
+  "reportSent": "Thanks. Our team will look at it.",
+  "reportFailed": "Could not send the report. Try again.",
+  "blockConfirm": "Block this person? Neither of you can send messages until you unblock.",
+  "blockedByMe": "You blocked this person. Unblock to message again.",
+  "blockedByThem": "You can no longer message this person.",
+  "blockFailed": "That did not work. Try again.",
+  "buyerTypeTitle": "Account type",
+  "buyerTypeIndividual": "Individual buyer",
+  "buyerTypeBusiness": "Business buyer",
+  "buyerTypeSwitchToBusiness": "Switch to a business account",
+  "buyerTypeSwitchToIndividual": "Switch to an individual account",
+  "buyerTypeBusinessName": "Business name",
+  "buyerTypeLocked": "You have placed an order, so only support can change your account type.",
+  "buyerTypeChanged": "Account type updated.",
+  "buyerTypeFailed": "Could not change the account type. Try again.",
+  "inviteToRequest": "Invite to my request",
+  "inviteChoose": "Choose a request",
+  "inviteNoOpen": "You have no open requests.",
+  "inviteSent": "Invitation sent.",
+  "inviteAlready": "This provider already has your request.",
+  "inviteFailed": "Could not send the invitation. Try again.",
+  "cancelRefundAmount": "Cancel this order? You will be refunded {amount}.",
+  "@cancelRefundAmount": {
+    "placeholders": {
+      "amount": {
+        "type": "String"
+      }
+    }
+  }
 }
