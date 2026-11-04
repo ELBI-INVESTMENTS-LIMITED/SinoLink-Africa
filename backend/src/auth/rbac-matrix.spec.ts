@@ -66,10 +66,10 @@ describe('role-by-endpoint matrix', () => {
     });
   });
 
-  it('provider KYC API is limited to provider roles', () => {
+  it('verification is for providers (required) and buyers (optional, FR-KYC-09), never administrators', () => {
     const m = matrix(KycController);
     expect(Object.keys(m)).toHaveLength(4);
-    for (const roles of Object.values(m)) expect(roles).toEqual(PROVIDER);
+    for (const roles of Object.values(m)) expect(roles).toEqual([...PROVIDER, ...BUYER]);
   });
 
   it('sourcing requests are buyer-only and the inbox is for sourcing providers', () => {

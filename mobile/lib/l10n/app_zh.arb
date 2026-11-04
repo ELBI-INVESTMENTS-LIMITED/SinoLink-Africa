@@ -717,5 +717,8 @@
         "type": "String"
       }
     }
-  }
+  },
+  "verifiedBuyer": "已认证买家",
+  "verificationApprovedBuyer": "已通过认证，服务商可以看到您是已认证买家。",
+  "verificationOptionalBuyer": "可选。完成认证后，服务商会知道您是真实买家。"
 }

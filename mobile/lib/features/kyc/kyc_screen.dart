@@ -6,6 +6,7 @@ import '../../core/secure_screen.dart';
 import '../../core/api/presigned_upload.dart';
 import '../../l10n/app_localizations.dart';
 import '../auth/auth_controller.dart';
+import '../../core/theme/app_theme.dart';
 import '../../core/theme/widgets.dart';
 import '../profile/profile_repository.dart';
 
@@ -68,6 +69,7 @@ class _KycScreenState extends ConsumerState<KycScreen> {
     final l = AppLocalizations.of(context);
     final kycCase = ref.watch(kycCaseProvider);
     final checklist = ref.watch(kycChecklistProvider);
+    final buyer = ref.watch(authProvider).role?.isBuyer ?? false;
 
     return Scaffold(
       appBar: AppBar(title: Text(l.verification)),
@@ -87,7 +89,9 @@ class _KycScreenState extends ConsumerState<KycScreen> {
           final docs = [for (final d in (c['documents'] as List? ?? [])) Map<String, dynamic>.from(d as Map)];
           final editable = status == 'NOT_STARTED' || status == 'MORE_INFO_REQUESTED' || status == 'REJECTED' || status == 'EXPIRED';
           return ListView(padding: const EdgeInsets.all(20), children: [
-            Banner12(_statusText(l, status), tone: statusTone(status)),
+            // Buyers may verify too (FR-KYC-09); it is optional for them, so the wording differs from a provider's.
+            if (buyer && status == 'NOT_STARTED') ...[Text(l.verificationOptionalBuyer, style: const TextStyle(color: AppColors.muted)), const SizedBox(height: 8)],
+            Banner12(status == 'APPROVED' && buyer ? l.verificationApprovedBuyer : _statusText(l, status), tone: statusTone(status)),
             const SizedBox(height: 12),
             for (final item in checklist.value ?? <Json>[])
               _DocTile(

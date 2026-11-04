@@ -97,6 +97,8 @@ export class KycAdminService {
         if (unclean) throw new AppError('KYC_DOCUMENTS_NOT_CLEAN', 'All documents must pass the malware scan before approval.', 409);
       }
       const status = applyDecision(c.status, dto.decision);
+      const applicant = await tx.user.findUnique({ where: { id: c.userId }, select: { role: true } });
+      const buyer = applicant?.role === 'BUYER_INDIVIDUAL' || applicant?.role === 'BUYER_BUSINESS'; // buyers get buyer wording
       const updated = await tx.kycCase.update({
         where: { id },
         data: { status, reviewerId: actor.id, decisionReason: dto.reason, decidedAt: new Date() },
@@ -106,9 +108,9 @@ export class KycAdminService {
         before: { status: c.status }, after: { status, reason: dto.reason }, ip: actor.ip, correlationId: actor.correlationId,
       }, tx);
       if (status === 'APPROVED' || status === 'REJECTED') {
-        await this.outbox.enqueue(status === 'APPROVED' ? 'kyc.approved' : 'kyc.rejected', { caseId: id, userId: c.userId }, tx);
+        await this.outbox.enqueue(status === 'APPROVED' ? 'kyc.approved' : 'kyc.rejected', { caseId: id, userId: c.userId, buyer }, tx);
       }
-      if (status === 'MORE_INFO_REQUESTED') await this.outbox.enqueue('kyc.info_requested', { caseId: id, userId: c.userId }, tx);
+      if (status === 'MORE_INFO_REQUESTED') await this.outbox.enqueue('kyc.info_requested', { caseId: id, userId: c.userId, buyer }, tx);
       return updated;
     });
   }

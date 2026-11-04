@@ -212,9 +212,19 @@ export class RequestsService {
       orderBy: { id: 'desc' },
       take: limit + 1,
       ...(after ? { cursor: { id: after }, skip: 1 } : {}),
-      include: { request: { select: { id: true, title: true, quantity: true, currency: true, destinationCountry: true, destinationCity: true, requiredBy: true, expiresAt: true, targetBudgetMinor: true, tradeTerms: true } } },
+      include: { request: { select: { id: true, title: true, quantity: true, currency: true, destinationCountry: true, destinationCity: true, requiredBy: true, expiresAt: true, targetBudgetMinor: true, tradeTerms: true, buyerId: true } } },
     });
-    return toPage(rows, limit);
+    // The buyer's identity stays private; providers only learn whether the buyer has been verified (FR-KYC-09).
+    const verified = await this.verifiedBuyers(rows.map((r) => r.request.buyerId));
+    const page = toPage(rows, limit);
+    return { ...page, items: page.items.map(({ request: { buyerId, ...request }, ...row }) => ({ ...row, request: { ...request, buyerVerified: verified.has(buyerId) } })) };
+  }
+
+  // Which of these buyers have an approved verification case (FR-KYC-09).
+  private async verifiedBuyers(ids: string[]): Promise<Set<string>> {
+    if (!ids.length) return new Set();
+    const cases = await this.prisma.kycCase.findMany({ where: { userId: { in: [...new Set(ids)] }, status: 'APPROVED' }, select: { userId: true } });
+    return new Set(cases.map((c) => c.userId));
   }
 
   async inboxItem(providerId: string, requestId: string) {
@@ -230,8 +240,8 @@ export class RequestsService {
       },
     });
     const { images, buyerId, ...rest } = r; // the buyer's identity stays private until an order exists
-    void buyerId;
-    return { ...rest, images: await Promise.all(images.map(async (i) => ({ id: i.id, url: await this.storage.presignDownload(i.storageKey, 3600) }))) };
+    const buyerVerified = (await this.verifiedBuyers([buyerId])).has(buyerId);
+    return { ...rest, buyerVerified, images: await Promise.all(images.map(async (i) => ({ id: i.id, url: await this.storage.presignDownload(i.storageKey, 3600) }))) };
   }
 
   async decline(providerId: string, requestId: string) {

@@ -727,5 +727,8 @@
         "type": "String"
       }
     }
-  }
+  },
+  "verifiedBuyer": "Verified buyer",
+  "verificationApprovedBuyer": "Approved. Providers can see that you are a verified buyer.",
+  "verificationOptionalBuyer": "Optional. Verify yourself so providers know you are genuine."
 }

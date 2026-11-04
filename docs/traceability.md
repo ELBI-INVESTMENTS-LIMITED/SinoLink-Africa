@@ -67,6 +67,7 @@ Test names: `unit` = Jest in `backend/src/**/*.spec.ts`, `e2e` = `backend/test/e
 | Refund preview before cancelling (FR-ORD-09) | `orders/orders.service.ts` (`cancelPreview`), mobile `order_detail_screen.dart` | unit `orders/cancel-preview.spec.ts`; mobile `order_screens_test.dart` |
 | Verification-code resend limit, 3 an hour (FR-AUTH-02) | `auth/auth.service.ts` (`resendVerification`) | unit `auth/resend-otp.spec.ts` |
 | Block and report in conversations, with an administrator review queue (FR-MSG-06) | `messaging/messaging.service.ts`, `messaging/message-reports.*`, `admin/src/pages/MessageReports.tsx`, mobile `chat_screen.dart` | unit `messaging/messaging.service.spec.ts`, `messaging/message-reports.service.spec.ts`; mobile `social_screens_test.dart` |
+| Buyer verification, optional and lighter (FR-KYC-09): same case and review queue as providers, buyer checklist, Verified buyer mark shown to providers | `kyc/kyc.controller.ts`, `kyc/kyc.service.ts`, migration `20261104010000_buyer_verification`, `requests/requests.service.ts` (`verifiedBuyers`), mobile `kyc_screen.dart`, `inbox_screen.dart` | unit `requests/buyer-verified.spec.ts`, `notifications/event-notifications.spec.ts`, `auth/rbac-matrix.spec.ts`; mobile `partner_screens_test.dart` |
 | Access control on other users' data (BRL-04, FR-AUTH-05) | every controller; ownership checks in the services (for example `owned()` in `requests.service.ts`, `load()` in `orders.service.ts`) | e2e `06-access-control`: 36 routes tried by a stranger buyer and an unrelated supplier, all answer 404, nothing changes |
 | Audit trail, tamper-evident (FR-AUD) | `backend/src/audit` | unit `hash-chain.spec.ts`, `audit.service.spec.ts`; e2e `02` (chain verifies after the run) |
 | Idempotency, error envelope, pagination, outbox | `backend/src/common`, `backend/src/events` | unit `idempotency.interceptor.spec.ts`, `error.filter.spec.ts`, `event-bus.spec.ts` |
@@ -80,7 +81,7 @@ Not built or not verified, so that nobody assumes otherwise:
 
 - A real payment gateway (stub only, OI-03) and real push notifications (no Firebase set-up).
 - A real malware scanner (a stub marks every file clean).
-- KYC document-expiry job (FR-KYC-08) and buyer verification (FR-KYC-09).
+- KYC document-expiry job (FR-KYC-08).
 - Buyers: the catalogue (FR-CAT, screens BA-22 and PA-17) and real push notifications (FR-NOT-02).
 - Logistics partners: rating a partner (FR-LOG-07) and partner earnings and payouts.
 - Self-service recovery for an administrator's lost authenticator.

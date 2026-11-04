@@ -453,4 +453,56 @@ void main() {
       expect(find.byType(Banner12), findsOneWidget);
     });
   });
+
+  group('verified buyers (FR-KYC-09)', () {
+    testWidgets('a provider sees the Verified buyer mark on the request, but not on one from an unverified buyer', (tester) async {
+      _phone(tester);
+      await tester.pumpWidget(_app(Scaffold(body: InboxScreen(role: Role.supplier, onOpenNotifications: () {})), [
+        inboxProvider.overrideWith((ref) async => [
+              {..._inboxItem('a', 'LED lanterns'), 'request': {..._inboxItem('a', 'LED lanterns')['request'] as J, 'buyerVerified': true}},
+              {..._inboxItem('b', 'Power banks'), 'request': {..._inboxItem('b', 'Power banks')['request'] as J, 'buyerVerified': false}},
+            ]),
+        unreadCountProvider.overrideWith((ref) async => 0),
+        _currencies,
+      ]));
+      await tester.pumpAndSettle();
+      expect(find.text('Verified buyer'), findsOneWidget);
+    });
+
+    testWidgets('a buyer sees verification described as optional', (tester) async {
+      _phone(tester);
+      await tester.pumpWidget(_app(const KycScreen(), [
+        authProvider.overrideWith(() => _FakeAuth(Role.buyerBusiness)),
+        kycCaseProvider.overrideWith((ref) async => {'status': 'NOT_STARTED', 'documents': <J>[]}),
+        kycChecklistProvider.overrideWith((ref) async => [
+              {'docType': 'business_registration', 'required': true},
+            ]),
+      ]));
+      await tester.pumpAndSettle();
+      expect(find.text('Optional. Verify yourself so providers know you are genuine.'), findsOneWidget);
+    });
+
+    testWidgets('an approved buyer is told providers can see it, with no talk of receiving requests', (tester) async {
+      _phone(tester);
+      await tester.pumpWidget(_app(const KycScreen(), [
+        authProvider.overrideWith(() => _FakeAuth(Role.buyerBusiness)),
+        kycCaseProvider.overrideWith((ref) async => {'status': 'APPROVED', 'documents': <J>[]}),
+        kycChecklistProvider.overrideWith((ref) async => <J>[]),
+      ]));
+      await tester.pumpAndSettle();
+      expect(find.text('Approved. Providers can see that you are a verified buyer.'), findsOneWidget);
+      expect(find.textContaining('receive requests'), findsNothing);
+    });
+
+    testWidgets('a provider keeps the original wording', (tester) async {
+      _phone(tester);
+      await tester.pumpWidget(_app(const KycScreen(), [
+        authProvider.overrideWith(() => _FakeAuth(Role.supplier)),
+        kycCaseProvider.overrideWith((ref) async => {'status': 'APPROVED', 'documents': <J>[]}),
+        kycChecklistProvider.overrideWith((ref) async => <J>[]),
+      ]));
+      await tester.pumpAndSettle();
+      expect(find.text('Approved. You can now receive requests.'), findsOneWidget);
+    });
+  });
 }

@@ -13,6 +13,12 @@ describe('event routing', () => {
     expect(recipientsFor('order.cancelled', { buyerId: 'x', providerId: 'x' })).toHaveLength(1);
     expect(recipientsFor('order.created', { providerId: undefined })).toEqual([]);
   });
+  it('gives a verified buyer wording that does not talk about receiving requests (FR-KYC-09)', () => {
+    expect(recipientsFor('kyc.approved', { userId: 'u', buyer: true })).toEqual([{ userId: 'u', audience: 'BUYER' }]);
+    expect(recipientsFor('kyc.approved', { userId: 'u' })).toEqual([{ userId: 'u', audience: 'USER' }]);
+    expect(renderEvent('kyc.approved', 'BUYER', 'en')!.body).not.toMatch(/receive requests/i);
+    expect(renderEvent('kyc.approved', 'USER', 'en')!.body).toMatch(/receive requests/i);
+  });
   it('ignores events it has no rule for', () => {
     expect(recipientsFor('config.changed', { key: 'k' })).toEqual([]);
     expect(renderEvent('config.changed', 'USER', 'en')).toBeNull();
