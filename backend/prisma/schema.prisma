@@ -301,6 +301,7 @@ model SourcingRequest {
   targetUnitPriceMinor  BigInt?
   packagingRequirements String?
   tradeTerms            String? // an Incoterm: EXW, FCA, FOB, CIF, CIP, DAP or DDP
+  listingId             String? // set when the buyer started this request from a catalogue listing (FR-CAT-04)
   status                RequestStatus      @default(DRAFT)
   publishedAt           DateTime?
   expiresAt             DateTime?
@@ -878,4 +879,49 @@ model ConsentRecord {
 
   @@unique([userId, document, version])
   @@index([userId])
+}
+
+// ---- Supplier catalogue (FR-CAT; optional, behind the catalogue feature flag) ----
+
+enum ListingStatus {
+  DRAFT
+  PENDING_REVIEW
+  PUBLISHED
+  HIDDEN
+  REJECTED
+}
+
+model Listing {
+  id             String        @id @default(uuid())
+  supplierId     String
+  title          String
+  description    String
+  categoryId     String?
+  specifications Json? // [{ name, value }]
+  priceTiers     Json? // [{ minQty, unitPriceMinor }] indicative, in `currency`
+  currency       String
+  minOrderQty    Int
+  availability   String // IN_STOCK | MADE_TO_ORDER | LIMITED
+  status         ListingStatus @default(DRAFT)
+  decisionReason String?
+  decidedBy      String?
+  decidedAt      DateTime?
+  publishedAt    DateTime?
+  createdAt      DateTime      @default(now())
+  updatedAt      DateTime      @updatedAt
+  images         ListingImage[]
+
+  @@index([supplierId])
+  @@index([status, categoryId])
+}
+
+model ListingImage {
+  id         String   @id @default(uuid())
+  listingId  String
+  listing    Listing  @relation(fields: [listingId], references: [id], onDelete: Cascade)
+  storageKey String
+  sortOrder  Int      @default(0)
+  createdAt  DateTime @default(now())
+
+  @@index([listingId])
 }

@@ -4,6 +4,7 @@ import { KycController } from '../kyc/kyc.controller';
 import { LogisticsController } from '../logistics/logistics.controller';
 import { DisputesController } from '../disputes/disputes.controller';
 import { MessageReportsController } from '../messaging/message-reports.controller';
+import { AdminListingsController, CatalogueController, ListingsController } from '../catalogue/catalogue.controller';
 import { DisputesAdminController } from '../disputes/disputes-admin.controller';
 import { MessagingController } from '../messaging/messaging.controller';
 import { ReportsController } from '../reports/reports.controller';
@@ -97,6 +98,18 @@ describe('role-by-endpoint matrix', () => {
       'GET /admin/message-reports': ['ADMIN_SUPER', 'ADMIN_SUPPORT'],
       'POST /admin/message-reports/:id/review': ['ADMIN_SUPER', 'ADMIN_SUPPORT'],
     });
+  });
+
+  it('the catalogue: buyers browse, approved suppliers author, support administrators moderate (FR-CAT)', () => {
+    expect(matrix(CatalogueController)).toEqual({
+      'GET /catalogue/status': [...BUYER, 'SUPPLIER'],
+      'GET /catalogue': BUYER,
+      'GET /catalogue/:id': BUYER,
+    });
+    for (const roles of Object.values(matrix(ListingsController))) expect(roles).toEqual(['SUPPLIER']);
+    expect(Object.keys(matrix(ListingsController))).toHaveLength(10);
+    for (const roles of Object.values(matrix(AdminListingsController))) expect(roles).toEqual(['ADMIN_SUPER', 'ADMIN_SUPPORT']);
+    expect(Object.keys(matrix(AdminListingsController))).toHaveLength(3);
   });
 
   it('order actions are split by side', () => {

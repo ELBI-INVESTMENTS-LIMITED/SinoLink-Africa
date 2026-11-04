@@ -47,6 +47,15 @@ export class RoutingService implements OnModuleInit, OnModuleDestroy {
     const rank = (p: (typeof candidates)[number]) => (p.profile?.availability === 'AVAILABLE' ? 0 : 1) + Math.random() * 0.9;
     const chosen = candidates.sort((a, b) => rank(a) - rank(b)).slice(0, max);
 
+    // A request started from a listing always reaches that listing's supplier (FR-CAT-04), if they are approved and active.
+    if (req.listingId) {
+      const listing = await this.prisma.listing.findUnique({ where: { id: req.listingId }, select: { supplierId: true } });
+      if (listing && approved.includes(listing.supplierId) && !chosen.some((p) => p.id === listing.supplierId)) {
+        const supplier = await this.prisma.user.findFirst({ where: { id: listing.supplierId, status: 'ACTIVE' }, select: { id: true } });
+        if (supplier) chosen.push({ id: supplier.id, profile: null });
+      }
+    }
+
     const res = await this.prisma.requestRecipient.createMany({
       data: chosen.map((p) => ({ requestId, providerId: p.id })),
       skipDuplicates: true,

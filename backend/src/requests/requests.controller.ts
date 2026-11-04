@@ -25,6 +25,7 @@ class RequestDto {
   @IsOptional() @IsString() @Length(1, 1000) packagingRequirements?: string;
   @IsOptional() @IsIn([...TRADE_TERMS]) tradeTerms?: string;
   @IsOptional() @IsArray() @ArrayMaxSize(MAX_LINKS) @IsString({ each: true }) links?: string[];
+  @IsOptional() @IsUUID() listingId?: string; // set when the buyer started from a catalogue listing (FR-CAT-04)
 }
 
 class InviteDto {

@@ -30,6 +30,7 @@ export interface RequestInput {
   packagingRequirements?: string;
   tradeTerms?: string;
   links?: string[];
+  listingId?: string; // FR-CAT-04
 }
 
 export const TRADE_TERMS = ['EXW', 'FCA', 'FOB', 'CIF', 'CIP', 'DAP', 'DDP'] as const;
@@ -71,6 +72,8 @@ export class RequestsService {
     ]);
     if (!cur) throw new AppError('VALIDATION_FAILED', 'Choose a supported currency.', 400, [{ field: 'currency', issue: 'unsupported' }]);
     if (!country) throw new AppError('VALIDATION_FAILED', 'Choose a supported destination country.', 400, [{ field: 'destinationCountry', issue: 'unsupported' }]);
+    if (input.listingId && !(await this.prisma.listing.findFirst({ where: { id: input.listingId, status: 'PUBLISHED' }, select: { id: true } })))
+      throw new AppError('VALIDATION_FAILED', 'That listing is not available.', 400, [{ field: 'listingId', issue: 'unknown' }]);
     if (input.categoryId && !(await this.prisma.category.findFirst({ where: { id: input.categoryId, active: true } })))
       throw new AppError('VALIDATION_FAILED', 'Choose a valid category.', 400, [{ field: 'categoryId', issue: 'unknown' }]);
   }

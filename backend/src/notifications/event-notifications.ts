@@ -143,6 +143,18 @@ export const RULES: Record<string, Rule> = {
       BUYER: same('More information needed', 'We need a few more documents to finish verifying you. Open Verification in your account.', '需要补充资料', '我们需要您补充一些文件才能完成认证，请在账户中打开“认证”。'),
     },
   },
+  'listing.approved': {
+    category: 'ACCOUNT', recipients: user,
+    copy: { USER: same('Listing published', 'Buyers can now find your listing in the catalogue.', '商品已上架', '买家现在可以在目录中找到您的商品了。') },
+  },
+  'listing.rejected': {
+    category: 'ACCOUNT', recipients: user,
+    copy: { USER: same('Listing not approved', 'Open the listing to read why. You can change it and send it again.', '商品未通过审核', '请打开商品查看原因，修改后可重新提交。') },
+  },
+  'listing.hidden': {
+    category: 'ACCOUNT', recipients: user,
+    copy: { USER: same('Listing hidden', 'Your listing is no longer visible to buyers. Open it to see why.', '商品已下架', '您的商品已对买家隐藏，请打开查看原因。') },
+  },
   'review.received': {
     category: 'ORDERS', recipients: (p) => [{ userId: p.revieweeId, audience: 'USER' }],
     copy: { USER: same('New review', 'You received a new review.', '收到新评价', '您收到了一条新评价。') },
