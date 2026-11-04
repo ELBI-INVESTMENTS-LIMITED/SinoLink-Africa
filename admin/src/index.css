@@ -38,7 +38,7 @@ button, input { font: inherit; }
 
 .shell { display: grid; grid-template-columns: 240px 1fr; min-height: 100vh; }
 .sidebar { background: var(--primary-dark); color: #fff; padding: 20px 12px; display: flex; flex-direction: column; gap: 4px; }
-.sidebar h1 { font-size: 18px; margin: 0 4px 20px; background: #fff; border-radius: 10px; padding: 6px 8px; }
+.sidebar h1 { font-size: 18px; margin: 0 4px 20px; }
 .sidebar h1 img { display: block; width: 100%; height: auto; }
 .sidebar a { color: #d5e8e1; text-decoration: none; padding: 10px 12px; border-radius: 8px; }
 .sidebar a.active, .sidebar a:hover { background: var(--primary); color: #fff; }

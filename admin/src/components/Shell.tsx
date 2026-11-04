@@ -23,7 +23,7 @@ export default function Shell() {
   return (
     <div className="shell">
       <nav className="sidebar" aria-label="Main">
-        <h1><img src="/logo.png" alt="SinoLink Africa" /></h1>
+        <h1><img src="/logo-light.png" alt="SinoLink Africa" /></h1>
         {NAV.filter((n) => !n.roles || n.roles.includes(role)).map((n) => (
           <NavLink key={n.to} to={n.to} end={n.end}>{n.label}</NavLink>
         ))}
