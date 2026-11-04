@@ -691,5 +691,145 @@
   "carrierAccept": "Choose this partner",
   "carrierChosen": "Partner chosen",
   "carrierCancel": "Cancel request",
-  "carrierDays": "days"
+  "carrierDays": "days",
+  "chatReport": "Report",
+  "chatBlock": "Block",
+  "chatUnblock": "Unblock",
+  "reportTitle": "Report this conversation",
+  "reportMessageTitle": "Report this message",
+  "reportReasonHint": "Tell us what went wrong",
+  "reportSend": "Send report",
+  "reportSent": "Thanks. Our team will look at it.",
+  "reportFailed": "Could not send the report. Try again.",
+  "blockConfirm": "Block this person? Neither of you can send messages until you unblock.",
+  "blockedByMe": "You blocked this person. Unblock to message again.",
+  "blockedByThem": "You can no longer message this person.",
+  "blockFailed": "That did not work. Try again.",
+  "buyerTypeTitle": "Account type",
+  "buyerTypeIndividual": "Individual buyer",
+  "buyerTypeBusiness": "Business buyer",
+  "buyerTypeSwitchToBusiness": "Switch to a business account",
+  "buyerTypeSwitchToIndividual": "Switch to an individual account",
+  "buyerTypeBusinessName": "Business name",
+  "buyerTypeLocked": "You have placed an order, so only support can change your account type.",
+  "buyerTypeChanged": "Account type updated.",
+  "buyerTypeFailed": "Could not change the account type. Try again.",
+  "inviteToRequest": "Invite to my request",
+  "inviteChoose": "Choose a request",
+  "inviteNoOpen": "You have no open requests.",
+  "inviteSent": "Invitation sent.",
+  "inviteAlready": "This provider already has your request.",
+  "inviteFailed": "Could not send the invitation. Try again.",
+  "cancelRefundAmount": "Cancel this order? You will be refunded {amount}.",
+  "@cancelRefundAmount": {
+    "placeholders": {
+      "amount": {
+        "type": "String"
+      }
+    }
+  },
+  "verifiedBuyer": "Verified buyer",
+  "verificationApprovedBuyer": "Approved. Providers can see that you are a verified buyer.",
+  "verificationOptionalBuyer": "Optional. Verify yourself so providers know you are genuine.",
+  "browseCatalogue": "Browse the catalogue",
+  "catalogueTitle": "Catalogue",
+  "catalogueSearchHint": "Search products",
+  "catalogueAll": "All",
+  "catalogueEmpty": "No products found.",
+  "catalogueMore": "Show more",
+  "cataloguePriceFrom": "From {price}",
+  "@cataloguePriceFrom": {
+    "placeholders": {
+      "price": {
+        "type": "String"
+      }
+    }
+  },
+  "catalogueMoq": "Minimum order {qty}",
+  "@catalogueMoq": {
+    "placeholders": {
+      "qty": {
+        "type": "String"
+      }
+    }
+  },
+  "catalogueSoldBy": "Sold by {name}",
+  "@catalogueSoldBy": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "catalogueStartRequest": "Start a request",
+  "catalogueTiers": "Price tiers",
+  "catalogueTierRow": "{qty}+ units: {price}",
+  "@catalogueTierRow": {
+    "placeholders": {
+      "qty": {
+        "type": "String"
+      },
+      "price": {
+        "type": "String"
+      }
+    }
+  },
+  "catalogueSpecs": "Specifications",
+  "catalogueLoadFailed": "Could not load the catalogue. Try again.",
+  "availabilityInStock": "In stock",
+  "availabilityMadeToOrder": "Made to order",
+  "availabilityLimited": "Limited stock",
+  "requestFromListing": "I am interested in \"{title}\" from {supplier}. Please quote for my quantity.",
+  "@requestFromListing": {
+    "placeholders": {
+      "title": {
+        "type": "String"
+      },
+      "supplier": {
+        "type": "String"
+      }
+    }
+  },
+  "myListings": "My listings",
+  "listingNew": "New listing",
+  "listingEdit": "Edit listing",
+  "listingName": "Product name",
+  "listingDescription": "Description",
+  "listingCategory": "Category",
+  "listingCurrency": "Price currency",
+  "listingMoq": "Minimum order quantity",
+  "listingAvailability": "Availability",
+  "listingTiers": "Price tiers (optional)",
+  "listingTierQty": "From quantity",
+  "listingTierPrice": "Unit price",
+  "listingAddTier": "Add a price tier",
+  "listingSpecs": "Specifications (optional)",
+  "listingSpecName": "Name",
+  "listingSpecValue": "Value",
+  "listingAddSpec": "Add a specification",
+  "listingPhotos": "Photographs (up to 8)",
+  "listingAddPhoto": "Add a photograph",
+  "listingSave": "Save",
+  "listingSubmit": "Send for review",
+  "listingHide": "Hide listing",
+  "listingRevise": "Edit again",
+  "listingStatusDraft": "Draft",
+  "listingStatusPending": "Waiting for review",
+  "listingStatusPublished": "Published",
+  "listingStatusHidden": "Hidden",
+  "listingStatusRejected": "Not approved",
+  "listingReason": "Reason: {reason}",
+  "@listingReason": {
+    "placeholders": {
+      "reason": {
+        "type": "String"
+      }
+    }
+  },
+  "listingSaved": "Saved.",
+  "listingSubmitted": "Sent for review.",
+  "listingNone": "You have no listings yet.",
+  "listingLocked": "Only a draft or hidden listing can be edited.",
+  "listingNeedPhoto": "Add at least one photograph first.",
+  "listingFailed": "Could not save the listing. Try again."
 }

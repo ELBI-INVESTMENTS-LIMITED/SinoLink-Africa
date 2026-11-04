@@ -15,6 +15,10 @@ class _FakeAuth extends AuthController {
   final Role role;
   @override
   AuthState build() => AuthState(role: role, loading: false);
+
+  // The real one writes to secure storage, which a widget test does not have.
+  @override
+  Future<void> roleChanged(Role role) async {}
 }
 
 class _Recorder extends Interceptor {
@@ -23,6 +27,26 @@ class _Recorder extends Interceptor {
   void onRequest(RequestOptions options, RequestInterceptorHandler handler) {
     calls.add(options);
     handler.reject(DioException(requestOptions: options, type: DioExceptionType.cancel));
+  }
+}
+
+/// Answers the buyer-type call: success, or the locked error once a first order exists.
+class _TypeServer extends Interceptor {
+  _TypeServer({this.locked = false});
+  final bool locked;
+  final calls = <RequestOptions>[];
+  @override
+  void onRequest(RequestOptions options, RequestInterceptorHandler handler) {
+    calls.add(options);
+    if (locked) {
+      handler.reject(DioException(
+        requestOptions: options,
+        type: DioExceptionType.badResponse,
+        response: Response(requestOptions: options, statusCode: 409, data: {'error': {'code': 'BUYER_TYPE_LOCKED'}}),
+      ));
+    } else {
+      handler.resolve(Response(requestOptions: options, statusCode: 200, data: {'type': 'ok'}));
+    }
   }
 }
 
@@ -99,5 +123,56 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Tax identification number (optional)'), findsNothing);
     expect(find.text('Business name'), findsNothing);
+  });
+
+  group('switching buyer type (FR-PRF-02)', () {
+    Future<void> open(WidgetTester tester, Role role, Dio dio) async {
+      tester.view.physicalSize = const Size(800, 3000);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      await tester.pumpWidget(_app(role, ProfileScreen(role: role), dio: dio));
+      await tester.pumpAndSettle();
+    }
+
+    testWidgets('an individual can become a business by giving the business name', (tester) async {
+      final server = _TypeServer();
+      await open(tester, Role.buyerIndividual, Dio()..interceptors.add(server));
+      expect(find.text('Individual buyer'), findsOneWidget);
+      await tester.tap(find.text('Switch to a business account'));
+      await tester.pumpAndSettle();
+      expect(tester.widget<TextButton>(find.widgetWithText(TextButton, 'Confirm')).onPressed, isNull, reason: 'a name is needed');
+      await tester.enterText(find.byType(TextField).last, 'Otieno Traders');
+      await tester.pumpAndSettle();
+      await tester.tap(find.widgetWithText(TextButton, 'Confirm'));
+      await tester.pumpAndSettle();
+      expect(server.calls.single.method, 'PUT');
+      expect(server.calls.single.path, '/profile/buyer-type');
+      expect(server.calls.single.data, {'type': 'BUYER_BUSINESS', 'businessName': 'Otieno Traders'});
+    });
+
+    testWidgets('a business can go back to individual without any extra details', (tester) async {
+      final server = _TypeServer();
+      await open(tester, Role.buyerBusiness, Dio()..interceptors.add(server));
+      await tester.tap(find.text('Switch to an individual account'));
+      await tester.pumpAndSettle();
+      expect(server.calls.single.data, {'type': 'BUYER_INDIVIDUAL'});
+    });
+
+    testWidgets('once an order exists the buyer is told only support can change it', (tester) async {
+      final server = _TypeServer(locked: true);
+      await open(tester, Role.buyerBusiness, Dio()..interceptors.add(server));
+      await tester.tap(find.text('Switch to an individual account'));
+      await tester.pumpAndSettle();
+      expect(find.text('You have placed an order, so only support can change your account type.'), findsOneWidget);
+    });
+
+    testWidgets('the switch is not offered during first-time setup', (tester) async {
+      tester.view.physicalSize = const Size(800, 3000);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      await tester.pumpWidget(_app(Role.buyerIndividual, const ProfileScreen(role: Role.buyerIndividual, onboarding: true)));
+      await tester.pumpAndSettle();
+      expect(find.text('Switch to a business account'), findsNothing);
+    });
   });
 }

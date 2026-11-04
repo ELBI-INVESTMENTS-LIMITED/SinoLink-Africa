@@ -21,6 +21,8 @@ const both = (p: any): Recipient[] => [{ userId: p.buyerId, audience: 'BUYER' },
 const buyer = (p: any): Recipient[] => [{ userId: p.buyerId, audience: 'BUYER' }];
 const provider = (p: any): Recipient[] => [{ userId: p.providerId, audience: 'PROVIDER' }];
 const user = (p: any): Recipient[] => [{ userId: p.userId, audience: 'USER' }];
+// Verification outcomes: a buyer (FR-KYC-09) gets wording that does not talk about receiving requests.
+const kycAudience = (p: any): Recipient[] => [{ userId: p.userId, audience: p.buyer ? 'BUYER' : 'USER' }];
 
 const same = (title: string, body: string, zhTitle: string, zhBody: string) => ({ en: { title, body }, zh: { title: zhTitle, body: zhBody } });
 
@@ -121,16 +123,37 @@ export const RULES: Record<string, Rule> = {
     copy: { USER: same('New message', 'You have a new message.', '新消息', '您有一条新消息。') },
   },
   'kyc.approved': {
-    category: 'ACCOUNT', recipients: user,
-    copy: { USER: same('You are verified', 'Your account is approved. You can now receive requests.', '认证通过', '您的账户已通过认证，现在可以接收需求了。') },
+    category: 'ACCOUNT', recipients: kycAudience,
+    copy: {
+      USER: same('You are verified', 'Your account is approved. You can now receive requests.', '认证通过', '您的账户已通过认证，现在可以接收需求了。'),
+      BUYER: same('You are a verified buyer', 'Providers will see that you are verified when you send them a request.', '认证通过', '您的账户已通过认证，服务商会看到您是已认证买家。'),
+    },
   },
   'kyc.rejected': {
-    category: 'ACCOUNT', recipients: user,
-    copy: { USER: same('Verification not approved', 'Open Verification to see why and send new documents.', '认证未通过', '请打开“认证”查看原因并重新提交文件。') },
+    category: 'ACCOUNT', recipients: kycAudience,
+    copy: {
+      USER: same('Verification not approved', 'Open Verification to see why and send new documents.', '认证未通过', '请打开“认证”查看原因并重新提交文件。'),
+      BUYER: same('Verification not approved', 'Open Verification in your account to see why and send new documents.', '认证未通过', '请在账户中打开“认证”查看原因并重新提交文件。'),
+    },
   },
   'kyc.info_requested': {
+    category: 'ACCOUNT', recipients: kycAudience,
+    copy: {
+      USER: same('More information needed', 'We need a few more documents to finish verifying you.', '需要补充资料', '我们需要您补充一些文件才能完成认证。'),
+      BUYER: same('More information needed', 'We need a few more documents to finish verifying you. Open Verification in your account.', '需要补充资料', '我们需要您补充一些文件才能完成认证，请在账户中打开“认证”。'),
+    },
+  },
+  'listing.approved': {
     category: 'ACCOUNT', recipients: user,
-    copy: { USER: same('More information needed', 'We need a few more documents to finish verifying you.', '需要补充资料', '我们需要您补充一些文件才能完成认证。') },
+    copy: { USER: same('Listing published', 'Buyers can now find your listing in the catalogue.', '商品已上架', '买家现在可以在目录中找到您的商品了。') },
+  },
+  'listing.rejected': {
+    category: 'ACCOUNT', recipients: user,
+    copy: { USER: same('Listing not approved', 'Open the listing to read why. You can change it and send it again.', '商品未通过审核', '请打开商品查看原因，修改后可重新提交。') },
+  },
+  'listing.hidden': {
+    category: 'ACCOUNT', recipients: user,
+    copy: { USER: same('Listing hidden', 'Your listing is no longer visible to buyers. Open it to see why.', '商品已下架', '您的商品已对买家隐藏，请打开查看原因。') },
   },
   'review.received': {
     category: 'ORDERS', recipients: (p) => [{ userId: p.revieweeId, audience: 'USER' }],

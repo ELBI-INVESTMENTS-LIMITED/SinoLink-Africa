@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/theme/app_theme.dart';
+import '../catalogue/catalogue_repository.dart';
+import '../catalogue/catalogue_screen.dart';
 import '../../core/theme/widgets.dart';
 import '../../l10n/app_localizations.dart';
 import '../notifications/notifications_repository.dart';
@@ -103,6 +105,15 @@ class BuyerHomeScreen extends ConsumerWidget {
             icon: const Icon(Icons.add, size: 22),
             label: Text(l.newRequest),
           ),
+          if (ref.watch(catalogueEnabledProvider).valueOrNull == true) ...[
+            const SizedBox(height: 10),
+            OutlinedButton.icon(
+              onPressed: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const CatalogueScreen())),
+              style: OutlinedButton.styleFrom(foregroundColor: Colors.white, side: const BorderSide(color: Colors.white54)),
+              icon: const Icon(Icons.storefront_outlined),
+              label: Text(l.browseCatalogue),
+            ),
+          ],
         ]),
       ),
       Expanded(

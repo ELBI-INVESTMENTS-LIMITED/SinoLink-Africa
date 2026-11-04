@@ -14,6 +14,8 @@ import Reports from './pages/Reports'
 import Disputes from './pages/Disputes'
 import Payments from './pages/Payments'
 import Orders from './pages/Orders'
+import MessageReports from './pages/MessageReports'
+import Listings from './pages/Listings'
 
 const queryClient = new QueryClient()
 
@@ -30,6 +32,8 @@ export default function App() {
               <Route path="reports" element={<Reports />} />
               <Route path="payments" element={<Payments />} />
               <Route path="disputes" element={<Disputes />} />
+              <Route path="message-reports" element={<MessageReports />} />
+              <Route path="listings" element={<Listings />} />
               <Route path="users" element={<Users />} />
               <Route path="audit" element={<Audit />} />
               <Route path="kyc" element={<Kyc />} />

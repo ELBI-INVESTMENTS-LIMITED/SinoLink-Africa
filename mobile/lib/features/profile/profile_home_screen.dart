@@ -6,6 +6,7 @@ import '../../core/theme/widgets.dart';
 import '../../l10n/app_localizations.dart';
 import '../auth/auth_controller.dart';
 import '../auth/register_screen.dart' show roleLabel;
+import '../kyc/kyc_screen.dart';
 import '../notifications/notifications_screen.dart';
 import '../orders/statements_screen.dart';
 import 'addresses_screen.dart';
@@ -25,6 +26,7 @@ class ProfileHomeScreen extends ConsumerWidget {
     final me = ref.watch(meProvider).valueOrNull;
     final addresses = ref.watch(addressesProvider).valueOrNull ?? const <Json>[];
     final defaultAddress = addresses.isEmpty ? null : addresses.firstWhere((a) => a['isDefault'] == true, orElse: () => addresses.first);
+    final kycStatus = ref.watch(kycCaseProvider).valueOrNull?['status'];
     final contact = [for (final v in [me?['phone'], me?['email']]) if (v is String && v.isNotEmpty) v].join(' · ');
     final name = (profile?['displayName'] as String?) ?? '';
     final avatarUrl = profile?['avatarUrl'] as String?;
@@ -89,6 +91,15 @@ class ProfileHomeScreen extends ConsumerWidget {
               ]),
       ),
       const SizedBox(height: 14),
+      // FR-KYC-09: optional verification for buyers; once approved providers see a Verified buyer mark.
+      OutlinedButton(
+        onPressed: () => open(const KycScreen()),
+        child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+          Text(l.verification),
+          if (kycStatus == 'APPROVED') ...[const SizedBox(width: 8), StatusChip(l.verifiedBuyer, Tone.ok)],
+        ]),
+      ),
+      const SizedBox(height: 10),
       OutlinedButton(onPressed: () => open(const StatementsScreen()), child: Text(l.statements)),
       const SizedBox(height: 10),
       OutlinedButton(onPressed: () => open(NotificationsScreen(role: role)), child: Text(l.notifications)),

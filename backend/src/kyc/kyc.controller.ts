@@ -11,11 +11,12 @@ class UploadUrlDto {
   @IsOptional() @IsISO8601() expiryDate?: string;
 }
 
-// Provider-facing KYC (FR-KYC-01..03). Buyers verify through the lighter FR-KYC-09 path, not this one.
+// Verification (FR-KYC-01..03). Providers need it before they can work (BRL-02). Buyers may use the same flow with a
+// lighter checklist (FR-KYC-09); it is optional for them and earns a Verified buyer mark that providers can see.
 @ApiTags('kyc')
 @ApiBearerAuth()
 @UseGuards(JwtGuard)
-@Roles('AGENT', 'SUPPLIER', 'LOGISTICS')
+@Roles('AGENT', 'SUPPLIER', 'LOGISTICS', 'BUYER_INDIVIDUAL', 'BUYER_BUSINESS')
 @Controller('kyc')
 export class KycController {
   constructor(private kyc: KycService) {}

@@ -2,6 +2,7 @@ import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:sinolink/core/auth/role.dart';
 import 'package:sinolink/core/theme/app_theme.dart';
 import 'package:sinolink/features/auth/auth_controller.dart';
 import 'package:sinolink/features/requests/provider_profile_screen.dart';
@@ -11,6 +12,13 @@ import 'package:sinolink/features/requests/requests_repository.dart';
 import 'package:sinolink/l10n/app_localizations.dart';
 
 typedef J = Map<String, dynamic>;
+
+class _FakeAuth extends AuthController {
+  _FakeAuth(this.role);
+  final Role role;
+  @override
+  AuthState build() => AuthState(role: role, loading: false);
+}
 
 class _Server extends Interceptor {
   _Server([this.status = const {}]);
@@ -279,6 +287,62 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.textContaining('No rating yet'), findsOneWidget);
       expect(find.text('No reviews yet.'), findsOneWidget);
+    });
+  });
+
+  group('inviting a provider to a request (FR-REQ-06)', () {
+    Future<_Server> open(WidgetTester tester, {Role viewer = Role.buyerIndividual, String providerRole = 'SUPPLIER', List<J> requests = const [], J? inviteReply}) async {
+      tester.view.physicalSize = const Size(900, 3000);
+      tester.view.devicePixelRatio = 2;
+      addTearDown(tester.view.reset);
+      final server = _Server({'POST /requests/r1/invite': 200});
+      await tester.pumpWidget(ProviderScope(
+        overrides: [
+          authProvider.overrideWith(() => _FakeAuth(viewer)),
+          dioProvider.overrideWithValue(Dio()..interceptors.add(server)),
+          myRequestsProvider.overrideWith((ref) async => requests),
+          providerProfileProvider('p1').overrideWith((ref) async => {'id': 'p1', 'role': providerRole, 'displayName': 'Li Wei', 'countryCode': 'CN', 'languages': <String>[], 'completedOrders': 3}),
+          providerReviewsProvider('p1').overrideWith((ref) async => {'items': <J>[]}),
+        ],
+        child: MaterialApp(theme: buildTheme(), localizationsDelegates: AppLocalizations.localizationsDelegates, supportedLocales: AppLocalizations.supportedLocales, home: const ProviderProfileScreen(providerId: 'p1')),
+      ));
+      await tester.pumpAndSettle();
+      return server;
+    }
+
+    testWidgets('a buyer picks one of their open requests, and only open ones are offered', (tester) async {
+      final server = await open(tester, requests: [
+        {'id': 'r1', 'title': 'LED panels', 'status': 'OPEN'},
+        {'id': 'r2', 'title': 'A draft', 'status': 'DRAFT'},
+      ]);
+      await tester.tap(find.text('Invite to my request'));
+      await tester.pumpAndSettle();
+      expect(find.text('LED panels'), findsOneWidget);
+      expect(find.text('A draft'), findsNothing);
+      await tester.tap(find.text('LED panels'));
+      await tester.pumpAndSettle();
+      expect(server.to('POST', '/requests/r1/invite').single.data, {'providerId': 'p1'});
+      expect(find.text('Invitation sent.'), findsOneWidget);
+    });
+
+    testWidgets('a buyer with no open request is told so and nothing is sent', (tester) async {
+      final server = await open(tester, requests: [
+        {'id': 'r2', 'title': 'A draft', 'status': 'DRAFT'},
+      ]);
+      await tester.tap(find.text('Invite to my request'));
+      await tester.pumpAndSettle();
+      expect(find.text('You have no open requests.'), findsOneWidget);
+      expect(server.calls, isEmpty);
+    });
+
+    testWidgets('providers and logistics partners are not offered the button', (tester) async {
+      await open(tester, viewer: Role.supplier);
+      expect(find.text('Invite to my request'), findsNothing);
+    });
+
+    testWidgets('a logistics partner cannot be invited to a sourcing request', (tester) async {
+      await open(tester, providerRole: 'LOGISTICS');
+      expect(find.text('Invite to my request'), findsNothing);
     });
   });
 }

@@ -1,9 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/auth/role.dart';
+import '../../core/money.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/theme/widgets.dart';
 import '../../l10n/app_localizations.dart';
+import '../auth/auth_controller.dart';
 import '../auth/register_screen.dart' show roleLabel;
 import '../profile/profile_repository.dart' show Json;
 import 'requests_repository.dart';
@@ -14,11 +16,41 @@ class ProviderProfileScreen extends ConsumerWidget {
   const ProviderProfileScreen({super.key, required this.providerId});
   final String providerId;
 
+  /// FR-REQ-06: a buyer picks one of their open requests and asks this provider to quote on it.
+  Future<void> _invite(BuildContext context, WidgetRef ref) async {
+    final l = AppLocalizations.of(context);
+    final messenger = ScaffoldMessenger.of(context);
+    final all = await ref.read(myRequestsProvider.future);
+    final open = [for (final r in all) if (r['status'] == 'OPEN') r];
+    if (open.isEmpty) {
+      messenger.showSnackBar(SnackBar(content: Text(l.inviteNoOpen)));
+      return;
+    }
+    if (!context.mounted) return;
+    final picked = await showModalBottomSheet<Json>(
+      context: context,
+      builder: (sheet) => SafeArea(
+        child: Column(mainAxisSize: MainAxisSize.min, children: [
+          Padding(padding: const EdgeInsets.all(16), child: Text(l.inviteChoose, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 16))),
+          for (final r in open) ListTile(title: Text(r['title'] as String, maxLines: 2, overflow: TextOverflow.ellipsis), onTap: () => Navigator.pop(sheet, r)),
+        ]),
+      ),
+    );
+    if (picked == null) return;
+    try {
+      final res = await ref.read(dioProvider).post('/requests/${picked['id']}/invite', data: {'providerId': providerId}, options: idempotent());
+      messenger.showSnackBar(SnackBar(content: Text(res.data['alreadyAsked'] == true ? l.inviteAlready : l.inviteSent)));
+    } catch (_) {
+      messenger.showSnackBar(SnackBar(content: Text(l.inviteFailed)));
+    }
+  }
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final l = AppLocalizations.of(context);
     final profile = ref.watch(providerProfileProvider(providerId));
     final reviews = ref.watch(providerReviewsProvider(providerId));
+    final viewer = ref.watch(authProvider).role;
     return Scaffold(
       appBar: AppBar(title: Text(l.providerTitle)),
       body: profile.when(
@@ -62,6 +94,10 @@ class ProviderProfileScreen extends ConsumerWidget {
                 if ((p['bio'] as String?)?.trim().isNotEmpty == true) ...[const SizedBox(height: 12), Text(p['bio'] as String)],
               ]),
             ),
+            if (viewer?.isBuyer == true && (role == Role.agent || role == Role.supplier)) ...[
+              const SizedBox(height: 12),
+              FilledButton.icon(onPressed: () => _invite(context, ref), icon: const Icon(Icons.person_add_alt_1), label: Text(l.inviteToRequest)),
+            ],
             const SizedBox(height: 16),
             Eyebrow(l.recentReviews),
             const SizedBox(height: 8),

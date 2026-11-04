@@ -104,6 +104,7 @@ class _InboxScreenState extends ConsumerState<InboxScreen> {
                       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                         Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
                           Expanded(child: Text(r['title'] as String, style: Theme.of(context).textTheme.titleMedium, maxLines: 2, overflow: TextOverflow.ellipsis)),
+                          if (r['buyerVerified'] == true) ...[const SizedBox(width: 8), StatusChip(l.verifiedBuyer, Tone.ok)],
                           if (fresh) ...[const SizedBox(width: 8), StatusChip(l.newChip, Tone.warn)],
                         ]),
                         const SizedBox(height: 6),
@@ -202,6 +203,7 @@ class InboxDetailScreen extends ConsumerWidget {
                 row(l.quantity, Text('${r['quantity']}', style: const TextStyle(fontWeight: FontWeight.w700), textAlign: TextAlign.end)),
                 if (budget != null) row(l.reviewTarget, Text(formatMinor('$budget', r['currency'] as String, exponentFor(currencies, r['currency'] as String)), style: monoStyle(size: 14, weight: FontWeight.w700), textAlign: TextAlign.end)),
                 row(l.buyerInLabel, Text(buyerPlace(Map<String, dynamic>.from(r)), style: const TextStyle(fontWeight: FontWeight.w700), textAlign: TextAlign.end)),
+                if (r['buyerVerified'] == true) row(l.buyer, StatusChip(l.verifiedBuyer, Tone.ok)),
                 if (by != null) row(l.neededByLabel, Text(by.substring(0, 10), style: const TextStyle(fontWeight: FontWeight.w700), textAlign: TextAlign.end)),
               ]),
             ),

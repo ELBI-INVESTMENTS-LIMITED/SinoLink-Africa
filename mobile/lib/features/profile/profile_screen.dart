@@ -1,9 +1,12 @@
+import 'package:dio/dio.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../core/api/api_client.dart' show errorCode;
 import '../../core/api/presigned_upload.dart';
 import '../../core/auth/role.dart';
 import '../../l10n/app_localizations.dart';
+import '../../core/theme/app_theme.dart';
 import '../../core/theme/widgets.dart';
 import '../auth/auth_controller.dart';
 import '../logistics/logistics_repository.dart' show countryName;
@@ -77,6 +80,33 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
   void _toast(String msg) => ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(msg)));
 
   String? _opt(TextEditingController c) => c.text.trim().isEmpty ? null : c.text.trim();
+
+  // FR-PRF-02: an individual becomes a business (asking for the business name) or back, until a first order exists.
+  Future<void> _switchBuyerType() async {
+    final l = AppLocalizations.of(context);
+    final toBusiness = widget.role == Role.buyerIndividual;
+    String? businessName;
+    if (toBusiness) {
+      businessName = await showDialog<String>(context: context, builder: (_) => _BusinessNameDialog(initial: _business.text));
+      if (businessName == null) return;
+    }
+    setState(() => _busy = true);
+    try {
+      await ref.read(dioProvider).put('/profile/buyer-type', data: {
+        'type': toBusiness ? Role.buyerBusiness.wire : Role.buyerIndividual.wire,
+        if (businessName != null) 'businessName': businessName,
+      });
+      ref.invalidate(profileProvider);
+      await ref.read(authProvider.notifier).roleChanged(toBusiness ? Role.buyerBusiness : Role.buyerIndividual);
+      if (!mounted) return;
+      _toast(l.buyerTypeChanged);
+      Navigator.of(context).pop();
+    } on DioException catch (e) {
+      if (mounted) _toast(errorCode(e) == 'BUYER_TYPE_LOCKED' ? l.buyerTypeLocked : l.buyerTypeFailed);
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
 
   Future<void> _save() async {
     final l = AppLocalizations.of(context);
@@ -301,6 +331,17 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                         onSelectionChanged: (s) => setState(() => _availability = s.first),
                       ),
                     ],
+                    if (widget.role.isBuyer && !widget.onboarding) ...[
+                      const SizedBox(height: 24),
+                      Text(l.buyerTypeTitle, style: Theme.of(context).textTheme.labelLarge),
+                      const SizedBox(height: 4),
+                      Text(widget.role == Role.buyerBusiness ? l.buyerTypeBusiness : l.buyerTypeIndividual, style: const TextStyle(color: AppColors.muted)),
+                      const SizedBox(height: 8),
+                      OutlinedButton(
+                        onPressed: _busy ? null : _switchBuyerType,
+                        child: Text(widget.role == Role.buyerBusiness ? l.buyerTypeSwitchToIndividual : l.buyerTypeSwitchToBusiness),
+                      ),
+                    ],
                     const SizedBox(height: 24),
                     FilledButton(
                       onPressed: _busy ? null : _save,
@@ -310,6 +351,38 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                     ),
                   ]),
                 ),
+    );
+  }
+}
+
+/// Asks for the business name (at least 2 characters). It owns its text controller so it is disposed only after the dialog has gone.
+class _BusinessNameDialog extends StatefulWidget {
+  const _BusinessNameDialog({required this.initial});
+  final String initial;
+
+  @override
+  State<_BusinessNameDialog> createState() => _BusinessNameDialogState();
+}
+
+class _BusinessNameDialogState extends State<_BusinessNameDialog> {
+  late final _name = TextEditingController(text: widget.initial);
+
+  @override
+  void dispose() {
+    _name.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final l = AppLocalizations.of(context);
+    return AlertDialog(
+      title: Text(l.buyerTypeSwitchToBusiness),
+      content: TextField(controller: _name, autofocus: true, onChanged: (_) => setState(() {}), decoration: InputDecoration(labelText: l.buyerTypeBusinessName)),
+      actions: [
+        TextButton(onPressed: () => Navigator.pop(context), child: Text(l.cancel)),
+        TextButton(onPressed: _name.text.trim().length < 2 ? null : () => Navigator.pop(context, _name.text.trim()), child: Text(l.confirm)),
+      ],
     );
   }
 }

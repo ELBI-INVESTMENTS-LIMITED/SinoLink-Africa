@@ -681,5 +681,145 @@
   "carrierAccept": "选择该物流商",
   "carrierChosen": "已选定物流商",
   "carrierCancel": "取消需求",
-  "carrierDays": "天"
+  "carrierDays": "天",
+  "chatReport": "举报",
+  "chatBlock": "拉黑",
+  "chatUnblock": "取消拉黑",
+  "reportTitle": "举报此对话",
+  "reportMessageTitle": "举报此消息",
+  "reportReasonHint": "请说明发生了什么问题",
+  "reportSend": "提交举报",
+  "reportSent": "谢谢，我们的团队会尽快查看。",
+  "reportFailed": "举报提交失败，请重试。",
+  "blockConfirm": "确定拉黑此人？在取消拉黑之前，双方都无法发送消息。",
+  "blockedByMe": "您已拉黑此人。取消拉黑后才能继续发消息。",
+  "blockedByThem": "您无法再向此人发送消息。",
+  "blockFailed": "操作失败，请重试。",
+  "buyerTypeTitle": "账户类型",
+  "buyerTypeIndividual": "个人买家",
+  "buyerTypeBusiness": "企业买家",
+  "buyerTypeSwitchToBusiness": "切换为企业账户",
+  "buyerTypeSwitchToIndividual": "切换为个人账户",
+  "buyerTypeBusinessName": "企业名称",
+  "buyerTypeLocked": "您已下过订单，只有客服可以更改账户类型。",
+  "buyerTypeChanged": "账户类型已更新。",
+  "buyerTypeFailed": "无法更改账户类型，请重试。",
+  "inviteToRequest": "邀请其报价",
+  "inviteChoose": "选择一个需求",
+  "inviteNoOpen": "您没有进行中的需求。",
+  "inviteSent": "邀请已发送。",
+  "inviteAlready": "该服务商已收到您的需求。",
+  "inviteFailed": "邀请发送失败，请重试。",
+  "cancelRefundAmount": "取消此订单？将退还 {amount}。",
+  "@cancelRefundAmount": {
+    "placeholders": {
+      "amount": {
+        "type": "String"
+      }
+    }
+  },
+  "verifiedBuyer": "已认证买家",
+  "verificationApprovedBuyer": "已通过认证，服务商可以看到您是已认证买家。",
+  "verificationOptionalBuyer": "可选。完成认证后，服务商会知道您是真实买家。",
+  "browseCatalogue": "浏览商品目录",
+  "catalogueTitle": "商品目录",
+  "catalogueSearchHint": "搜索商品",
+  "catalogueAll": "全部",
+  "catalogueEmpty": "没有找到商品。",
+  "catalogueMore": "显示更多",
+  "cataloguePriceFrom": "{price} 起",
+  "@cataloguePriceFrom": {
+    "placeholders": {
+      "price": {
+        "type": "String"
+      }
+    }
+  },
+  "catalogueMoq": "起订量 {qty}",
+  "@catalogueMoq": {
+    "placeholders": {
+      "qty": {
+        "type": "String"
+      }
+    }
+  },
+  "catalogueSoldBy": "卖家：{name}",
+  "@catalogueSoldBy": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "catalogueStartRequest": "发起需求",
+  "catalogueTiers": "阶梯价格",
+  "catalogueTierRow": "{qty} 件起：{price}",
+  "@catalogueTierRow": {
+    "placeholders": {
+      "qty": {
+        "type": "String"
+      },
+      "price": {
+        "type": "String"
+      }
+    }
+  },
+  "catalogueSpecs": "规格参数",
+  "catalogueLoadFailed": "无法加载商品目录，请重试。",
+  "availabilityInStock": "现货",
+  "availabilityMadeToOrder": "按订单生产",
+  "availabilityLimited": "库存有限",
+  "requestFromListing": "我对 {supplier} 的“{title}”感兴趣，请按我的数量报价。",
+  "@requestFromListing": {
+    "placeholders": {
+      "title": {
+        "type": "String"
+      },
+      "supplier": {
+        "type": "String"
+      }
+    }
+  },
+  "myListings": "我的商品",
+  "listingNew": "新建商品",
+  "listingEdit": "编辑商品",
+  "listingName": "商品名称",
+  "listingDescription": "商品描述",
+  "listingCategory": "分类",
+  "listingCurrency": "价格币种",
+  "listingMoq": "最小起订量",
+  "listingAvailability": "供货情况",
+  "listingTiers": "阶梯价格（选填）",
+  "listingTierQty": "起始数量",
+  "listingTierPrice": "单价",
+  "listingAddTier": "添加价格档位",
+  "listingSpecs": "规格参数（选填）",
+  "listingSpecName": "名称",
+  "listingSpecValue": "内容",
+  "listingAddSpec": "添加规格",
+  "listingPhotos": "商品图片（最多 8 张）",
+  "listingAddPhoto": "添加图片",
+  "listingSave": "保存",
+  "listingSubmit": "提交审核",
+  "listingHide": "隐藏商品",
+  "listingRevise": "重新编辑",
+  "listingStatusDraft": "草稿",
+  "listingStatusPending": "待审核",
+  "listingStatusPublished": "已上架",
+  "listingStatusHidden": "已隐藏",
+  "listingStatusRejected": "未通过",
+  "listingReason": "原因：{reason}",
+  "@listingReason": {
+    "placeholders": {
+      "reason": {
+        "type": "String"
+      }
+    }
+  },
+  "listingSaved": "已保存。",
+  "listingSubmitted": "已提交审核。",
+  "listingNone": "您还没有商品。",
+  "listingLocked": "只有草稿或已隐藏的商品可以编辑。",
+  "listingNeedPhoto": "请先至少添加一张图片。",
+  "listingFailed": "商品保存失败，请重试。"
 }
