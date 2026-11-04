@@ -37,11 +37,14 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
         child: Padding(
           padding: const EdgeInsets.fromLTRB(24, 28, 24, 24),
           child: Column(children: [
-            Row(children: [
-              const AppLogo(),
-              const SizedBox(width: 10),
-              Text(l.appName, style: displayStyle(20, color: Colors.white)),
-            ]),
+            Align(
+              alignment: Alignment.centerLeft,
+              child: Container(
+                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(12)),
+                child: Image.asset('assets/images/logo.jpg', height: 56, semanticLabel: l.appName),
+              ),
+            ),
             Expanded(
               child: PageView(
                 controller: _pages,
