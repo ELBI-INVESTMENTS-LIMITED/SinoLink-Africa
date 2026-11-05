@@ -183,8 +183,10 @@ class _RequestWizardScreenState extends ConsumerState<RequestWizardScreen> {
       ref.read(requestSubmittedBannerProvider.notifier).state = true;
       ref.invalidate(myRequestsProvider);
       if (mounted) Navigator.of(context).pop(true);
-    } on DioException {
-      if (mounted) setState(() => _message = l.submitFailed);
+    } on DioException catch (e) {
+      // Say what the server refused (e.g. an unsupported currency) so the user and support can act on it.
+      final detail = (e.response?.data is Map && (e.response!.data as Map)['error'] is Map) ? ((e.response!.data as Map)['error'] as Map)['message'] as String? : null;
+      if (mounted) setState(() => _message = detail == null ? l.submitFailed : '${l.submitFailed} ($detail)');
     } finally {
       if (mounted) setState(() => _busy = false);
     }
