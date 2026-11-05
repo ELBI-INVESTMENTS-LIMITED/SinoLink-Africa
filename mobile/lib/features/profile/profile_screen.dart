@@ -16,6 +16,9 @@ import 'profile_repository.dart';
 /// The tax number is optional; when given it is 4 to 30 letters, digits, spaces, dashes, dots or slashes (as the API checks).
 bool validTaxId(String v) => RegExp(r'^[A-Za-z0-9][A-Za-z0-9 \-/.]{3,29}$').hasMatch(v);
 
+/// Languages a user can say they speak. Names are stored as written here.
+const spokenLanguages = ['English', 'Chinese (Mandarin)', 'Swahili', 'French', 'Arabic', 'Portuguese', 'Luganda', 'Kinyarwanda', 'Amharic', 'Hausa', 'Yoruba', 'Zulu', 'Afrikaans', 'Spanish'];
+
 /// Used both for first-run onboarding (`onboarding: true`, no back button) and for later edits.
 class ProfileScreen extends ConsumerStatefulWidget {
   const ProfileScreen({super.key, required this.role, this.onboarding = false});
@@ -33,7 +36,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
   final _taxId = TextEditingController();
   final _city = TextEditingController();
   final _bio = TextEditingController();
-  final _languages = TextEditingController();
+  final _languages = <String>{};
   final _contact = TextEditingController();
   final _transit = TextEditingController();
   // Logistics partners (FR-PRF-05): lanes as "CN-KE", and the ways they move goods.
@@ -48,7 +51,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
 
   @override
   void dispose() {
-    for (final c in [_name, _business, _taxId, _city, _bio, _languages, _contact, _transit]) {
+    for (final c in [_name, _business, _taxId, _city, _bio, _contact, _transit]) {
       c.dispose();
     }
     super.dispose();
@@ -62,7 +65,9 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
     _taxId.text = p['taxId'] ?? '';
     _city.text = p['city'] ?? '';
     _bio.text = p['bio'] ?? '';
-    _languages.text = ((p['languages'] as List?) ?? []).join(', ');
+    _languages
+      ..clear()
+      ..addAll([for (final x in (p['languages'] as List?) ?? const []) x as String]);
     _contact.text = p['contactPerson'] ?? '';
     _transit.text = p['transitTimes'] ?? '';
     _lanes
@@ -122,7 +127,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
         if (_opt(_city) != null) 'city': _opt(_city),
         if (_opt(_bio) != null) 'bio': _opt(_bio),
         if (widget.role.isProvider) 'locale': _locale,
-        'languages': [for (final s in _languages.text.split(',')) if (s.trim().isNotEmpty) s.trim()],
+        'languages': _languages.toList(),
         if (widget.role == Role.logistics) ...{
           'serviceLanes': _lanes,
           'transportModes': _modes.toList(),
@@ -146,7 +151,11 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
     final l = AppLocalizations.of(context);
     final res = await FilePicker.pickFiles(type: FileType.image, withData: true);
     final f = res?.files.single;
-    if (f == null || f.bytes == null) return;
+    if (f == null) return;
+    if (f.bytes == null) {
+      _toast(l.uploadFailed);
+      return;
+    }
     final type = contentTypeFor(f.name);
     if (type == null || f.size > 5 * 1024 * 1024) {
       _toast(l.uploadFailed);
@@ -157,7 +166,10 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
       final dio = ref.read(dioProvider);
       // The avatar belongs to the profile row, so the profile must exist first.
       if (!_loaded || ref.read(profileProvider).valueOrNull == null) {
-        if (!_form.currentState!.validate()) return;
+        if (!_form.currentState!.validate()) {
+          _toast(l.photoNeedsProfile);
+          return;
+        }
         await _save();
       }
       final r = await dio.post('/profile/avatar/upload-url', data: {'contentType': type, 'sizeBytes': f.size});
@@ -171,6 +183,16 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
     } finally {
       if (mounted) setState(() => _busy = false);
     }
+  }
+
+  Future<void> _pickLanguages() async {
+    final chosen = await showDialog<Set<String>>(context: context, builder: (_) => _LanguagesDialog(selected: _languages));
+    if (chosen == null) return;
+    setState(() {
+      _languages
+        ..clear()
+        ..addAll(chosen);
+    });
   }
 
   /// Adds one lane (origin country to destination country) chosen in a small dialog.
@@ -283,7 +305,16 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                     const SizedBox(height: 12),
                     TextFormField(controller: _bio, maxLines: 3, maxLength: 1000, decoration: InputDecoration(labelText: l.bio)),
                     const SizedBox(height: 4),
-                    TextFormField(controller: _languages, decoration: InputDecoration(labelText: l.languages)),
+                    FormField<Set<String>>(
+                      initialValue: _languages,
+                      builder: (_) => InkWell(
+                        onTap: _pickLanguages,
+                        child: InputDecorator(
+                          decoration: InputDecoration(labelText: l.languages, suffixIcon: const Icon(Icons.arrow_drop_down)),
+                          child: Text(_languages.isEmpty ? l.chooseLanguages : _languages.join(', '), style: TextStyle(color: _languages.isEmpty ? AppColors.muted : AppColors.text)),
+                        ),
+                      ),
+                    ),
                     if (widget.role == Role.logistics) ...[
                       const SizedBox(height: 16),
                       Text(l.logiLanes, style: Theme.of(context).textTheme.labelLarge),
@@ -382,6 +413,45 @@ class _BusinessNameDialogState extends State<_BusinessNameDialog> {
       actions: [
         TextButton(onPressed: () => Navigator.pop(context), child: Text(l.cancel)),
         TextButton(onPressed: _name.text.trim().length < 2 ? null : () => Navigator.pop(context, _name.text.trim()), child: Text(l.confirm)),
+      ],
+    );
+  }
+}
+
+/// A checklist of languages. It owns its selection so the profile only changes when the user confirms.
+class _LanguagesDialog extends StatefulWidget {
+  const _LanguagesDialog({required this.selected});
+  final Set<String> selected;
+
+  @override
+  State<_LanguagesDialog> createState() => _LanguagesDialogState();
+}
+
+class _LanguagesDialogState extends State<_LanguagesDialog> {
+  late final Set<String> _picked = {...widget.selected};
+
+  @override
+  Widget build(BuildContext context) {
+    final l = AppLocalizations.of(context);
+    // Keep anything already saved that is not in the standard list, so it is not silently dropped.
+    final all = [...spokenLanguages, for (final x in widget.selected) if (!spokenLanguages.contains(x)) x];
+    return AlertDialog(
+      title: Text(l.languages),
+      content: SizedBox(
+        width: double.maxFinite,
+        child: ListView(shrinkWrap: true, children: [
+          for (final name in all)
+            CheckboxListTile(
+              value: _picked.contains(name),
+              title: Text(name),
+              controlAffinity: ListTileControlAffinity.leading,
+              onChanged: (v) => setState(() => v == true ? _picked.add(name) : _picked.remove(name)),
+            ),
+        ]),
+      ),
+      actions: [
+        TextButton(onPressed: () => Navigator.pop(context), child: Text(l.cancel)),
+        TextButton(onPressed: () => Navigator.pop(context, _picked), child: Text(l.confirm)),
       ],
     );
   }

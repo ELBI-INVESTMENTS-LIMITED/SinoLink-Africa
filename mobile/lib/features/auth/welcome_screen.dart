@@ -31,18 +31,14 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
     final l = AppLocalizations.of(context);
     final slides = [(l.welcomeTitle1, l.welcomeBody1), (l.welcomeTitle2, l.welcomeBody2), (l.welcomeTitle3, l.welcomeBody3)];
     return Scaffold(
-      backgroundColor: AppColors.dark,
+      backgroundColor: Colors.white,
       body: SafeArea(
         child: Padding(
           padding: const EdgeInsets.fromLTRB(24, 28, 24, 24),
           child: Column(children: [
             Align(
               alignment: Alignment.centerLeft,
-              child: Container(
-                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-                decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(12)),
-                child: Image.asset('assets/images/logo.png', height: 56, semanticLabel: l.appName),
-              ),
+              child: Image.asset('assets/images/logo.png', height: 96, semanticLabel: l.appName),
             ),
             Expanded(
               child: PageView(
@@ -51,9 +47,9 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
                 children: [
                   for (final (title, body) in slides)
                     Column(mainAxisAlignment: MainAxisAlignment.center, crossAxisAlignment: CrossAxisAlignment.start, children: [
-                      Text(title, style: displayStyle(36, color: Colors.white, height: 1.05, letterSpacing: -0.02)),
+                      Text(title, style: displayStyle(36, color: AppColors.primaryDark, height: 1.05, letterSpacing: -0.02)),
                       const SizedBox(height: 14),
-                      Text(body, style: const TextStyle(fontSize: 18, height: 1.45, color: Color(0xFFD5E8E1))),
+                      Text(body, style: const TextStyle(fontSize: 18, height: 1.45, color: AppColors.text2)),
                     ]),
                 ],
               ),
@@ -65,12 +61,12 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
                   margin: const EdgeInsets.only(right: 8),
                   width: i == _slide ? 28 : 10,
                   height: 6,
-                  decoration: BoxDecoration(color: i == _slide ? AppColors.amber : Colors.white.withValues(alpha: 0.4), borderRadius: BorderRadius.circular(3)),
+                  decoration: BoxDecoration(color: i == _slide ? AppColors.amber : AppColors.border, borderRadius: BorderRadius.circular(3)),
                 ),
               const Spacer(),
               OutlinedButton(
                 onPressed: _next,
-                style: OutlinedButton.styleFrom(minimumSize: const Size(0, 44), foregroundColor: Colors.white, side: BorderSide(color: Colors.white.withValues(alpha: 0.5), width: 1.5)),
+                style: OutlinedButton.styleFrom(minimumSize: const Size(0, 44), foregroundColor: AppColors.primary, side: const BorderSide(color: AppColors.primary, width: 1.5)),
                 child: Text(l.next),
               ),
             ]),
@@ -83,7 +79,7 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
             const SizedBox(height: 10),
             OutlinedButton(
               onPressed: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const LoginScreen())),
-              style: OutlinedButton.styleFrom(foregroundColor: Colors.white, side: BorderSide(color: Colors.white.withValues(alpha: 0.6), width: 2)),
+              style: OutlinedButton.styleFrom(foregroundColor: AppColors.primary, side: const BorderSide(color: AppColors.primary, width: 2)),
               child: Text(l.logIn),
             ),
           ]),
