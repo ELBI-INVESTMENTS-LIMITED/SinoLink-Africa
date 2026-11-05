@@ -29,6 +29,8 @@ export class S3StorageAdapter extends StorageAdapter {
   constructor(config: ConfigService) {
     super();
     this.bucket = config.get('S3_BUCKET') ?? 'sinolink-private';
+    const style = config.get<string>('S3_UPLOAD_STYLE');
+    this.putStyle = style ? style === 'put' : (config.get<string>('S3_ENDPOINT') ?? '').includes('r2.cloudflarestorage.com');
     this.s3 = new S3Client({
       region: config.get('S3_REGION') ?? 'us-east-1',
       endpoint: config.get('S3_ENDPOINT'),
@@ -39,7 +41,18 @@ export class S3StorageAdapter extends StorageAdapter {
     });
   }
 
-  presignUpload(key: string, contentType: string, maxBytes: number, ttlSeconds = 300) {
+  // R2 (and some other S3-compatible stores) cannot verify POST policies; they take a signed PUT instead. Set
+  // S3_UPLOAD_STYLE=post|put to force one; by default an R2 endpoint uses PUT and everything else uses POST.
+  private readonly putStyle: boolean;
+
+  async presignUpload(key: string, contentType: string, maxBytes: number, ttlSeconds = 300): Promise<PresignedUpload> {
+    if (this.putStyle) {
+      const url = await getSignedUrl(this.s3, new PutObjectCommand({ Bucket: this.bucket, Key: key, ContentType: contentType }), {
+        expiresIn: ttlSeconds,
+        signableHeaders: new Set(['content-type']),
+      });
+      return { url, fields: {}, method: 'PUT', headers: { 'Content-Type': contentType } };
+    }
     return createPresignedPost(this.s3, {
       Bucket: this.bucket,
       Key: key,

@@ -9,6 +9,12 @@ Future<void> uploadPresigned({
   required String filename,
   required String contentType,
 }) async {
+  // Stores that cannot verify POST policies (Cloudflare R2) hand out a signed PUT instead: raw bytes, headers as given.
+  if (upload['method'] == 'PUT') {
+    final headers = <String, dynamic>{for (final e in ((upload['headers'] as Map?) ?? const {}).entries) e.key as String: e.value};
+    await Dio().put(upload['url'] as String, data: Stream.fromIterable([bytes]), options: Options(headers: {...headers, Headers.contentLengthHeader: bytes.length}));
+    return;
+  }
   final form = FormData();
   (upload['fields'] as Map).forEach((k, v) => form.fields.add(MapEntry(k as String, v as String)));
   form.files.add(MapEntry(
