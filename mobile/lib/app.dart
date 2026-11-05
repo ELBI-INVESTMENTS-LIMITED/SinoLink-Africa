@@ -27,6 +27,7 @@ class SinoLinkApp extends ConsumerWidget {
     final locale = ref.watch(profileProvider).valueOrNull?['locale'] == 'zh' && (auth.role?.allowsChinese ?? false) ? const Locale('zh') : null;
 
     return MaterialApp(
+      debugShowCheckedModeBanner: false,
       locale: locale,
       onGenerateTitle: (c) => AppLocalizations.of(c).appName,
       theme: buildTheme(),
