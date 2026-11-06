@@ -14,6 +14,9 @@ interface OrderMoney {
   feeMinor: bigint;
   releasedMinor: bigint;
   escrowFrozen: boolean;
+  freightMinor?: bigint;
+  freightSettledMinor?: bigint;
+  freightPartnerId?: string | null;
 }
 
 // Every movement of money goes through here, inside the caller's transaction, so ledger rows and order state
@@ -30,8 +33,8 @@ export class EscrowService {
     });
   }
 
-  payout(tx: Prisma.TransactionClient, order: OrderMoney, amount: bigint) {
-    return this.post(tx, order, payoutPostings(amount));
+  payout(tx: Prisma.TransactionClient, order: OrderMoney, amount: bigint, kind: 'PROVIDER' | 'LOGISTICS' = 'PROVIDER') {
+    return this.post(tx, order, payoutPostings(amount, kind === 'LOGISTICS' ? 'LOGISTICS_PAYABLE' : 'PROVIDER_PAYABLE'));
   }
 
   capture(tx: Prisma.TransactionClient, order: OrderMoney, amount: bigint) {
@@ -50,17 +53,22 @@ export class EscrowService {
     const due = releaseDue(order.buyerTotalMinor, order.releasedMinor, await this.scheme(), milestone);
     if (due === 0n) return 0n;
     const split = splitEscrow(order.buyerTotalMinor, order.totalMinor, order.feeMinor);
-    const postings = releasePostings(due, split, order.releasedMinor, order.releasedMinor + due === order.buyerTotalMinor);
+    const freightDue = order.freightPartnerId ? (order.freightMinor ?? 0n) - (order.freightSettledMinor ?? 0n) : 0n;
+    const postings = releasePostings(due, split, order.releasedMinor, order.releasedMinor + due === order.buyerTotalMinor, freightDue);
+    const freight = postings.filter((p) => p.account === 'LOGISTICS_PAYABLE').reduce((a, p) => a + p.amountMinor, 0n);
     // The released total in the WHERE stops two concurrent releases from both paying out the same slice.
     const claimed = await tx.order.updateMany({
       where: { id: order.id, releasedMinor: order.releasedMinor, escrowFrozen: false },
-      data: { releasedMinor: order.releasedMinor + due },
+      data: { releasedMinor: order.releasedMinor + due, ...(freight > 0n ? { freightSettledMinor: { increment: freight } } : {}) },
     });
     if (claimed.count !== 1) throw new AppError('ORDER_CHANGED', 'This order just changed. Refresh and try again.', 409);
     await this.post(tx, order, postings);
     const providerShare = postings.filter((p) => p.account === 'PROVIDER_PAYABLE').reduce((a, p) => a + p.amountMinor, 0n);
     if (providerShare > 0n) {
       await tx.payout.create({ data: { orderId: order.id, providerId: order.providerId, amountMinor: providerShare, currency: order.buyerCurrency } });
+    }
+    if (freight > 0n && order.freightPartnerId) {
+      await tx.payout.create({ data: { orderId: order.id, providerId: order.freightPartnerId, kind: 'LOGISTICS', amountMinor: freight, currency: order.buyerCurrency } });
     }
     return due;
   }

@@ -31,7 +31,7 @@ export class PayoutsService {
       const claim = await tx.payout.updateMany({ where: { id, status: 'PENDING' }, data: { status: 'PAID', paidAt: new Date(), paidBy: adminId, reference } });
       if (claim.count !== 1) throw new AppError('ALREADY_PAID', 'This payout was already paid.', 409);
       const order = await tx.order.findUniqueOrThrow({ where: { id: p.orderId } });
-      await this.escrow.payout(tx, order, p.amountMinor);
+      await this.escrow.payout(tx, order, p.amountMinor, p.kind === 'LOGISTICS' ? 'LOGISTICS' : 'PROVIDER');
       await this.audit.record({ actorId: adminId, actorRole: adminRole, action: 'PAYOUT_PAID', entityType: 'Payout', entityId: id, after: { amountMinor: p.amountMinor, currency: p.currency, reference } }, tx);
       await this.outbox.enqueue('payout.paid', { payoutId: id, providerId: p.providerId }, tx);
       return { id, status: 'PAID' as const };

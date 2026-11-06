@@ -79,3 +79,30 @@ describe('refund and release schedule', () => {
     expect(() => releaseDue(10_000n, 0n, { scheme: 'RS-2', upfrontBps: 9_500 }, 'SHIPPED')).toThrow(RangeError);
   });
 });
+
+import { assertBalanced as assertBalancedFreight, payoutPostings as payoutFreight, releasePostings as releaseFreight } from './ledger';
+
+describe('freight carved out of the provider share (logistics payouts)', () => {
+  const split = { feeMinor: 5_000n, providerMinor: 95_000n };
+  it('pays the carrier from the same release, the provider gets the rest, and the entries balance', () => {
+    const p = releaseFreight(100_000n, split, 0n, true, 20_000n);
+    const by = (a: string) => p.filter((x) => x.account === a).reduce((n, x) => n + x.amountMinor, 0n);
+    expect(by('LOGISTICS_PAYABLE')).toBe(20_000n);
+    expect(by('PROVIDER_PAYABLE')).toBe(75_000n);
+    expect(by('PLATFORM_REVENUE')).toBe(5_000n);
+    expect(by('ESCROW')).toBe(100_000n);
+    assertBalancedFreight(p);
+  });
+  it('never takes more freight than the provider share of a partial release', () => {
+    const p = releaseFreight(30_000n, split, 0n, false, 90_000n);
+    const logi = p.find((x) => x.account === 'LOGISTICS_PAYABLE')!.amountMinor;
+    expect(logi).toBeLessThanOrEqual(30_000n);
+    assertBalancedFreight(p);
+  });
+  it('with no freight the postings are unchanged', () => {
+    expect(releaseFreight(100_000n, split, 0n, true).some((x) => x.account === 'LOGISTICS_PAYABLE')).toBe(false);
+  });
+  it('a partner payout clears the logistics liability', () => {
+    expect(payoutFreight(20_000n, 'LOGISTICS_PAYABLE')[0]).toMatchObject({ account: 'LOGISTICS_PAYABLE', side: 'DEBIT' });
+  });
+});
