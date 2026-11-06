@@ -557,6 +557,15 @@
   "submitReview": "Submit review",
   "reviewThanks": "Thank you. Your review is on its way to the provider.",
   "starLabel": "{count, plural, =1{1 star} other{{count} stars}}",
+  "rateCarrier": "Rate the logistics partner that delivered it (optional)",
+  "carrierStarLabel": "Logistics: {count, plural, =1{1 star} other{{count} stars}}",
+  "@carrierStarLabel": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
   "reviewPlaceholder": "What went well or badly?",
   "@starLabel": {
     "placeholders": {

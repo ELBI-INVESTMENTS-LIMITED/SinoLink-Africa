@@ -20,9 +20,28 @@ class ReviewScreen extends ConsumerStatefulWidget {
 class _ReviewScreenState extends ConsumerState<ReviewScreen> {
   final _comment = TextEditingController();
   int _stars = 0;
+  int _carrierStars = 0; // optional (FR-LOG-07); only offered when the order used a logistics partner
+  bool _carrierOffered = false;
   bool _starsMissing = false;
   bool _busy = false;
   bool _failed = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadCarrier();
+  }
+
+  // Whether to offer the carrier rating. If the lookup fails the form simply stays as the provider-only one.
+  Future<void> _loadCarrier() async {
+    try {
+      final r = await ref.read(dioProvider).get('/orders/${widget.orderId}/review');
+      final logistics = r.data is Map ? (r.data as Map)['logistics'] : null;
+      if (mounted && logistics is Map && logistics['canRate'] == true) setState(() => _carrierOffered = true);
+    } on DioException {
+      // keep the provider-only form
+    }
+  }
 
   @override
   void dispose() {
@@ -38,7 +57,7 @@ class _ReviewScreenState extends ConsumerState<ReviewScreen> {
     });
     try {
       final text = _comment.text.trim();
-      await ref.read(dioProvider).post('/orders/${widget.orderId}/review', options: idempotent(), data: {'rating': _stars, if (text.isNotEmpty) 'comment': text});
+      await ref.read(dioProvider).post('/orders/${widget.orderId}/review', options: idempotent(), data: {'rating': _stars, if (text.isNotEmpty) 'comment': text, if (_carrierOffered && _carrierStars > 0) 'logisticsRating': _carrierStars});
       if (mounted) Navigator.of(context).pop(true);
     } on DioException {
       if (mounted) setState(() => _failed = true);
@@ -72,6 +91,20 @@ class _ReviewScreenState extends ConsumerState<ReviewScreen> {
                 ),
             ]),
             if (_starsMissing) Text(l.chooseStars, style: errorStyle),
+            if (_carrierOffered) ...[
+              const SizedBox(height: 16),
+              Text(l.rateCarrier, style: const TextStyle(fontSize: 16, height: 1.45)),
+              const SizedBox(height: 8),
+              Row(children: [
+                for (var i = 1; i <= 5; i++)
+                  IconButton(
+                    tooltip: l.carrierStarLabel(i),
+                    constraints: const BoxConstraints(minWidth: 52, minHeight: 52),
+                    icon: Icon(i <= _carrierStars ? Icons.star_rounded : Icons.star_outline_rounded, size: 36, color: i <= _carrierStars ? AppColors.amber : AppColors.field),
+                    onPressed: () => setState(() => _carrierStars = i),
+                  ),
+              ]),
+            ],
             const SizedBox(height: 12),
             LabeledField(label: l.reviewComment, controller: _comment, maxLines: 3, maxLength: 1000, hint: l.reviewPlaceholder),
             if (_failed) Padding(padding: const EdgeInsets.only(top: 8), child: Text(l.saveFailed, style: errorStyle)),

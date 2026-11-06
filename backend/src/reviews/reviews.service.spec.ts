@@ -5,7 +5,7 @@ type Fn = (...a: any[]) => Promise<any>;
 
 const order = (o: any = {}) => ({ id: 'o1', buyerId: 'b1', providerId: 'p1', status: 'COMPLETED', completedAt: new Date(Date.now() - 86_400_000), ...o });
 
-function setup(o: { order?: any; reviews?: any[]; dupe?: boolean; rep?: any; provider?: boolean } = {}) {
+function setup(o: { order?: any; reviews?: any[]; dupe?: boolean; rep?: any; provider?: boolean; partner?: string | null } = {}) {
   const prisma: any = {
     order: { findUnique: jest.fn<Fn>().mockResolvedValue(o.order === undefined ? order() : o.order), count: jest.fn<Fn>().mockResolvedValue(3) },
     review: {
@@ -21,6 +21,7 @@ function setup(o: { order?: any; reviews?: any[]; dupe?: boolean; rep?: any; pro
       update: jest.fn<Fn>().mockResolvedValue({}),
       upsert: jest.fn<Fn>().mockResolvedValue({}),
     },
+    shipment: { findUnique: jest.fn<Fn>().mockResolvedValue(o.partner ? { logisticsPartnerId: o.partner } : null) },
     user: { findFirst: jest.fn<Fn>().mockResolvedValue(o.provider === false ? null : { id: 'p1' }) },
     profile: { findMany: jest.fn<Fn>().mockResolvedValue([]) },
     $executeRaw: jest.fn<Fn>().mockResolvedValue(1),
@@ -99,5 +100,41 @@ describe('ReviewsService completed count', () => {
     await handler({ id: 'e', type: 'order.completed', payload: { providerId: 'p1' } });
     await handler({ id: 'e', type: 'order.completed', payload: { providerId: 'p1' } });
     expect(s.prisma.reputation.upsert.mock.calls.map((c: any[]) => c[0].update.completed)).toEqual([3, 3]);
+  });
+});
+
+describe('rating the logistics partner (FR-LOG-07)', () => {
+  it('a buyer rates the carrier together with the provider; it is stored as its own kind and counts for the carrier', async () => {
+    const s = setup({ partner: 'l1' });
+    const r: any = await s.svc.create('b1', 'o1', 5, undefined, 4);
+    const kinds = s.prisma.review.create.mock.calls.map((c: any) => c[0].data);
+    expect(kinds[0]).toMatchObject({ revieweeId: 'p1', rating: 5 });
+    expect(kinds[1]).toMatchObject({ revieweeId: 'l1', rating: 4, kind: 'LOGISTICS' });
+    expect(s.prisma.reputation.update.mock.calls.map((c: any) => c[0].where.userId)).toEqual(['p1', 'l1']);
+    expect(r.logisticsRating).toBe(4);
+  });
+  it('is refused when no logistics partner was used', async () => {
+    await expect(setup().svc.create('b1', 'o1', 5, undefined, 4)).rejects.toMatchObject({ code: 'LOGISTICS_NOT_USED' });
+  });
+  it('only the buyer can rate the carrier', async () => {
+    await expect(setup({ partner: 'l1' }).svc.create('p1', 'o1', 5, undefined, 4)).rejects.toMatchObject({ code: 'FORBIDDEN' });
+  });
+  it('rejects a carrier rating outside 1 to 5', async () => {
+    await expect(setup({ partner: 'l1' }).svc.create('b1', 'o1', 5, undefined, 9)).rejects.toMatchObject({ code: 'VALIDATION_FAILED' });
+  });
+  it('a buyer who already reviewed the provider can rate the carrier alone, once', async () => {
+    const s = setup({ partner: 'l1' });
+    await expect(s.svc.createLogistics('b1', 'o1', 3)).resolves.toEqual({ rating: 3 });
+    expect(s.prisma.review.create.mock.calls[0][0].data).toMatchObject({ revieweeId: 'l1', kind: 'LOGISTICS' });
+    await expect(setup({ partner: 'l1', dupe: true }).svc.createLogistics('b1', 'o1', 3)).rejects.toMatchObject({ code: 'ALREADY_REVIEWED' });
+  });
+  it('forOrder offers the carrier rating to the buyer only while it is still open, and keeps carrier reviews out of the party view', async () => {
+    const carrier = { reviewerId: 'b1', revieweeId: 'l1', rating: 4, kind: 'LOGISTICS', comment: null, createdAt: new Date() };
+    const open: any = await setup({ partner: 'l1' }).svc.forOrder('b1', 'o1');
+    expect(open.logistics).toEqual({ used: true, mine: null, canRate: true });
+    const done: any = await setup({ partner: 'l1', reviews: [carrier] }).svc.forOrder('b1', 'o1');
+    expect(done.logistics).toEqual({ used: true, mine: { rating: 4 }, canRate: false });
+    expect(done.mine).toBeNull();
+    expect((await setup({ partner: 'l1' }).svc.forOrder('p1', 'o1') as any).logistics.used).toBe(false);
   });
 });

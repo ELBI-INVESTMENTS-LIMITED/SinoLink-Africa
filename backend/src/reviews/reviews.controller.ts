@@ -9,6 +9,11 @@ import { ReviewsService } from './reviews.service';
 class ReviewDto {
   @IsInt() @Min(1) @Max(5) rating: number;
   @IsOptional() @IsString() @Length(0, 1000) comment?: string;
+  @IsOptional() @IsInt() @Min(1) @Max(5) logisticsRating?: number; // buyers only, when a logistics partner was used (FR-LOG-07)
+}
+
+class LogisticsRatingDto {
+  @IsInt() @Min(1) @Max(5) rating: number;
 }
 
 @ApiTags('reviews')
@@ -22,7 +27,14 @@ export class ReviewsController {
   @Post('orders/:id/review')
   @Idempotent()
   create(@Req() req: any, @Param('id') id: string, @Body() dto: ReviewDto) {
-    return this.reviews.create(req.user.sub, id, dto.rating, dto.comment);
+    return this.reviews.create(req.user.sub, id, dto.rating, dto.comment, dto.logisticsRating);
+  }
+
+  @Post('orders/:id/review/logistics')
+  @Idempotent()
+  @Roles('BUYER_INDIVIDUAL', 'BUYER_BUSINESS')
+  rateLogistics(@Req() req: any, @Param('id') id: string, @Body() dto: LogisticsRatingDto) {
+    return this.reviews.createLogistics(req.user.sub, id, dto.rating);
   }
 
   @Get('orders/:id/review')
