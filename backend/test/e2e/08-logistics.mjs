@@ -74,9 +74,29 @@ export default async function run() {
     const acc = await call('POST', `/quotations/${q.body.id}/accept`, { token: B.token, idem: true, body: { version: 1 } });
     const id = acc.body.id;
     if (pay) {
-      await call('POST', `/orders/${id}/pay`, { token: B.token, idem: true, body: { addressId: addr.body.id } });
-      const ref = sql(`SELECT "gatewayRef" FROM "Payment" WHERE "orderId"='${id}'`);
-      const raw = JSON.stringify({ id: 'evt-' + id, type: 'payment.succeeded', gatewayRef: ref, amountMinor: '5150', currency: 'USD' });
+      const payment = await call('POST', `/orders/${id}/pay`, {
+  token: B.token,
+  idem: true,
+  body: { addressId: addr.body.id },
+});
+
+if (payment.status !== 200) {
+  throw new Error('payment initiation failed: ' + JSON.stringify(payment.body));
+}
+
+const ref = sql(`SELECT "gatewayRef" FROM "Payment" WHERE "orderId"='${id}'`);
+
+if (!ref || !ref.startsWith('stub_')) {
+  throw new Error(`payment gateway reference missing or invalid for order ${id}: ${JSON.stringify(ref)}`);
+}
+
+const raw = JSON.stringify({
+  id: 'evt-' + id,
+  type: 'payment.succeeded',
+  gatewayRef: ref,
+  amountMinor: '5150',
+  currency: 'USD',
+});
       const w = await call('POST', '/payments/webhook', { raw, headers: { 'x-signature': sign(raw) } });
       if (w.body.result !== 'captured') throw new Error('payment not captured: ' + JSON.stringify(w.body));
     }
