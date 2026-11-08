@@ -126,6 +126,63 @@ describe('ProfilesService logistics partner profile (FR-PRF-05)', () => {
   });
 });
 
+
+describe('ProfilesService supplier delivery countries', () => {
+  const base = { displayName: 'China Supplier', countryCode: 'CN' };
+
+  it('saves normalized delivery countries for suppliers', async () => {
+    const s = setup();
+
+    await s.svc.upsert('u', 'SUPPLIER', {
+      ...base,
+      deliveryCountries: ['ke', 'UG', 'KE'],
+    });
+
+    expect(s.prisma.profile.upsert.mock.calls[0][0].create)
+      .toMatchObject({ deliveryCountries: ['KE', 'UG'] });
+  });
+
+  it('does not overwrite delivery countries when omitted', async () => {
+    const s = setup();
+
+    await s.svc.upsert('u', 'SUPPLIER', base);
+
+    expect(s.prisma.profile.upsert.mock.calls[0][0].update)
+      .not.toHaveProperty('deliveryCountries');
+  });
+
+  it('rejects delivery countries for non-suppliers', async () => {
+    await expect(
+      setup().svc.upsert('u', 'LOGISTICS', {
+        ...base,
+        deliveryCountries: ['KE'],
+      }),
+    ).rejects.toMatchObject({ code: 'VALIDATION_FAILED' });
+  });
+
+  it('rejects unsupported delivery countries', async () => {
+    const s = setup();
+    s.prisma.country.count.mockResolvedValue(0);
+
+    await expect(
+      s.svc.upsert('u', 'SUPPLIER', {
+        ...base,
+        deliveryCountries: ['UG'],
+      }),
+    ).rejects.toMatchObject({ code: 'VALIDATION_FAILED' });
+  });
+
+  it('rejects invalid country codes', async () => {
+    await expect(
+      setup().svc.upsert('u', 'SUPPLIER', {
+        ...base,
+        deliveryCountries: ['Kenya'],
+      }),
+    ).rejects.toMatchObject({ code: 'VALIDATION_FAILED' });
+  });
+});
+
+
 describe('ProfilesService provider and avatar rules', () => {
   it('rejects availability changes from buyers', async () => {
     const { svc } = setup();

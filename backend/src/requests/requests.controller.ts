@@ -1,6 +1,6 @@
 import { Body, Controller, Delete, Get, HttpCode, Param, Post, Put, Query, Req, UseGuards } from '@nestjs/common';
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
-import { ArrayMaxSize, IsArray, IsIn, IsInt, IsNotEmpty, IsOptional, IsString, IsUUID, Length, Matches, Max, Min } from 'class-validator';
+import { ArrayMaxSize, IsArray, IsIn, IsInt, IsNotEmpty, IsOptional, IsString, IsUUID, Length, Matches, Max, Min, IsBoolean } from 'class-validator';
 import { JwtGuard, Roles } from '../auth/jwt.guard';
 import { KycApprovedGuard } from '../kyc/kyc-approved.guard';
 import { Idempotent } from '../common/idempotency.interceptor';
@@ -34,6 +34,15 @@ class InviteDto {
 
 class ListQuery extends PageQuery {
   @IsOptional() @IsIn(['DRAFT', 'OPEN', 'ACCEPTED', 'EXPIRED', 'CANCELLED']) status?: RequestStatus;
+}
+
+class InboxQuery extends PageQuery {
+  @IsOptional() @IsUUID() categoryId?: string;
+  @IsOptional() @IsString() @Length(2, 2) destinationCountry?: string;
+  @IsOptional() @IsInt() @Min(1) quantityMin?: number;
+  @IsOptional() @IsInt() @Min(1) quantityMax?: number;
+  @IsOptional() @IsInt() @Min(0) @Max(365) maxAgeDays?: number;
+  @IsOptional() @IsBoolean() unread?: boolean;
 }
 
 class ImageUploadDto {
@@ -121,9 +130,20 @@ class QuotationDto {
   @Matches(/^\d{1,15}$/) itemMinor: string;
   @Matches(/^\d{1,15}$/) shippingMinor: string;
   @Matches(/^\d{1,15}$/) otherMinor: string;
-  @IsInt() @Min(1) @Max(365) leadTimeDays: number;
+  @IsOptional() @Matches(/^\d{1,15}$/) sourcingFeeMinor?: string;
+  @IsOptional() @IsInt() @Min(0) @Max(10_000) sourcingFeeBps?: number;
+  @IsOptional() @Matches(/^\d{1,15}$/) inspectionFeeMinor?: string;
+  @IsOptional() @Matches(/^\d{1,15}$/) handlingMinor?: string;
+  @IsOptional() @IsArray() @ArrayMaxSize(3) otherLines?: { label: string; amountMinor: string }[];
+  @IsInt() @Min(0) @Max(180) leadTimeDays: number;
   @IsString() validUntil: string;
   @IsOptional() @IsString() @Length(0, 1000) note?: string;
+  @IsOptional() @IsArray() @ArrayMaxSize(5) @IsString({ each: true }) attachmentKeys?: string[];
+}
+
+class QuotationAttachmentDto {
+  @IsIn(['image/jpeg', 'image/png', 'application/pdf']) contentType: string;
+  @IsInt() @Min(1) @Max(10 * 1024 * 1024) sizeBytes: number;
 }
 
 // Provider side: the inbox and quotation submission. Submission needs an approved KYC case (BRL-02).
@@ -136,8 +156,8 @@ export class InboxController {
   constructor(private requests: RequestsService, private quotations: QuotationsService) {}
 
   @Get()
-  list(@Req() req: any, @Query() q: PageQuery) {
-    return this.requests.inbox(req.user.sub, q.limit ?? 20, q.cursor);
+  list(@Req() req: any, @Query() q: InboxQuery) {
+    return this.requests.inbox(req.user.sub, q);
   }
 
   @Get(':requestId')
@@ -156,6 +176,18 @@ export class InboxController {
   @UseGuards(KycApprovedGuard)
   submit(@Req() req: any, @Param('requestId') id: string, @Body() dto: QuotationDto) {
     return this.quotations.submit(req.user.sub, id, dto);
+  }
+
+  @Post(':requestId/quotation/preview')
+  @UseGuards(KycApprovedGuard)
+  preview(@Req() req: any, @Param('requestId') id: string, @Body() dto: QuotationDto) {
+    return this.quotations.preview(req.user.sub, id, dto);
+  }
+
+  @Post(':requestId/quotation/attachments/upload-url')
+  @UseGuards(KycApprovedGuard)
+  attachment(@Req() req: any, @Param('requestId') id: string, @Body() dto: QuotationAttachmentDto) {
+    return this.quotations.attachmentUpload(req.user.sub, id, dto.contentType, dto.sizeBytes);
   }
 }
 

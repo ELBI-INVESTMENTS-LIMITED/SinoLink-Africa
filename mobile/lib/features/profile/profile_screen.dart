@@ -14,7 +14,8 @@ import '../orders/shipment_section.dart' show shipmentModeLabel;
 import 'profile_repository.dart';
 
 /// The tax number is optional; when given it is 4 to 30 letters, digits, spaces, dashes, dots or slashes (as the API checks).
-bool validTaxId(String v) => RegExp(r'^[A-Za-z0-9][A-Za-z0-9 \-/.]{3,29}$').hasMatch(v);
+bool validTaxId(String v) =>
+    RegExp(r'^[A-Za-z0-9][A-Za-z0-9 \-/.]{3,29}$').hasMatch(v);
 
 /// Languages a user can say they speak. Names are stored as written here.
 const spokenLanguages = ['English', 'Chinese (Mandarin)', 'Swahili', 'French', 'Arabic', 'Portuguese', 'Luganda', 'Kinyarwanda', 'Amharic', 'Hausa', 'Yoruba', 'Zulu', 'Afrikaans', 'Spanish'];
@@ -34,6 +35,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
   final _name = TextEditingController();
   final _business = TextEditingController();
   final _taxId = TextEditingController();
+  final _licence = TextEditingController();
   final _city = TextEditingController();
   final _bio = TextEditingController();
   final _languages = <String>{};
@@ -41,7 +43,9 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
   final _transit = TextEditingController();
   // Logistics partners (FR-PRF-05): lanes as "CN-KE", and the ways they move goods.
   final _lanes = <String>[];
+  final _deliveryCountries = <String>[];
   final _modes = <String>{};
+  final _categories = <String>{};
   String? _country;
   String _availability = 'AVAILABLE';
   String _locale = 'en';
@@ -51,7 +55,16 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
 
   @override
   void dispose() {
-    for (final c in [_name, _business, _taxId, _city, _bio, _contact, _transit]) {
+    for (final c in [
+      _name,
+      _business,
+      _taxId,
+      _licence,
+      _city,
+      _bio,
+      _contact,
+      _transit,
+    ]) {
       c.dispose();
     }
     super.dispose();
@@ -63,6 +76,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
     _name.text = p['displayName'] ?? '';
     _business.text = p['businessName'] ?? '';
     _taxId.text = p['taxId'] ?? '';
+    _licence.text = p['licenceReference'] ?? '';
     _city.text = p['city'] ?? '';
     _bio.text = p['bio'] ?? '';
     _languages
@@ -72,19 +86,37 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
     _transit.text = p['transitTimes'] ?? '';
     _lanes
       ..clear()
-      ..addAll([for (final x in (p['serviceLanes'] as List?) ?? const []) x as String]);
+      ..addAll([
+        for (final x in (p['serviceLanes'] as List?) ?? const []) x as String
+      ]);
+    _deliveryCountries
+      ..clear()
+      ..addAll([
+        for (final x in (p['deliveryCountries'] as List?) ?? const [])
+          (x as String).trim().toUpperCase()
+      ]);
     _modes
       ..clear()
-      ..addAll([for (final x in (p['transportModes'] as List?) ?? const []) x as String]);
+      ..addAll([
+        for (final x in (p['transportModes'] as List?) ?? const []) x as String
+      ]);
+    _categories
+      ..clear()
+      ..addAll([
+        for (final x in (p['categories'] as List?) ?? const [])
+          (x as Map)['id'] as String
+      ]);
     _country = p['countryCode'] as String?;
     _availability = p['availability'] as String? ?? 'AVAILABLE';
     _locale = p['locale'] as String? ?? 'en';
     _avatarUrl = p['avatarUrl'] as String?;
   }
 
-  void _toast(String msg) => ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(msg)));
+  void _toast(String msg) =>
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(msg)));
 
-  String? _opt(TextEditingController c) => c.text.trim().isEmpty ? null : c.text.trim();
+  String? _opt(TextEditingController c) =>
+      c.text.trim().isEmpty ? null : c.text.trim();
 
   // FR-PRF-02: an individual becomes a business (asking for the business name) or back, until a first order exists.
   Future<void> _switchBuyerType() async {
@@ -116,18 +148,30 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
   Future<void> _save() async {
     final l = AppLocalizations.of(context);
     if (!_form.currentState!.validate()) return;
+    if (_name.text.trim().length < 2 ||
+        (widget.role == Role.buyerBusiness &&
+            _business.text.trim().length < 2)) {
+      return;
+    }
     setState(() => _busy = true);
     try {
       final dio = ref.read(dioProvider);
       await dio.put('/profile', data: {
         'displayName': _name.text.trim(),
         if (_opt(_business) != null) 'businessName': _opt(_business),
-        if (widget.role == Role.buyerBusiness && _opt(_taxId) != null) 'taxId': _opt(_taxId),
+        if (widget.role == Role.buyerBusiness && _opt(_taxId) != null)
+          'taxId': _opt(_taxId),
         'countryCode': _country,
+        if (widget.role == Role.supplier && _licence.text.trim().isNotEmpty)
+          'licenceReference': _licence.text.trim(),
         if (_opt(_city) != null) 'city': _opt(_city),
         if (_opt(_bio) != null) 'bio': _opt(_bio),
         if (widget.role.isProvider) 'locale': _locale,
         'languages': _languages.toList(),
+        if (widget.role == Role.supplier) ...{
+          'contactPerson': _contact.text.trim(),
+          'deliveryCountries': _deliveryCountries,
+        },
         if (widget.role == Role.logistics) ...{
           'serviceLanes': _lanes,
           'transportModes': _modes.toList(),
@@ -135,7 +179,14 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
           'transitTimes': _transit.text.trim(),
         },
       });
-      if (widget.role.isProvider) await dio.put('/profile/availability', data: {'availability': _availability});
+      if (widget.role.isProvider)
+        await dio.put('/profile/availability',
+            data: {'availability': _availability});
+      if (widget.role == Role.agent || widget.role == Role.supplier) {
+        await dio.put('/profile/categories',
+            data: {'categoryIds': _categories.toList()});
+      }
+
       ref.invalidate(profileProvider);
       if (!mounted) return;
       _toast(l.saved);
@@ -147,9 +198,35 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
     }
   }
 
+  Future<void> _addDeliveryCountry(List<Json> countries) async {
+    final available = countries
+        .where((c) => !_deliveryCountries.contains(c['code']))
+        .toList();
+    if (available.isEmpty) return;
+    final code = await showDialog<String>(
+      context: context,
+      builder: (d) => AlertDialog(
+        title: Text(AppLocalizations.of(context).addDeliveryCountry),
+        content: DropdownButtonFormField<String>(
+          isExpanded: true,
+          items: [
+            for (final c in available)
+              DropdownMenuItem(
+                value: c['code'] as String,
+                child: Text(c['name'] as String),
+              ),
+          ],
+          onChanged: (value) => Navigator.of(d).pop(value),
+        ),
+      ),
+    );
+    if (code != null) setState(() => _deliveryCountries.add(code));
+  }
+
   Future<void> _pickAvatar() async {
     final l = AppLocalizations.of(context);
-    final res = await FilePicker.pickFiles(type: FileType.image, withData: true);
+    final res =
+        await FilePicker.pickFiles(type: FileType.image, withData: true);
     final f = res?.files.single;
     if (f == null) return;
     if (f.bytes == null) {
@@ -172,12 +249,18 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
         }
         await _save();
       }
-      final r = await dio.post('/profile/avatar/upload-url', data: {'contentType': type, 'sizeBytes': f.size});
+      final r = await dio.post('/profile/avatar/upload-url',
+          data: {'contentType': type, 'sizeBytes': f.size});
       await uploadPresigned(
-          upload: Map<String, dynamic>.from(r.data['upload'] as Map), bytes: f.bytes!, filename: f.name, contentType: type);
-      final done = await dio.post('/profile/avatar', data: {'key': r.data['key']});
+          upload: Map<String, dynamic>.from(r.data['upload'] as Map),
+          bytes: f.bytes!,
+          filename: f.name,
+          contentType: type);
+      final done =
+          await dio.post('/profile/avatar', data: {'key': r.data['key']});
       ref.invalidate(profileProvider);
-      if (mounted) setState(() => _avatarUrl = done.data['avatarUrl'] as String?);
+      if (mounted)
+        setState(() => _avatarUrl = done.data['avatarUrl'] as String?);
     } catch (_) {
       if (mounted) _toast(l.uploadFailed);
     } finally {
@@ -206,23 +289,38 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
         builder: (d, setD) => AlertDialog(
           title: Text(l.logiAddLane),
           content: Column(mainAxisSize: MainAxisSize.min, children: [
-            for (final (label, value, set) in <(String, String?, void Function(String?))>[(l.logiFrom, from, (v) => setD(() => from = v)), (l.logiTo, to, (v) => setD(() => to = v))])
+            for (final (label, value, set)
+                in <(String, String?, void Function(String?))>[
+              (l.logiFrom, from, (v) => setD(() => from = v)),
+              (l.logiTo, to, (v) => setD(() => to = v))
+            ])
               DropdownButtonFormField<String>(
                 initialValue: value,
                 isExpanded: true,
                 decoration: InputDecoration(labelText: label),
-                items: [for (final c in countries) DropdownMenuItem(value: c['code'] as String, child: Text(c['name'] as String))],
+                items: [
+                  for (final c in countries)
+                    DropdownMenuItem(
+                        value: c['code'] as String,
+                        child: Text(c['name'] as String))
+                ],
                 onChanged: set,
               ),
           ]),
           actions: [
-            TextButton(onPressed: () => Navigator.pop(d), child: Text(l.cancel)),
-            FilledButton(onPressed: from != null && to != null && from != to ? () => Navigator.pop(d, '${from!}-${to!}') : null, child: Text(l.save)),
+            TextButton(
+                onPressed: () => Navigator.pop(d), child: Text(l.cancel)),
+            FilledButton(
+                onPressed: from != null && to != null && from != to
+                    ? () => Navigator.pop(d, '${from!}-${to!}')
+                    : null,
+                child: Text(l.save)),
           ],
         ),
       ),
     );
-    if (lane != null && !_lanes.contains(lane)) setState(() => _lanes.add(lane));
+    if (lane != null && !_lanes.contains(lane))
+      setState(() => _lanes.add(lane));
   }
 
   @override
@@ -230,6 +328,8 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
     final l = AppLocalizations.of(context);
     final profile = ref.watch(profileProvider);
     final countries = ref.watch(countriesProvider);
+    final categories =
+        widget.role.isProvider ? ref.watch(categoriesProvider) : null;
     profile.whenData(_fill);
 
     return Scaffold(
@@ -237,7 +337,11 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
         title: Text(widget.onboarding ? l.completeProfile : l.myProfile),
         automaticallyImplyLeading: !widget.onboarding,
         actions: widget.onboarding
-            ? [TextButton(onPressed: () => ref.read(authProvider.notifier).signOut(), child: Text(l.signOut))]
+            ? [
+                TextButton(
+                    onPressed: () => ref.read(authProvider.notifier).signOut(),
+                    child: Text(l.signOut))
+              ]
             : null,
       ),
       body: profile.isLoading || countries.isLoading
@@ -255,39 +359,105 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
               : Form(
                   key: _form,
                   child: ListView(padding: const EdgeInsets.all(20), children: [
-                    if (widget.onboarding) Padding(padding: const EdgeInsets.only(bottom: 16), child: Text(l.completeProfileHint)),
+                    if (widget.onboarding)
+                      Padding(
+                          padding: const EdgeInsets.only(bottom: 16),
+                          child: Text(l.completeProfileHint)),
                     Center(
                       child: Column(children: [
                         CircleAvatar(
                           radius: 44,
-                          backgroundImage: _avatarUrl == null ? null : NetworkImage(_avatarUrl!),
-                          child: _avatarUrl == null ? const Icon(Icons.person, size: 44) : null,
+                          backgroundImage: _avatarUrl == null
+                              ? null
+                              : NetworkImage(_avatarUrl!),
+                          child: _avatarUrl == null
+                              ? const Icon(Icons.person, size: 44)
+                              : null,
                         ),
-                        TextButton(onPressed: _busy ? null : _pickAvatar, child: Text(l.changePhoto)),
+                        TextButton(
+                            onPressed: _busy ? null : _pickAvatar,
+                            child: Text(l.changePhoto)),
                       ]),
                     ),
                     const SizedBox(height: 8),
                     TextFormField(
                       controller: _name,
                       decoration: InputDecoration(labelText: l.displayName),
-                      validator: (v) => (v ?? '').trim().length < 2 ? l.required : null,
+                      validator: (v) =>
+                          (v ?? '').trim().length < 2 ? l.required : null,
                     ),
-                    if (widget.role == Role.buyerBusiness || widget.role.isProvider) ...[
+                    if (widget.role == Role.buyerBusiness ||
+                        widget.role.isProvider) ...[
                       const SizedBox(height: 12),
                       TextFormField(
                         controller: _business,
-                        decoration: InputDecoration(labelText: widget.role == Role.buyerBusiness ? l.businessNameRequired : l.businessName),
+                        decoration: InputDecoration(
+                            labelText: widget.role == Role.buyerBusiness
+                                ? l.businessNameRequired
+                                : l.businessName),
                         // A business buyer is identified by its business; providers may leave it empty.
-                        validator: widget.role == Role.buyerBusiness ? (v) => (v ?? '').trim().length < 2 ? l.required : null : null,
+                        validator: (v) {
+                          if (widget.role == Role.buyerBusiness ||
+                              widget.role == Role.supplier) {
+                            return (v ?? '').trim().length < 2
+                                ? l.required
+                                : null;
+                          }
+                          return null;
+                        },
                       ),
                     ],
                     if (widget.role == Role.buyerBusiness) ...[
                       const SizedBox(height: 12),
                       TextFormField(
                         controller: _taxId,
-                        decoration: InputDecoration(labelText: l.taxId, helperText: l.taxIdHelp),
-                        validator: (v) => (v ?? '').trim().isEmpty || validTaxId(v!.trim()) ? null : l.invalidTaxId,
+                        decoration: InputDecoration(
+                            labelText: l.taxId, helperText: l.taxIdHelp),
+                        validator: (v) =>
+                            (v ?? '').trim().isEmpty || validTaxId(v!.trim())
+                                ? null
+                                : l.invalidTaxId,
                       ),
+                    ],
+                    if (widget.role == Role.supplier) ...[
+                      const SizedBox(height: 12),
+                      TextFormField(
+                        controller: _licence,
+                        decoration: const InputDecoration(
+                          labelText: 'Business licence reference',
+                          helperText: 'Enter your business licence reference.',
+                        ),
+                        validator: (v) =>
+                            (v ?? '').trim().length < 2 ? l.required : null,
+                      ),
+                      const SizedBox(height: 12),
+                      TextFormField(
+                        controller: _contact,
+                        maxLength: 120,
+                        decoration: const InputDecoration(
+                          labelText: 'Contact person',
+                        ),
+                        validator: (v) =>
+                            (v ?? '').trim().isEmpty ? l.required : null,
+                      ),
+                      const SizedBox(height: 16),
+                      Text(l.deliveryCountries,
+                          style: Theme.of(context).textTheme.labelLarge),
+                      const SizedBox(height: 8),
+                      Wrap(spacing: 8, runSpacing: 8, children: [
+                        for (final code in _deliveryCountries)
+                          InputChip(
+                            label: Text(countryName(countries.value, code)),
+                            onDeleted: () =>
+                                setState(() => _deliveryCountries.remove(code)),
+                          ),
+                        ActionChip(
+                          avatar: const Icon(Icons.add, size: 18),
+                          label: Text(l.addDeliveryCountry),
+                          onPressed: () =>
+                              _addDeliveryCountry(countries.value ?? <Json>[]),
+                        ),
+                      ]),
                     ],
                     const SizedBox(height: 12),
                     DropdownButtonFormField<String>(
@@ -295,15 +465,23 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                       decoration: InputDecoration(labelText: l.country),
                       items: [
                         for (final c in countries.value ?? <Json>[])
-                          DropdownMenuItem(value: c['code'] as String, child: Text(c['name'] as String)),
+                          DropdownMenuItem(
+                              value: c['code'] as String,
+                              child: Text(c['name'] as String)),
                       ],
                       onChanged: (v) => setState(() => _country = v),
                       validator: (v) => v == null ? l.required : null,
                     ),
                     const SizedBox(height: 12),
-                    TextFormField(controller: _city, decoration: InputDecoration(labelText: l.city)),
+                    TextFormField(
+                        controller: _city,
+                        decoration: InputDecoration(labelText: l.city)),
                     const SizedBox(height: 12),
-                    TextFormField(controller: _bio, maxLines: 3, maxLength: 1000, decoration: InputDecoration(labelText: l.bio)),
+                    TextFormField(
+                        controller: _bio,
+                        maxLines: 3,
+                        maxLength: 1000,
+                        decoration: InputDecoration(labelText: l.bio)),
                     const SizedBox(height: 4),
                     FormField<Set<String>>(
                       initialValue: _languages,
@@ -315,51 +493,104 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                         ),
                       ),
                     ),
+                    if (widget.role == Role.agent ||
+                        widget.role == Role.supplier) ...[
+                      const SizedBox(height: 16),
+                      Text(l.categoryLabel,
+                          style: Theme.of(context).textTheme.labelLarge),
+                      const SizedBox(height: 8),
+                      Wrap(spacing: 8, runSpacing: 8, children: [
+                        for (final c in categories?.value ?? <Json>[])
+                          Pill(
+                            label: (_locale == 'zh' ? c['nameZh'] : c['nameEn'])
+                                as String,
+                            selected: _categories.contains(c['id']),
+                            onTap: () => setState(() =>
+                                _categories.contains(c['id'])
+                                    ? _categories.remove(c['id'])
+                                    : _categories.add(c['id'] as String)),
+                          ),
+                      ]),
+                    ],
                     if (widget.role == Role.logistics) ...[
                       const SizedBox(height: 16),
-                      Text(l.logiLanes, style: Theme.of(context).textTheme.labelLarge),
+                      Text(l.logiLanes,
+                          style: Theme.of(context).textTheme.labelLarge),
                       const SizedBox(height: 8),
                       Wrap(spacing: 8, runSpacing: 8, children: [
                         for (final lane in _lanes)
                           InputChip(
-                            label: Text('${countryName(countries.value, lane.substring(0, 2))} → ${countryName(countries.value, lane.substring(3, 5))}'),
-                            onDeleted: () => setState(() => _lanes.remove(lane)),
+                            label: Text(
+                                '${countryName(countries.value, lane.substring(0, 2))} → ${countryName(countries.value, lane.substring(3, 5))}'),
+                            onDeleted: () =>
+                                setState(() => _lanes.remove(lane)),
                           ),
-                        ActionChip(avatar: const Icon(Icons.add, size: 18), label: Text(l.logiAddLane), onPressed: () => _addLane(countries.value ?? <Json>[])),
+                        ActionChip(
+                            avatar: const Icon(Icons.add, size: 18),
+                            label: Text(l.logiAddLane),
+                            onPressed: () =>
+                                _addLane(countries.value ?? <Json>[])),
                       ]),
                       const SizedBox(height: 16),
-                      Text(l.logiModes, style: Theme.of(context).textTheme.labelLarge),
+                      Text(l.logiModes,
+                          style: Theme.of(context).textTheme.labelLarge),
                       const SizedBox(height: 8),
                       Wrap(spacing: 8, children: [
                         for (final m in const ['AIR', 'SEA', 'ROAD'])
-                          Pill(label: shipmentModeLabel(l, m), selected: _modes.contains(m), onTap: () => setState(() => _modes.contains(m) ? _modes.remove(m) : _modes.add(m))),
+                          Pill(
+                              label: shipmentModeLabel(l, m),
+                              selected: _modes.contains(m),
+                              onTap: () => setState(() => _modes.contains(m)
+                                  ? _modes.remove(m)
+                                  : _modes.add(m))),
                       ]),
                       const SizedBox(height: 12),
-                      TextFormField(controller: _contact, maxLength: 120, decoration: InputDecoration(labelText: l.logiContact)),
-                      TextFormField(controller: _transit, maxLength: 300, decoration: InputDecoration(labelText: l.logiTransitTimes)),
+                      TextFormField(
+                          controller: _contact,
+                          maxLength: 120,
+                          decoration:
+                              InputDecoration(labelText: l.logiContact)),
+                      TextFormField(
+                          controller: _transit,
+                          maxLength: 300,
+                          decoration:
+                              InputDecoration(labelText: l.logiTransitTimes)),
                     ],
                     if (widget.role.allowsChinese) ...[
                       const SizedBox(height: 16),
-                      Text(l.language, style: Theme.of(context).textTheme.labelLarge),
+                      Text(l.language,
+                          style: Theme.of(context).textTheme.labelLarge),
                       const SizedBox(height: 8),
                       SegmentedButton<String>(
-                        segments: const [ButtonSegment(value: 'en', label: Text('English')), ButtonSegment(value: 'zh', label: Text('中文'))],
+                        segments: [
+                          ButtonSegment(
+                              value: 'en', label: Text(l.languageEnglish)),
+                          ButtonSegment(
+                              value: 'zh', label: Text(l.languageChinese))
+                        ],
                         selected: {_locale},
-                        onSelectionChanged: (s) => setState(() => _locale = s.first),
+                        onSelectionChanged: (s) =>
+                            setState(() => _locale = s.first),
                       ),
                     ],
                     if (widget.role.isProvider) ...[
                       const SizedBox(height: 16),
-                      Text(l.availability, style: Theme.of(context).textTheme.labelLarge),
+                      Text(l.availability,
+                          style: Theme.of(context).textTheme.labelLarge),
                       const SizedBox(height: 8),
                       SegmentedButton<String>(
                         segments: [
-                          ButtonSegment(value: 'AVAILABLE', label: Text(l.availabilityAvailable)),
-                          ButtonSegment(value: 'BUSY', label: Text(l.availabilityBusy)),
-                          ButtonSegment(value: 'AWAY', label: Text(l.availabilityAway)),
+                          ButtonSegment(
+                              value: 'AVAILABLE',
+                              label: Text(l.availabilityAvailable)),
+                          ButtonSegment(
+                              value: 'BUSY', label: Text(l.availabilityBusy)),
+                          ButtonSegment(
+                              value: 'AWAY', label: Text(l.availabilityAway)),
                         ],
                         selected: {_availability},
-                        onSelectionChanged: (s) => setState(() => _availability = s.first),
+                        onSelectionChanged: (s) =>
+                            setState(() => _availability = s.first),
                       ),
                     ],
                     if (widget.role.isBuyer && !widget.onboarding) ...[
@@ -377,7 +608,10 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                     FilledButton(
                       onPressed: _busy ? null : _save,
                       child: _busy
-                          ? const SizedBox(height: 20, width: 20, child: CircularProgressIndicator(strokeWidth: 2))
+                          ? const SizedBox(
+                              height: 20,
+                              width: 20,
+                              child: CircularProgressIndicator(strokeWidth: 2))
                           : Text(l.save),
                     ),
                   ]),

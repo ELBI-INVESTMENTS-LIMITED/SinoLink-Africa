@@ -19,7 +19,7 @@ function setup(approvedBuyers: string[]) {
 describe('provider sees whether a buyer is verified (FR-KYC-09)', () => {
   it('marks requests from verified buyers in the inbox, without revealing who the buyer is', async () => {
     const { svc, prisma } = setup(['b1']);
-    const page = await svc.inbox('p1', 20);
+    const page = await svc.inbox('p1', { limit: 20 });
     expect(page.items.map((i) => i.request.buyerVerified)).toEqual([true, false]);
     expect(JSON.stringify(page)).not.toContain('b1');
     expect(prisma.kycCase.findMany.mock.calls[0][0].where.status).toBe('APPROVED');
@@ -35,7 +35,7 @@ describe('provider sees whether a buyer is verified (FR-KYC-09)', () => {
   it('asks nothing of the database when the inbox is empty', async () => {
     const { svc, prisma } = setup([]);
     prisma.requestRecipient.findMany.mockResolvedValue([]);
-    await svc.inbox('p1', 20);
+    await svc.inbox('p1', { limit: 20 });
     expect(prisma.kycCase.findMany).not.toHaveBeenCalled();
   });
 });

@@ -15,6 +15,17 @@ class ProfileDto extends LaneProfileFields {
   @IsString() @Length(2, 80) displayName: string;
   @IsOptional() @IsString() @Length(2, 120) businessName?: string;
   @IsOptional() @Matches(/^[A-Za-z0-9][A-Za-z0-9 \-/.]{3,29}$/, { message: 'taxId must be 4 to 30 letters, digits, spaces, dashes, dots or slashes' }) taxId?: string;
+  @IsOptional() @IsString() @Length(2, 100) licenceReference?: string;
+
+    @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(100)
+  @IsString({ each: true })
+  @Matches(/^[A-Za-z]{2}$/, {
+    each: true,
+    message: 'deliveryCountries must contain two-letter country codes',
+  })
+  deliveryCountries?: string[];
   @IsString() @Length(2, 2) countryCode: string;
   @IsOptional() @IsString() @Length(1, 80) city?: string;
   @IsOptional() @IsString() @Length(0, 1000) bio?: string;
@@ -29,6 +40,10 @@ export class BuyerTypeDto {
 
 class AvailabilityDto {
   @IsIn(['AVAILABLE', 'BUSY', 'AWAY']) availability: 'AVAILABLE' | 'BUSY' | 'AWAY';
+}
+
+class CategoriesDto {
+  @IsArray() @ArrayMaxSize(20) @IsString({ each: true }) categoryIds: string[];
 }
 
 class AvatarUploadDto {
@@ -95,6 +110,12 @@ export class ProfilesController {
   @Roles('AGENT', 'SUPPLIER', 'LOGISTICS')
   availability(@Req() req: any, @Body() dto: AvailabilityDto) {
     return this.profiles.setAvailability(req.user.sub, req.user.role, dto.availability);
+  }
+
+  @Put('profile/categories')
+  @Roles('AGENT', 'SUPPLIER')
+  saveCategories(@Req() req: any, @Body() dto: CategoriesDto) {
+    return this.profiles.setCategories(req.user.sub, req.user.role, dto.categoryIds);
   }
 
   @Post('profile/avatar/upload-url')

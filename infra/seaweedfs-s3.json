@@ -1,0 +1,9 @@
+{
+  "identities": [
+    {
+      "name": "sinolink",
+      "credentials": [{ "accessKey": "sinolink", "secretKey": "sinolink-secret" }],
+      "actions": ["Admin", "Read", "Write", "List", "Tagging"]
+    }
+  ]
+}

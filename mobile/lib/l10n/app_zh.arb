@@ -20,6 +20,8 @@
   "displayName": "显示名称",
   "businessName": "公司名称（选填）",
   "country": "国家/地区",
+  "deliveryCountries": "配送国家/地区",
+  "addDeliveryCountry": "添加配送国家/地区",
   "city": "城市",
   "bio": "个人简介",
   "languages": "语言",

@@ -12,6 +12,38 @@ import { correlationMiddleware } from './common/correlation.middleware';
 
 async function bootstrap() {
   const app = await NestFactory.create<NestExpressApplication>(AppModule, { rawBody: true });
+
+    // CORS: allow explicitly configured production origins and local Flutter web development.
+  const allowedOrigins = (process.env.CORS_ORIGINS ?? '')
+    .split(',')
+    .map((origin) => origin.trim())
+    .filter(Boolean);
+
+  app.enableCors({
+    origin: (origin, callback) => {
+      // Requests from non-browser clients may not include an Origin header.
+      if (!origin) return callback(null, true);
+
+      const explicitlyAllowed = allowedOrigins.includes(origin);
+
+      let isLocalDevelopmentOrigin = false;
+      if (process.env.NODE_ENV !== 'production') {
+        try {
+          const url = new URL(origin);
+          isLocalDevelopmentOrigin =
+            (url.protocol === 'http:' || url.protocol === 'https:') &&
+            (url.hostname === 'localhost' || url.hostname === '127.0.0.1');
+        } catch {
+          isLocalDevelopmentOrigin = false;
+        }
+      }
+
+      callback(null, explicitlyAllowed || isLocalDevelopmentOrigin);
+    },
+    methods: ['GET', 'HEAD', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
+    allowedHeaders: ['Content-Type', 'Authorization', 'X-Correlation-Id'],
+    optionsSuccessStatus: 204,
+  });
   // Behind a load balancer every request arrives from the balancer's address, so rate limits and audit IPs would be
   // wrong (all users sharing one budget). TRUST_PROXY is the number of proxies in front, for example 1.
   const proxies = Number(process.env.TRUST_PROXY ?? 0);

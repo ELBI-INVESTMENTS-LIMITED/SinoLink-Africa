@@ -49,9 +49,27 @@ export class KycAdminService {
       where: { id: c.userId },
       select: { id: true, email: true, phone: true, role: true },
     });
-    const checklist = applicant
-      ? await this.prisma.kycChecklistItem.findMany({ where: { role: applicant.role, active: true }, orderBy: { sortOrder: 'asc' } })
-      : [];
+    const profile = applicant
+  ? await this.prisma.profile.findUnique({
+      where: { userId: c.userId },
+      select: { countryCode: true },
+    })
+  : null;
+
+const checklist = applicant
+  ? await this.prisma.kycChecklistItem.findMany({
+      where: {
+        role: applicant.role,
+        active: true,
+        country: {
+          in: profile?.countryCode
+            ? ['*', profile.countryCode]
+            : ['*'],
+        },
+      },
+      orderBy: { sortOrder: 'asc' },
+    })
+  : [];
     // storageKey never leaves the server; documents are fetched through viewDocument.
     const documents = c.documents.map(({ storageKey: _k, ...d }) => d);
     return { ...c, documents, applicant, checklist };
@@ -93,8 +111,35 @@ export class KycAdminService {
       if (c.status === 'UNDER_REVIEW' && c.reviewerId && c.reviewerId !== actor.id && actor.role !== 'ADMIN_SUPER')
         throw new AppError('KYC_CLAIMED', 'This case is being reviewed by someone else.', 409);
       if (dto.decision === 'APPROVE') {
-        const unclean = await tx.kycDocument.count({ where: { caseId: id, scanStatus: { not: 'CLEAN' } } });
-        if (unclean) throw new AppError('KYC_DOCUMENTS_NOT_CLEAN', 'All documents must pass the malware scan before approval.', 409);
+        const applicant = await tx.user.findUnique({
+          where: { id: c.userId },
+          select: { role: true, phoneVerifiedAt: true, profile: { select: { countryCode: true } } },
+        });
+        const checklist = applicant
+          ? await tx.kycChecklistItem.findMany({
+              where: {
+                role: applicant.role,
+                active: true,
+                country: { in: applicant.profile?.countryCode ? ['*', applicant.profile.countryCode] : ['*'] },
+              },
+              select: { docType: true, required: true },
+            })
+          : [];
+        const documents = await tx.kycDocument.findMany({
+          where: { caseId: id },
+          select: { docType: true, scanStatus: true, expiryDate: true },
+        });
+        if (documents.some((document) => document.scanStatus !== 'CLEAN'))
+          throw new AppError('KYC_DOCUMENTS_NOT_CLEAN', 'All documents must pass the malware scan before approval.', 409);
+        const now = new Date();
+        const cleanCurrent = documents.filter((d) => d.scanStatus === 'CLEAN' && (!d.expiryDate || d.expiryDate > now));
+        const present = new Set(cleanCurrent.map((d) => d.docType));
+        if (applicant?.phoneVerifiedAt) present.add('PHONE_VERIFICATION');
+        const missing = checklist.filter((item) => item.required && !present.has(item.docType)).map((item) => item.docType);
+        if (applicant?.role === 'SUPPLIER' && cleanCurrent.filter((d) => d.docType === 'PREMISES_PHOTOS').length < 3)
+          missing.push('PREMISES_PHOTOS_MINIMUM_3');
+        if (missing.length)
+          throw new AppError('KYC_INCOMPLETE', 'All required documents must be clean, current and present before approval.', 409, missing.map((docType) => ({ field: docType, issue: 'missing' })));
       }
       const status = applyDecision(c.status, dto.decision);
       const applicant = await tx.user.findUnique({ where: { id: c.userId }, select: { role: true } });

@@ -6,6 +6,7 @@ import { JwtGuard, Roles } from '../auth/jwt.guard';
 import { Idempotent } from '../common/idempotency.interceptor';
 import { PageQuery } from '../common/pagination';
 import { DISPUTE_CATEGORIES, DisputeCategory, DisputesService } from '../disputes/disputes.service';
+import { KycApprovedGuard } from '../kyc/kyc-approved.guard';
 import { MAX_EVIDENCE_BYTES, OrdersService } from './orders.service';
 import { SHIPMENT_MODES, ShipmentMode, TRACKING_STATUSES, TrackingStatus } from './shipment-state';
 
@@ -101,6 +102,7 @@ export class OrdersController {
 
   @Post(':id/evidence/upload-url')
   @Roles('AGENT', 'SUPPLIER')
+  @UseGuards(KycApprovedGuard)
   evidenceUrl(@Req() req: any, @Param('id') id: string, @Body() dto: EvidenceUploadDto) {
     return this.orders.evidenceUpload(req.user.sub, id, dto.contentType, dto.sizeBytes);
   }
@@ -108,6 +110,7 @@ export class OrdersController {
   @Post(':id/ship')
   @Idempotent()
   @Roles('AGENT', 'SUPPLIER')
+  @UseGuards(KycApprovedGuard)
   @HttpCode(200)
   ship(@Req() req: any, @Param('id') id: string, @Body() dto: ShipDto) {
     return this.orders.ship(req.user.sub, id, dto);
@@ -115,6 +118,7 @@ export class OrdersController {
 
   @Post(':id/tracking')
   @Roles('AGENT', 'SUPPLIER')
+  @UseGuards(KycApprovedGuard)
   @HttpCode(204)
   async tracking(@Req() req: any, @Param('id') id: string, @Body() dto: TrackingDto) {
     await this.orders.addTracking(req.user.sub, id, dto);

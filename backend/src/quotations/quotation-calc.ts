@@ -13,6 +13,10 @@ export interface QuoteInput {
   itemMinor: bigint;
   shippingMinor: bigint;
   otherMinor: bigint;
+  sourcingFeeMinor?: bigint;
+  sourcingFeeBps?: number;
+  inspectionFeeMinor?: bigint;
+  handlingMinor?: bigint;
   fee: FeeRule;
   // Conversion to the buyer's currency, snapshotted at submit time. Omit when both currencies match.
   fx?: { rate: string; quoteExponent: number; buyerExponent: number };
@@ -58,11 +62,21 @@ export function convertMinor(amount: bigint, fx: NonNullable<QuoteInput['fx']>):
 }
 
 export function computeQuote(i: QuoteInput): QuoteTotals {
-  for (const [k, v] of Object.entries({ item: i.itemMinor, shipping: i.shippingMinor, other: i.otherMinor })) {
+  for (const [k, v] of Object.entries({
+    item: i.itemMinor,
+    shipping: i.shippingMinor,
+    other: i.otherMinor,
+    sourcingFee: i.sourcingFeeMinor ?? 0n,
+    inspectionFee: i.inspectionFeeMinor ?? 0n,
+    handling: i.handlingMinor ?? 0n,
+  })) {
     if (v < 0n) throw new RangeError(`${k} amount cannot be negative`);
   }
   if (i.itemMinor === 0n) throw new RangeError('item amount must be greater than zero');
-  const subtotalMinor = i.itemMinor + i.shippingMinor + i.otherMinor;
+  const sourcingFee = i.sourcingFeeBps === undefined
+    ? (i.sourcingFeeMinor ?? 0n)
+    : computeFee(i.itemMinor, { bps: i.sourcingFeeBps, minMinor: 0n });
+  const subtotalMinor = i.itemMinor + i.shippingMinor + i.otherMinor + sourcingFee + (i.inspectionFeeMinor ?? 0n) + (i.handlingMinor ?? 0n);
   const feeMinor = computeFee(subtotalMinor, i.fee);
   const totalMinor = subtotalMinor + feeMinor;
   return { subtotalMinor, feeMinor, totalMinor, buyerTotalMinor: i.fx ? convertMinor(totalMinor, i.fx) : null };

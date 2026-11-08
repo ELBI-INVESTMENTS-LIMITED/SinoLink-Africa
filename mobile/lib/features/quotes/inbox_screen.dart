@@ -21,17 +21,23 @@ enum InboxFilter { all, unseen }
 /// A request the provider has not opened yet is new.
 bool isNewRequest(Json item) => item['viewedAt'] == null;
 
-List<Json> filterInbox(List<Json> items, InboxFilter f) => [for (final i in items) if (f == InboxFilter.all || isNewRequest(i)) i];
+List<Json> filterInbox(List<Json> items, InboxFilter f) => [
+      for (final i in items)
+        if (f == InboxFilter.all || isNewRequest(i)) i
+    ];
 
 /// "Buyer in Kampala" if the buyer named a city, else their country.
 String buyerPlace(Json request) {
   final city = (request['destinationCity'] as String?)?.trim();
-  return city != null && city.isNotEmpty ? city : request['destinationCountry'] as String;
+  return city != null && city.isNotEmpty
+      ? city
+      : request['destinationCountry'] as String;
 }
 
 /// Provider home (design PA-06): a dark header with the count of new requests, then the requests routed to this provider.
 class InboxScreen extends ConsumerStatefulWidget {
-  const InboxScreen({super.key, required this.role, required this.onOpenNotifications});
+  const InboxScreen(
+      {super.key, required this.role, required this.onOpenNotifications});
   final Role role;
   final VoidCallback onOpenNotifications;
 
@@ -55,31 +61,68 @@ class _InboxScreenState extends ConsumerState<InboxScreen> {
       Container(
         width: double.infinity,
         color: AppColors.dark,
-        padding: EdgeInsets.fromLTRB(20, MediaQuery.paddingOf(context).top + 18, 12, 20),
+        padding: EdgeInsets.fromLTRB(
+            20, MediaQuery.paddingOf(context).top + 18, 12, 20),
         child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
           Expanded(
-            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text(roleLabel(l, widget.role).toUpperCase(), style: const TextStyle(fontSize: 13, letterSpacing: 1.3, color: AppColors.amber, fontWeight: FontWeight.w700)),
+            child:
+                Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text(roleLabel(l, widget.role).toUpperCase(),
+                  style: const TextStyle(
+                      fontSize: 13,
+                      letterSpacing: 1.3,
+                      color: AppColors.amber,
+                      fontWeight: FontWeight.w700)),
               const SizedBox(height: 6),
               Text(l.tabInbox, style: displayStyle(26, color: Colors.white)),
               const SizedBox(height: 6),
-              Text(l.inboxSubtitle(newCount), style: const TextStyle(fontSize: 15, color: Color(0xFFD5E8E1))),
+              Text(l.inboxSubtitle(newCount),
+                  style:
+                      const TextStyle(fontSize: 15, color: Color(0xFFD5E8E1))),
             ]),
           ),
           IconButton(
             tooltip: l.notifications,
             onPressed: widget.onOpenNotifications,
-            icon: Badge(isLabelVisible: unread > 0, backgroundColor: AppColors.amber, textColor: AppColors.text, label: Text(unread > 99 ? '99+' : '$unread'), child: const Icon(Icons.notifications_outlined, color: Colors.white, size: 26)),
+            icon: Badge(
+                isLabelVisible: unread > 0,
+                backgroundColor: AppColors.amber,
+                textColor: AppColors.text,
+                label: Text(unread > 99 ? '99+' : '$unread'),
+                child: const Icon(Icons.notifications_outlined,
+                    color: Colors.white, size: 26)),
           ),
         ]),
       ),
       Expanded(
         child: inbox.when(
           loading: () => const Center(child: CircularProgressIndicator()),
-          error: (_, __) => Center(child: TextButton(onPressed: () => ref.invalidate(inboxProvider), child: Text(l.retry))),
+          error: (_, __) => Center(
+              child: TextButton(
+                  onPressed: () => ref.invalidate(inboxProvider),
+                  child: Text(l.retry))),
           data: (all) {
-            if (all.isEmpty) return Center(child: Padding(padding: const EdgeInsets.all(24), child: Text(l.inboxEmpty, textAlign: TextAlign.center, style: const TextStyle(color: AppColors.muted))));
+            if (all.isEmpty) {
+              return Center(
+                  child: Padding(
+                      padding: const EdgeInsets.all(24),
+                      child: Text(l.inboxEmpty,
+                          textAlign: TextAlign.center,
+                          style: const TextStyle(color: AppColors.muted))));
+            }
             final list = filterInbox(all, _filter);
+            if (list.isEmpty) {
+              return Center(
+                child: Padding(
+                  padding: const EdgeInsets.all(24),
+                  child: Text(
+                    l.inboxEmpty,
+                    textAlign: TextAlign.center,
+                    style: const TextStyle(color: AppColors.muted),
+                  ),
+                ),
+              );
+            }
             return RefreshIndicator(
               onRefresh: () async => ref.invalidate(inboxProvider),
               child: ListView(padding: const EdgeInsets.all(16), physics: const AlwaysScrollableScrollPhysics(), children: [
@@ -151,8 +194,13 @@ class InboxDetailScreen extends ConsumerWidget {
         builder: (c) => AlertDialog(
           title: Text(l.declineRequest),
           actions: [
-            TextButton(onPressed: () => Navigator.pop(c, false), child: Text(l.cancel)),
-            FilledButton(onPressed: () => Navigator.pop(c, true), style: FilledButton.styleFrom(backgroundColor: AppColors.error), child: Text(l.declineRequest)),
+            TextButton(
+                onPressed: () => Navigator.pop(c, false),
+                child: Text(l.cancel)),
+            FilledButton(
+                onPressed: () => Navigator.pop(c, true),
+                style: FilledButton.styleFrom(backgroundColor: AppColors.error),
+                child: Text(l.declineRequest)),
           ],
         ),
       );
@@ -161,40 +209,58 @@ class InboxDetailScreen extends ConsumerWidget {
         await ref.read(dioProvider).post('/inbox/$requestId/decline');
         if (context.mounted) Navigator.of(context).pop();
       } on DioException {
-        if (context.mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(l.saveFailed)));
+        if (context.mounted)
+          ScaffoldMessenger.of(context)
+              .showSnackBar(SnackBar(content: Text(l.saveFailed)));
       }
     }
 
     Future<void> message() async {
       try {
-        final r = await ref.read(dioProvider).post('/threads', data: {'requestId': requestId});
+        final r = await ref
+            .read(dioProvider)
+            .post('/threads', data: {'requestId': requestId});
         if (context.mounted) {
-          await Navigator.of(context).push(MaterialPageRoute(builder: (_) => ChatScreen(threadId: r.data['id'] as String, title: l.buyer)));
+          await Navigator.of(context).push(MaterialPageRoute(
+              builder: (_) => ChatScreen(
+                  threadId: r.data['id'] as String, title: l.buyer)));
         }
       } on DioException {
-        if (context.mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(l.saveFailed)));
+        if (context.mounted)
+          ScaffoldMessenger.of(context)
+              .showSnackBar(SnackBar(content: Text(l.saveFailed)));
       }
     }
 
     Widget row(String label, Widget value) => Padding(
           padding: const EdgeInsets.symmetric(vertical: 5),
-          child: Row(crossAxisAlignment: CrossAxisAlignment.start, mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
-            Text(label, style: const TextStyle(color: AppColors.muted)),
-            const SizedBox(width: 16),
-            Flexible(child: value),
-          ]),
+          child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                Text(label, style: const TextStyle(color: AppColors.muted)),
+                const SizedBox(width: 16),
+                Flexible(child: value),
+              ]),
         );
 
     return Scaffold(
       appBar: AppBar(title: Text(l.detailsTitle)),
       body: item.when(
         loading: () => const Center(child: CircularProgressIndicator()),
-        error: (_, __) => Center(child: TextButton(onPressed: () => ref.invalidate(inboxItemProvider(requestId)), child: Text(l.retry))),
+        error: (_, __) => Center(
+            child: TextButton(
+                onPressed: () => ref.invalidate(inboxItemProvider(requestId)),
+                child: Text(l.retry))),
         data: (r) {
           final budget = r['targetBudgetMinor'];
           final by = r['requiredBy'] as String?;
-          final images = [for (final i in r['images'] as List) (i as Map)['url'] as String];
-          final links = [for (final x in r['links'] as List) (x as Map)['url'] as String];
+          final images = [
+            for (final i in r['images'] as List) (i as Map)['url'] as String
+          ];
+          final links = [
+            for (final x in r['links'] as List) (x as Map)['url'] as String
+          ];
           return ListView(padding: const EdgeInsets.all(16), children: [
             PCard(
               child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
@@ -209,7 +275,8 @@ class InboxDetailScreen extends ConsumerWidget {
             ),
             const SizedBox(height: 12),
             PCard(child: Text(r['description'] as String)),
-            RequestFacts(request: r, currencies: currencies, hideLocationAndDate: true),
+            RequestFacts(
+                request: r, currencies: currencies, hideLocationAndDate: true),
             if (images.isNotEmpty) ...[
               const SizedBox(height: 12),
               GridView.count(
@@ -218,22 +285,38 @@ class InboxDetailScreen extends ConsumerWidget {
                 physics: const NeverScrollableScrollPhysics(),
                 mainAxisSpacing: 8,
                 crossAxisSpacing: 8,
-                children: [for (final url in images) ClipRRect(borderRadius: BorderRadius.circular(12), child: Image.network(url, fit: BoxFit.cover))],
+                children: [
+                  for (final url in images)
+                    ClipRRect(
+                        borderRadius: BorderRadius.circular(12),
+                        child: Image.network(url, fit: BoxFit.cover))
+                ],
               ),
             ],
-            for (final link in links) Padding(padding: const EdgeInsets.only(top: 8), child: Text(link, style: const TextStyle(decoration: TextDecoration.underline, color: AppColors.info))),
+            for (final link in links)
+              Padding(
+                  padding: const EdgeInsets.only(top: 8),
+                  child: Text(link,
+                      style: const TextStyle(
+                          decoration: TextDecoration.underline,
+                          color: AppColors.info))),
             const SizedBox(height: 20),
             FilledButton(
               onPressed: () async {
-                await Navigator.of(context).push(MaterialPageRoute(builder: (_) => QuoteFormScreen(request: r)));
+                await Navigator.of(context).push(MaterialPageRoute(
+                    builder: (_) => QuoteFormScreen(request: r)));
                 ref.invalidate(myQuotationsProvider);
               },
               child: Text(l.makeQuotation),
             ),
             const SizedBox(height: 10),
-            OutlinedButton(onPressed: message, child: Text('${l.message} · ${l.buyer}')),
+            OutlinedButton(
+                onPressed: message, child: Text('${l.message} · ${l.buyer}')),
             const SizedBox(height: 6),
-            TextButton(onPressed: decline, style: TextButton.styleFrom(foregroundColor: AppColors.error), child: Text(l.declineRequest)),
+            TextButton(
+                onPressed: decline,
+                style: TextButton.styleFrom(foregroundColor: AppColors.error),
+                child: Text(l.declineRequest)),
           ]);
         },
       ),

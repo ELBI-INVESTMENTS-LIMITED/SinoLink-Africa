@@ -1,6 +1,6 @@
 import { Body, Controller, Get, HttpCode, Post, Query, Req, UseGuards } from '@nestjs/common';
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
-import { IsIn, IsInt, IsISO8601, IsOptional, IsString, Max, Min } from 'class-validator';
+import { IsIn, IsInt, IsISO8601, IsOptional, IsString, Length, Max, Min } from 'class-validator';
 import { JwtGuard, Roles } from '../auth/jwt.guard';
 import { KycService, MAX_DOC_BYTES } from './kyc.service';
 
@@ -10,9 +10,12 @@ class UploadUrlDto {
   @IsInt() @Min(1) @Max(MAX_DOC_BYTES) sizeBytes: number;
   @IsOptional() @IsISO8601() expiryDate?: string;
 }
-
-// Verification (FR-KYC-01..03). Providers need it before they can work (BRL-02). Buyers may use the same flow with a
-// lighter checklist (FR-KYC-09); it is optional for them and earns a Verified buyer mark that providers can see.
+// Verification (FR-KYC-01..03). Providers need it before they can work (BRL-02).
+// Buyers may use the same flow with a lighter checklist (FR-KYC-09);
+// it is optional for them and earns a Verified buyer mark that providers can see.
+class SubmitDto {
+  @IsOptional() @IsString() @Length(2, 120) payoutAccountHolderName?: string;
+}
 @ApiTags('kyc')
 @ApiBearerAuth()
 @UseGuards(JwtGuard)
@@ -38,7 +41,7 @@ export class KycController {
 
   @Post('case/submit')
   @HttpCode(200)
-  submit(@Req() req: any) {
-    return this.kyc.submit(req.user.sub);
+  submit(@Req() req: any, @Body() dto: SubmitDto) {
+    return this.kyc.submit(req.user.sub, dto.payoutAccountHolderName);
   }
 }

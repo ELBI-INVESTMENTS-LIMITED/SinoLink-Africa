@@ -179,12 +179,12 @@ export class OrdersService {
   async evidenceUpload(providerId: string, id: string, contentType: string, sizeBytes: number) {
     const { order, actor } = await this.load(providerId, id);
     this.require(actor, 'SHIP');
-    return this.issueEvidenceUpload(order, id, contentType, sizeBytes);
+    return this.issueEvidenceUpload(order, id, providerId, contentType, sizeBytes);
   }
 
   // The logistics partner assigned to an order's shipment may also add photos to it (FR-LOG-04).
   async evidenceUploadForPartner(partnerId: string, id: string, contentType: string, sizeBytes: number) {
-    return this.issueEvidenceUpload(await this.assignedOrder(partnerId, id), id, contentType, sizeBytes);
+    return this.issueEvidenceUpload(await this.assignedOrder(partnerId, id), id, partnerId, contentType, sizeBytes);
   }
 
   // Only the partner the provider accepted gets to see or touch the order, and only through the shipment.
@@ -195,13 +195,19 @@ export class OrdersService {
     return order;
   }
 
-  private async issueEvidenceUpload(order: { status: string }, id: string, contentType: string, sizeBytes: number) {
+  private async issueEvidenceUpload(order: { status: string }, id: string, ownerId: string, contentType: string, sizeBytes: number) {
     if (!['PAID', 'SHIPPED'].includes(order.status)) throw new AppError('ORDER_INVALID_STATE', 'Evidence can only be added to a paid order.', 409);
     const ext = EVIDENCE_EXT[contentType];
     if (!ext) throw new AppError('VALIDATION_FAILED', 'Only JPG and PNG photos are accepted.', 400, [{ field: 'contentType', issue: 'unsupported' }]);
     if (sizeBytes < 1 || sizeBytes > MAX_EVIDENCE_BYTES) throw new AppError('VALIDATION_FAILED', 'Photos must be 5 MB or smaller.', 400, [{ field: 'sizeBytes', issue: 'too_large' }]);
     const key = `orders/${id}/${randomUUID()}.${ext}`;
-    return { key, upload: await this.storage.presignUpload(key, contentType, MAX_EVIDENCE_BYTES) };
+    const upload = await this.storage.presignUpload(key, contentType, MAX_EVIDENCE_BYTES);
+    if (!this.prisma.uploadIntent) return { key, upload };
+    const intent = await this.prisma.uploadIntent.create({
+      data: { ownerId, scope: `order:${id}`, storageKey: key, contentType, sizeBytes, expiresAt: new Date(Date.now() + 15 * 60_000) },
+      select: { id: true },
+    });
+    return { intentId: intent.id, key, upload };
   }
 
   // FR-ORD evidence rule: shipping needs proof, either a tracking number or a photo of the parcel.
@@ -213,7 +219,7 @@ export class OrdersService {
     const etd = input.etd ? new Date(input.etd) : null;
     const eta = input.eta ? new Date(input.eta) : null;
     if (!validDates(etd, eta)) throw new AppError('VALIDATION_FAILED', 'The arrival date cannot be before the departure date.', 400, [{ field: 'eta', issue: 'before_etd' }]);
-    if (input.evidenceKey) await this.checkedUpload(id, input.evidenceKey);
+    if (input.evidenceKey) await this.checkedUpload(id, input.evidenceKey, providerId);
     return this.prisma.$transaction(async (tx) => {
       const status = await transitionOrder(tx, order, 'SHIP', providerId, {}, input.note);
       await tx.orderEvidence.create({
@@ -237,9 +243,19 @@ export class OrdersService {
     });
   }
 
-  private async checkedUpload(orderId: string, key: string) {
+  private async checkedUpload(orderId: string, key: string, ownerId: string) {
     if (!key.startsWith(`orders/${orderId}/`)) throw new AppError('VALIDATION_FAILED', 'Unknown upload.', 400, [{ field: 'evidenceKey', issue: 'invalid' }]);
+    if (this.prisma.uploadIntent) {
+      const intent = await this.prisma.uploadIntent.findFirst({ where: { ownerId, scope: `order:${orderId}`, storageKey: key, consumedAt: null, expiresAt: { gt: new Date() } } });
+      if (!intent) throw new AppError('VALIDATION_FAILED', 'This evidence upload is missing or expired.', 400, [{ field: 'evidenceKey', issue: 'invalid' }]);
+      const object = await this.storage.head(key);
+      if (!object || object.size < 1 || object.size > MAX_EVIDENCE_BYTES || (object.contentType && object.contentType !== intent.contentType))
+        throw new AppError('VALIDATION_FAILED', 'This evidence upload is unavailable or has the wrong type.', 400, [{ field: 'evidenceKey', issue: 'invalid' }]);
+      if ((await this.scanner.scan(key)) !== 'CLEAN') throw new AppError('VALIDATION_FAILED', 'This evidence upload failed the security scan.', 400, [{ field: 'evidenceKey', issue: 'infected' }]);
+    }
     await intakeImage(this.storage, this.scanner, key, 1600);
+    if (this.prisma.uploadIntent)
+      await this.prisma.uploadIntent.updateMany({ where: { ownerId, scope: `order:${orderId}`, storageKey: key, consumedAt: null }, data: { consumedAt: new Date() } });
   }
 
   // Manual tracking updates while the parcel is in transit (FR-LOG-02): each one is an entry on the shipment's timeline
@@ -259,7 +275,7 @@ export class OrdersService {
     const id = order.id;
     if (order.status !== 'SHIPPED') throw new AppError('ORDER_INVALID_STATE', 'Tracking updates apply to shipped orders.', 409);
     const status = input.status ?? 'IN_TRANSIT';
-    if (input.evidenceKey) await this.checkedUpload(id, input.evidenceKey);
+    if (input.evidenceKey) await this.checkedUpload(id, input.evidenceKey, userId);
     await this.prisma.$transaction(async (tx) => {
       // Orders shipped before shipment records existed get theirs the first time they are updated.
       const shipment = (await tx.shipment.findUnique({ where: { orderId: id } })) ?? (await tx.shipment.create({ data: { orderId: id, createdBy: userId } }));

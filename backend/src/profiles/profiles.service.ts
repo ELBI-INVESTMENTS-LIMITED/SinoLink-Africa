@@ -19,6 +19,8 @@ export interface ProfileInput {
   displayName: string;
   businessName?: string;
   taxId?: string;
+  licenceReference?: string;
+  deliveryCountries?: string[];
   countryCode: string;
   city?: string;
   bio?: string;
@@ -49,8 +51,20 @@ export class ProfilesService {
   constructor(private prisma: PrismaService, private storage: StorageAdapter, private scanner: ScannerAdapter, private audit: AuditService) {}
 
   async me(userId: string) {
-    const p = await this.prisma.profile.findUnique({ where: { userId } });
+    const p = await this.prisma.profile.findUnique({ where: { userId }, include: { categories: { include: { category: { select: { id: true, nameEn: true, nameZh: true } } } } } });
     return p ? this.withAvatar(p) : null;
+  }
+
+  async setCategories(userId: string, role: string, categoryIds: string[]) {
+    if (!['AGENT', 'SUPPLIER'].includes(role)) throw new AppError('FORBIDDEN', 'Only sourcing providers can choose categories.', 403);
+    const ids = [...new Set(categoryIds)];
+    const count = await this.prisma.category.count({ where: { id: { in: ids }, active: true } });
+    if (count !== ids.length) throw new AppError('VALIDATION_FAILED', 'Choose only active categories.', 400, [{ field: 'categoryIds', issue: 'unsupported' }]);
+    await this.prisma.$transaction(async (tx) => {
+      await tx.providerCategory.deleteMany({ where: { providerId: userId } });
+      if (ids.length) await tx.providerCategory.createMany({ data: ids.map((categoryId) => ({ providerId: userId, categoryId })) });
+    });
+    return this.me(userId);
   }
 
   async upsert(userId: string, role: string, input: ProfileInput) {
@@ -63,11 +77,76 @@ export class ProfilesService {
     if (input.taxId && role !== 'BUYER_BUSINESS')
       throw new AppError('VALIDATION_FAILED', 'A tax number is for business buyers only.', 400, [{ field: 'taxId', issue: 'not_allowed' }]);
     const country = await this.prisma.country.findFirst({ where: { code: input.countryCode, active: true } });
+
+    if (input.licenceReference && role !== 'SUPPLIER') {
+  throw new AppError(
+    'VALIDATION_FAILED',
+    'A licence reference is for suppliers only.',
+    400,
+    [{ field: 'licenceReference', issue: 'not_allowed' }],
+  );
+}
+         if (input.deliveryCountries !== undefined && role !== 'SUPPLIER')
+      throw new AppError(
+        'VALIDATION_FAILED',
+        'Delivery countries are for suppliers only.',
+        400,
+        [{ field: 'deliveryCountries', issue: 'not_allowed' }],
+      );
+
+    const deliveryCountries =
+      input.deliveryCountries === undefined
+        ? undefined
+        : [...new Set(input.deliveryCountries.map((code) => code.trim().toUpperCase()))];
+
+    if (deliveryCountries !== undefined) {
+      if (deliveryCountries.some((code) => !/^[A-Z]{2}$/.test(code)))
+        throw new AppError(
+          'VALIDATION_FAILED',
+          'Use two-letter country codes for delivery countries.',
+          400,
+          [{ field: 'deliveryCountries', issue: 'invalid' }],
+        );
+
+      if (deliveryCountries.length) {
+        const known = await this.prisma.country.count({
+          where: { code: { in: deliveryCountries }, active: true },
+        });
+
+        if (known !== deliveryCountries.length)
+          throw new AppError(
+            'VALIDATION_FAILED',
+            'Every delivery country must be supported.',
+            400,
+            [{ field: 'deliveryCountries', issue: 'unsupported' }],
+          );
+      }
+    }
+
+
+
     if (!country) throw new AppError('VALIDATION_FAILED', 'Choose a supported country.', 400, [{ field: 'countryCode', issue: 'unsupported' }]);
-    const { locale, serviceLanes, ...rest } = input;
-    const hasLaneFields = serviceLanes !== undefined || input.transportModes !== undefined || input.contactPerson !== undefined || input.transitTimes !== undefined;
-    if (hasLaneFields && role !== 'LOGISTICS')
-      throw new AppError('VALIDATION_FAILED', 'Service lanes are for logistics partners only.', 400, [{ field: 'serviceLanes', issue: 'not_allowed' }]);
+    const { locale, serviceLanes, deliveryCountries: _deliveryCountries, ...rest } = input;
+    // const hasLaneFields = serviceLanes !== undefined || input.transportModes !== undefined || input.contactPerson !== undefined || input.transitTimes !== undefined;
+    // if (hasLaneFields && role !== 'LOGISTICS')
+    //   throw new AppError('VALIDATION_FAILED', 'Service lanes are for logistics partners only.', 400, [{ field: 'serviceLanes', issue: 'not_allowed' }]);
+
+        const hasLogisticsFields =
+      serviceLanes !== undefined ||
+      input.transportModes !== undefined ||
+      input.transitTimes !== undefined;
+
+    if (hasLogisticsFields && role !== 'LOGISTICS')
+      throw new AppError('VALIDATION_FAILED', 'Service lanes, transport modes and transit times are for logistics partners only.', 400, [
+        { field: 'serviceLanes', issue: 'not_allowed' },
+      ]);
+
+    if (input.contactPerson !== undefined && !['SUPPLIER', 'LOGISTICS'].includes(role))
+      throw new AppError('VALIDATION_FAILED', 'Contact person is available to suppliers and logistics partners only.', 400, [
+        { field: 'contactPerson', issue: 'not_allowed' },
+      ]);
+
+
     const lanes = serviceLanes === undefined ? undefined : cleanLanes(serviceLanes);
     if (serviceLanes && lanes && lanes.length !== new Set(serviceLanes.map((l) => l.trim().toUpperCase())).size)
       throw new AppError('VALIDATION_FAILED', 'A lane is two country codes, like CN-KE.', 400, [{ field: 'serviceLanes', issue: 'invalid' }]);
@@ -76,7 +155,13 @@ export class ProfilesService {
       const known = await this.prisma.country.count({ where: { code: { in: codes }, active: true } });
       if (known !== codes.length) throw new AppError('VALIDATION_FAILED', 'Every lane must use supported countries.', 400, [{ field: 'serviceLanes', issue: 'unsupported' }]);
     }
-    const data = { ...rest, languages: input.languages ?? [], ...(locale ? { locale } : {}), ...(lanes ? { serviceLanes: lanes } : {}) };
+    const data = {
+      ...rest,
+      languages: input.languages ?? [],
+      ...(locale ? { locale } : {}),
+      ...(lanes ? { serviceLanes: lanes } : {}),
+      ...(deliveryCountries !== undefined ? { deliveryCountries } : {}),
+    };
     return this.withAvatar(await this.prisma.profile.upsert({ where: { userId }, create: { userId, ...data }, update: data }));
   }
 
@@ -161,15 +246,26 @@ export class ProfilesService {
       where: { id, status: 'ACTIVE', role: { in: PROVIDER_ROLES as any } },
       select: { id: true, role: true, profile: true },
     });
-    const approved = u?.profile && (await this.prisma.kycCase.findFirst({ where: { userId: id, status: 'APPROVED' }, select: { id: true } }));
+    const approved = u?.profile && (await this.prisma.kycCase.findFirst({
+      where: {
+        userId: id,
+        status: 'APPROVED',
+        documents: { none: { expiryDate: { lte: new Date() } } },
+      },
+      select: { id: true },
+    }));
     if (!u?.profile || !approved) throw new AppError('NOT_FOUND', 'Provider not found.', 404);
     const p = await this.withAvatar(u.profile);
+    const categories = this.prisma.providerCategory
+      ? await this.prisma.providerCategory.findMany({ where: { providerId: id }, include: { category: { select: { id: true, nameEn: true, nameZh: true } } } })
+      : [];
     const rep = await this.prisma.reputation.findUnique({ where: { userId: id } });
     return {
       id: u.id, role: u.role, displayName: p.displayName, businessName: p.businessName, countryCode: p.countryCode,
       city: p.city, bio: p.bio, languages: p.languages, availability: p.availability, avatarUrl: p.avatarUrl,
       ...(u.role === 'LOGISTICS' ? { serviceLanes: p.serviceLanes, transportModes: p.transportModes, transitTimes: p.transitTimes } : {}),
       rating: displayRating(rep?.ratingCount ?? 0, rep?.score ?? 0), completedOrders: rep?.completed ?? 0,
+      categories: categories.map((c) => c.category),
     };
   }
 

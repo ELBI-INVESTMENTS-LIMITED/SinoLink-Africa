@@ -48,6 +48,43 @@ describe('QuotationsService.submit', () => {
     expect(r).toMatchObject({ version: 1, feeMinor: 360n, totalMinor: 12_360n, buyerTotalMinor: 12_360n });
     expect(prisma.quotationVersion.create.mock.calls[0][0].data).toMatchObject({ feeBps: 300, totalMinor: 12_360n });
   });
+
+
+  it('accepts a lead time of zero days', async () => {
+    const { svc } = setup();
+    await expect(
+      svc.submit('p1', 'r1', { ...input, leadTimeDays: 0 }),
+    ).resolves.toMatchObject({ version: 1 });
+  });
+
+  it('accepts a lead time of one day', async () => {
+    const { svc } = setup();
+    await expect(
+      svc.submit('p1', 'r1', { ...input, leadTimeDays: 1 }),
+    ).resolves.toMatchObject({ version: 1 });
+  });
+
+  it('accepts a lead time of 180 days', async () => {
+    const { svc } = setup();
+    await expect(
+      svc.submit('p1', 'r1', { ...input, leadTimeDays: 180 }),
+    ).resolves.toMatchObject({ version: 1 });
+  });
+
+  it('rejects a lead time above 180 days', async () => {
+    const { svc } = setup();
+    await expect(
+      svc.submit('p1', 'r1', { ...input, leadTimeDays: 181 }),
+    ).rejects.toMatchObject({ code: 'VALIDATION_FAILED' });
+  });
+
+  it('rejects a negative lead time', async () => {
+    const { svc } = setup();
+    await expect(
+      svc.submit('p1', 'r1', { ...input, leadTimeDays: -1 }),
+    ).rejects.toMatchObject({ code: 'VALIDATION_FAILED' });
+  });
+
   it('adds a new version instead of editing the old one', async () => {
     const { svc, prisma } = setup({ existing: { id: 'q1', status: 'SUBMITTED', currentVersion: 2 } });
     expect(await svc.submit('p1', 'r1', input)).toMatchObject({ version: 3 });

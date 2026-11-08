@@ -3,6 +3,7 @@ import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 import { IsDateString, IsIn, IsInt, IsNumber, IsOptional, IsString, IsUUID, Length, Matches, Max, Min } from 'class-validator';
 import { JwtGuard, Roles } from '../auth/jwt.guard';
 import { Idempotent } from '../common/idempotency.interceptor';
+import { KycApprovedGuard } from '../kyc/kyc-approved.guard';
 import { MAX_EVIDENCE_BYTES } from '../orders/orders.service';
 import { SHIPMENT_MODES, TRACKING_STATUSES, TrackingStatus } from '../orders/shipment-state';
 import { LogisticsService } from './logistics.service';
@@ -54,6 +55,7 @@ export class LogisticsController {
 
   @Post('orders/:orderId/shipment-request')
   @Roles('AGENT', 'SUPPLIER')
+  @UseGuards(KycApprovedGuard)
   @Idempotent()
   request(@Req() req: any, @Param('orderId') orderId: string, @Body() dto: ShipmentRequestDto) {
     return this.logistics.createRequest(req.user.sub, orderId, dto);
@@ -61,12 +63,14 @@ export class LogisticsController {
 
   @Get('orders/:orderId/shipment-request')
   @Roles('AGENT', 'SUPPLIER')
+  @UseGuards(KycApprovedGuard)
   forOrder(@Req() req: any, @Param('orderId') orderId: string) {
     return this.logistics.requestForOrder(req.user.sub, orderId);
   }
 
   @Post('shipment-requests/:id/accept')
   @Roles('AGENT', 'SUPPLIER')
+  @UseGuards(KycApprovedGuard)
   @Idempotent()
   @HttpCode(200)
   accept(@Req() req: any, @Param('id') id: string, @Body() dto: AcceptDto) {
@@ -75,6 +79,7 @@ export class LogisticsController {
 
   @Post('shipment-requests/:id/cancel')
   @Roles('AGENT', 'SUPPLIER')
+  @UseGuards(KycApprovedGuard)
   @HttpCode(200)
   cancel(@Req() req: any, @Param('id') id: string) {
     return this.logistics.cancel(req.user.sub, id);

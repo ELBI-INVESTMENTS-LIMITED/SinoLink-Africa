@@ -20,6 +20,8 @@
   "displayName": "Display name",
   "businessName": "Business name (optional)",
   "country": "Country",
+  "deliveryCountries": "Delivery countries",
+  "addDeliveryCountry": "Add delivery country",
   "city": "City",
   "bio": "About you",
   "languages": "Languages",

@@ -163,6 +163,13 @@ export class RequestsService {
   async publish(buyerId: string, id: string) {
     const r = await this.owned(buyerId, id);
     const status = nextStatus(r.status as RequestStatus, 'PUBLISH');
+    const missing: string[] = [];
+    if (typeof r.title === 'string' && !r.title.trim()) missing.push('title');
+    if (typeof r.description === 'string' && !r.description.trim()) missing.push('description');
+    if (r.quantity !== undefined && (!Number.isInteger(r.quantity) || r.quantity < 1)) missing.push('quantity');
+    if (r.currency !== undefined && !r.currency) missing.push('currency');
+    if (r.destinationCountry !== undefined && !r.destinationCountry) missing.push('destinationCountry');
+    if (missing.length) throw new AppError('VALIDATION_FAILED', 'Complete the request before publishing.', 400, missing.map((field) => ({ field, issue: 'required' })));
     const { days } = await this.config.get<{ days: number }>('request.expiry', { days: DEFAULT_EXPIRY_DAYS });
     const now = new Date();
     const expiresAt = new Date(now.getTime() + days * 86_400_000);
@@ -208,25 +215,76 @@ export class RequestsService {
   }
 
   // Provider inbox (FR-REQ): only requests routed to this provider, newest first.
-  async inbox(providerId: string, limit: number, cursor?: string) {
-    const after = decodeCursor(cursor);
+  async inbox(providerId: string, q: { limit?: number; cursor?: string; categoryId?: string; destinationCountry?: string; quantityMin?: number; quantityMax?: number; maxAgeDays?: number; unread?: boolean }) {
+    const limit = q.limit ?? 20;
+    const after = decodeCursor(q.cursor);
+    const createdAfter = q.maxAgeDays === undefined ? undefined : new Date(Date.now() - q.maxAgeDays * 86_400_000);
     const rows = await this.prisma.requestRecipient.findMany({
-      where: { providerId, declinedAt: null, request: { status: 'OPEN' } },
+      where: {
+        providerId, declinedAt: null, ...(q.unread ? { viewedAt: null } : {}),
+        request: {
+          status: 'OPEN',
+          ...(q.categoryId ? { categoryId: q.categoryId } : {}),
+          ...(q.destinationCountry ? { destinationCountry: q.destinationCountry } : {}),
+          ...(q.quantityMin !== undefined || q.quantityMax !== undefined ? { quantity: { ...(q.quantityMin !== undefined ? { gte: q.quantityMin } : {}), ...(q.quantityMax !== undefined ? { lte: q.quantityMax } : {}) } } : {}),
+          ...(createdAfter ? { createdAt: { gte: createdAfter } } : {}),
+        },
+      },
       orderBy: { id: 'desc' },
       take: limit + 1,
       ...(after ? { cursor: { id: after }, skip: 1 } : {}),
-      include: { request: { select: { id: true, title: true, quantity: true, currency: true, destinationCountry: true, destinationCity: true, requiredBy: true, expiresAt: true, targetBudgetMinor: true, tradeTerms: true, buyerId: true } } },
+      include: {
+        request: {
+          select: {
+            id: true,
+            title: true,
+            categoryId: true,
+            quantity: true,
+            currency: true,
+            destinationCountry: true,
+            destinationCity: true,
+            requiredBy: true,
+            expiresAt: true,
+            targetBudgetMinor: true,
+            tradeTerms: true,
+            buyerId: true,
+          },
+        },
+      },
     });
-    // The buyer's identity stays private; providers only learn whether the buyer has been verified (FR-KYC-09).
-    const verified = await this.verifiedBuyers(rows.map((r) => r.request.buyerId));
+
+    // Providers can see buyer verification status without seeing buyer identity.
+    const verified = await this.verifiedBuyers(
+      rows.map((r) => r.request.buyerId),
+    );
+
     const page = toPage(rows, limit);
-    return { ...page, items: page.items.map(({ request: { buyerId, ...request }, ...row }) => ({ ...row, request: { ...request, buyerVerified: verified.has(buyerId) } })) };
+
+    return {
+      ...page,
+      items: page.items.map(({ request: { buyerId, ...request }, ...row }) => ({
+        ...row,
+        unread: row.viewedAt === null,
+        request: {
+          ...request,
+          buyerVerified: verified.has(buyerId),
+        },
+      })),
+    };
   }
 
-  // Which of these buyers have an approved verification case (FR-KYC-09).
+    // Which buyers have an approved verification case (FR-KYC-09).
   private async verifiedBuyers(ids: string[]): Promise<Set<string>> {
     if (!ids.length) return new Set();
-    const cases = await this.prisma.kycCase.findMany({ where: { userId: { in: [...new Set(ids)] }, status: 'APPROVED' }, select: { userId: true } });
+
+    const cases = await this.prisma.kycCase.findMany({
+      where: {
+        userId: { in: [...new Set(ids)] },
+        status: 'APPROVED',
+      },
+      select: { userId: true },
+    });
+
     return new Set(cases.map((c) => c.userId));
   }
 
@@ -263,6 +321,16 @@ export class RequestsService {
         await tx.quotation.updateMany({ where: { requestId: r.id, status: 'SUBMITTED' }, data: { status: 'EXPIRED' } });
         await this.outbox.enqueue('request.expired', { requestId: r.id, buyerId: r.buyerId }, tx);
         n++;
+      });
+    }
+    const expiredVersions = await this.prisma.quotationVersion?.findMany({
+      where: { validUntil: { lte: now } },
+      select: { quotationId: true },
+    });
+    if (expiredVersions?.length) {
+      await this.prisma.quotation.updateMany({
+        where: { id: { in: [...new Set(expiredVersions.map((v) => v.quotationId))] }, status: 'SUBMITTED' },
+        data: { status: 'EXPIRED' },
       });
     }
     return n;

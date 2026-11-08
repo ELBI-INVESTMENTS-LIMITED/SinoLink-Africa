@@ -7,6 +7,18 @@ describe('computeQuote', () => {
     const t = computeQuote({ ...base, fee: { bps: 300, minMinor: 0n } });
     expect(t).toEqual({ subtotalMinor: 12_500n, feeMinor: 375n, totalMinor: 12_875n, buyerTotalMinor: null });
   });
+  it('supports the China sourcing cost breakdown from the product example', () => {
+    const t = computeQuote({
+      itemMinor: 250_000n,
+      shippingMinor: 145_000n,
+      otherMinor: 0n,
+      sourcingFeeMinor: 12_500n,
+      inspectionFeeMinor: 8_000n,
+      handlingMinor: 6_000n,
+      fee: { bps: 300, minMinor: 0n },
+    });
+    expect(t).toMatchObject({ subtotalMinor: 421_500n, feeMinor: 12_645n, totalMinor: 434_145n });
+  });
   it('applies the minimum and the cap', () => {
     expect(computeFee(1_000n, { bps: 300, minMinor: 100n })).toBe(100n);
     expect(computeFee(1_000_000n, { bps: 300, maxMinor: 5_000n, minMinor: 0n })).toBe(5_000n);

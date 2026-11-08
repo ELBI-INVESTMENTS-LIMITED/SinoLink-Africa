@@ -27,9 +27,10 @@ export class AdminService {
     private outbox: OutboxService,
   ) {}
 
-  // FR-ADM-01. Only figures backed by existing tables are real; the rest are 0 until their modules land.
   async metrics() {
-    const [byRole, pending, outboxBacklog, failedOutbox, kycCases, pendingKyc] = await Promise.all([
+    const startOfDay = new Date();
+    startOfDay.setHours(0, 0, 0, 0);
+    const [byRole, pending, outboxBacklog, failedOutbox, kycCases, pendingKyc, activeRequests, activeOrders, paymentsToday, openDisputes, pendingPayouts, failedNotifications, recentOrders] = await Promise.all([
       this.prisma.user.groupBy({ by: ['role'], _count: { _all: true } }),
       this.prisma.user.count({ where: { status: 'PENDING_VERIFICATION' } }),
       this.prisma.outboxEvent.count({ where: { publishedAt: null } }),
@@ -40,6 +41,13 @@ export class AdminService {
         take: 5,
       }),
       this.prisma.kycCase.count({ where: { status: { in: ['SUBMITTED', 'UNDER_REVIEW'] } } }),
+      this.prisma.sourcingRequest.count({ where: { status: { in: ['OPEN', 'ACCEPTED'] } } }),
+      this.prisma.order.count({ where: { status: { in: ['AWAITING_PAYMENT', 'PAID', 'SHIPPED', 'DELIVERED', 'DISPUTED'] } } }),
+      this.prisma.payment.count({ where: { status: 'CAPTURED', createdAt: { gte: startOfDay } } }),
+      this.prisma.dispute.count({ where: { status: 'OPEN' } }),
+      this.prisma.payout.count({ where: { status: 'PENDING' } }),
+      this.prisma.notificationDelivery.count({ where: { status: 'FAILED' } }),
+      this.prisma.order.findMany({ where: { createdAt: { gte: new Date(Date.now() - 7 * 86_400_000) } }, select: { createdAt: true, buyerTotalMinor: true } }),
     ]);
     const applicants = await this.prisma.user.findMany({
       where: { id: { in: kycCases.map((c) => c.userId) } },
@@ -51,18 +59,29 @@ export class AdminService {
     const now = new Date().toISOString();
     if (failedOutbox) alerts.push({ id: 'outbox-failed', level: 'error', text: `${failedOutbox} domain events failed after repeated retries`, at: now });
     if (outboxBacklog > 100) alerts.push({ id: 'outbox-backlog', level: 'warn', text: `Event queue backlog: ${outboxBacklog} unpublished`, at: now });
+    if (failedNotifications) alerts.push({ id: 'notifications-failed', level: 'warn', text: `${failedNotifications} notification deliveries failed`, at: now });
+    const dailyByDay = new Map<string, { orders: number; gmv: bigint }>();
+    for (const order of recentOrders) {
+      const day = order.createdAt.toISOString().slice(0, 10);
+      const current = dailyByDay.get(day) ?? { orders: 0, gmv: 0n };
+      current.orders++;
+      current.gmv += order.buyerTotalMinor;
+      dailyByDay.set(day, current);
+    }
     return {
       kpis: {
         registeredUsers: byRole.reduce((n, r) => n + r._count._all, 0),
         pendingKyc,
-        activeRequests: 0,
-        activeOrders: 0,
-        paymentsToday: 0,
-        openDisputes: 0,
+        activeRequests,
+        activeOrders,
+        paymentsToday,
+        openDisputes,
+        pendingPayouts,
+        failedNotifications,
       },
       usersByRole,
       unverifiedUsers: pending,
-      daily: [] as { day: string; orders: number; gmv: number }[],
+      daily: [...dailyByDay.entries()].sort(([a], [b]) => a.localeCompare(b)).map(([day, value]) => ({ day, orders: value.orders, gmv: value.gmv.toString() })),
       kyc: kycCases.map((c) => ({
         id: c.id,
         name: who.get(c.userId)?.email ?? who.get(c.userId)?.phone ?? 'Unknown',
@@ -92,6 +111,42 @@ export class AdminService {
       ...(after ? { cursor: { id: after }, skip: 1 } : {}),
     });
     return toPage(rows, limit);
+  }
+
+  async listAgents(q: UserListQuery) {
+    const limit = q.limit ?? 20;
+    const after = decodeCursor(q.cursor);
+    const rows = await this.prisma.user.findMany({
+      where: {
+        role: { in: ['AGENT', 'SUPPLIER', 'LOGISTICS'] },
+        ...(q.status ? { status: q.status as never } : {}),
+        ...(q.q ? { OR: [{ email: { contains: q.q, mode: 'insensitive' } }, { phone: { contains: q.q } }, { profile: { is: { displayName: { contains: q.q, mode: 'insensitive' } } } }] } : {}),
+      },
+      select: { ...USER_SELECT, profile: { include: { categories: { include: { category: true } } } } },
+      orderBy: { id: 'asc' },
+      take: limit + 1,
+      ...(after ? { cursor: { id: after }, skip: 1 } : {}),
+    });
+    const cases = await this.prisma.kycCase.findMany({
+      where: { userId: { in: rows.map((r) => r.id) } },
+      orderBy: { version: 'desc' },
+    });
+    const latest = new Map<string, (typeof cases)[number]>();
+    for (const c of cases) if (!latest.has(c.userId)) latest.set(c.userId, c);
+    const page = toPage(rows, limit);
+    return {
+      ...page,
+      items: page.items.map((agent) => ({
+        ...agent,
+        kyc: latest.get(agent.id) ? {
+          status: latest.get(agent.id)!.status,
+          version: latest.get(agent.id)!.version,
+          submittedAt: latest.get(agent.id)!.submittedAt,
+          decidedAt: latest.get(agent.id)!.decidedAt,
+          payoutAccountHolderName: latest.get(agent.id)!.payoutAccountHolderName,
+        } : null,
+      })),
+    };
   }
 
   // Read-only view of orders for support and finance.
@@ -149,16 +204,21 @@ export class AdminService {
   async getUser(id: string) {
     const user = await this.prisma.user.findUnique({
       where: { id },
-      select: { ...USER_SELECT, sessions: { where: { revokedAt: null }, select: { id: true, device: true, createdAt: true } } },
+      select: { ...USER_SELECT, profile: true, sessions: { where: { revokedAt: null }, select: { id: true, device: true, createdAt: true } } },
     });
     if (!user) throw new AppError('USER_NOT_FOUND', 'User not found.', 404);
+    const kyc = await this.prisma.kycCase?.findFirst({
+      where: { userId: id },
+      orderBy: { version: 'desc' },
+      select: { id: true, status: true, version: true, submittedAt: true, decidedAt: true, payoutAccountHolderName: true },
+    });
     const activity = await this.prisma.auditLog.findMany({
       where: { OR: [{ actorId: id }, { entityType: 'User', entityId: id }] },
       orderBy: { seq: 'desc' },
       take: 20,
       select: { seq: true, ts: true, action: true, actorRole: true },
     });
-    return { ...user, activity: activity.map((a) => ({ ...a, seq: a.seq.toString() })) };
+    return { ...user, kyc: kyc ?? null, activity: activity.map((a) => ({ ...a, seq: a.seq.toString() })) };
   }
 
   // FR-ADM-02: suspend / restore / deactivate with a mandatory reason; suspension kills live sessions.

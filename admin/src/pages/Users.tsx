@@ -6,6 +6,17 @@ import { useAuth } from '../lib/auth'
 interface UserRow { id: string; email: string | null; phone: string | null; role: string; status: string; createdAt: string }
 interface Page<T> { items: T[]; next_cursor: string | null }
 interface UserDetail extends UserRow {
+  profile: {
+    displayName: string
+    businessName: string | null
+    countryCode: string
+    city: string | null
+    languages: string[]
+    availability: string
+    serviceLanes: string[]
+    transportModes: string[]
+  } | null
+  kyc: { status: string; version: number; submittedAt: string | null; decidedAt: string | null; payoutAccountHolderName: string | null } | null
   sessions: { id: string; device: string | null; createdAt: string }[]
   activity: { seq: string; ts: string; action: string; actorRole: string | null }[]
 }
@@ -43,6 +54,17 @@ function UserPanel({ id, onClose }: { id: string; onClose: () => void }) {
           <h3>{data.email ?? data.phone}</h3>
           <p><StatusPill status={data.status} /> <span className="muted">{label(data.role)}</span></p>
           <p className="muted">Registered {new Date(data.createdAt).toLocaleString()} · {data.sessions.length} active session(s)</p>
+          {['AGENT', 'SUPPLIER', 'LOGISTICS'].includes(data.role) && data.profile && (
+            <section className="card">
+              <h4>Agent profile</h4>
+              <p>{data.profile.displayName}{data.profile.businessName ? ` · ${data.profile.businessName}` : ''}</p>
+              <p className="muted">{data.profile.city ? `${data.profile.city}, ` : ''}{data.profile.countryCode} · {label(data.profile.availability)}</p>
+              {data.profile.serviceLanes.length > 0 && <p className="muted">Lanes: {data.profile.serviceLanes.join(', ')}</p>}
+              {data.profile.transportModes.length > 0 && <p className="muted">Modes: {data.profile.transportModes.join(', ')}</p>}
+              <p><strong>KYC:</strong> {data.kyc ? label(data.kyc.status) : 'not started'}</p>
+              {data.kyc?.payoutAccountHolderName && <p className="muted">Payout holder: {data.kyc.payoutAccountHolderName}</p>}
+            </section>
+          )}
 
           {canAct && (
             <form onSubmit={(e) => e.preventDefault()}>
@@ -92,7 +114,7 @@ function CreateAdmin({ onDone }: { onDone: () => void }) {
   )
 }
 
-export default function Users() {
+export default function Users({ agentOnly = false }: { agentOnly?: boolean }) {
   const { role: me } = useAuth()
   const [q, setQ] = useState('')
   const [term, setTerm] = useState('')
@@ -102,15 +124,15 @@ export default function Users() {
   const [creating, setCreating] = useState(false)
 
   const list = useInfiniteQuery({
-    queryKey: ['users', term, role, status],
+    queryKey: [agentOnly ? 'agents' : 'users', term, role, status],
     initialPageParam: '',
     queryFn: ({ pageParam }) => {
       const p = new URLSearchParams({ limit: '20' })
       if (term) p.set('q', term)
-      if (role) p.set('role', role)
+      if (role && !agentOnly) p.set('role', role)
       if (status) p.set('status', status)
       if (pageParam) p.set('cursor', pageParam)
-      return api<Page<UserRow>>(`/admin/users?${p}`)
+      return api<Page<UserRow>>(`/admin/${agentOnly ? 'agents' : 'users'}?${p}`)
     },
     getNextPageParam: (last) => last.next_cursor ?? undefined,
   })
@@ -119,13 +141,13 @@ export default function Users() {
   return (
     <>
       <div className="head">
-        <h2>Users</h2>
+        <h2>{agentOnly ? 'Agents' : 'Users'}</h2>
         {me === 'ADMIN_SUPER' && <button className="btn" onClick={() => setCreating(true)}>New administrator</button>}
       </div>
       {creating && <CreateAdmin onDone={() => setCreating(false)} />}
       <form className="filters" onSubmit={(e) => { e.preventDefault(); setTerm(q.trim()) }} role="search">
         <input aria-label="Search by email or phone" placeholder="Search email or phone" value={q} onChange={(e) => setQ(e.target.value)} />
-        <select aria-label="Role" value={role} onChange={(e) => setRole(e.target.value)}><option value="">All roles</option>{ROLES.map((r) => <option key={r} value={r}>{label(r)}</option>)}</select>
+        {!agentOnly && <select aria-label="Role" value={role} onChange={(e) => setRole(e.target.value)}><option value="">All roles</option>{ROLES.map((r) => <option key={r} value={r}>{label(r)}</option>)}</select>}
         <select aria-label="Status" value={status} onChange={(e) => setStatus(e.target.value)}><option value="">All statuses</option>{STATUSES.map((s) => <option key={s} value={s}>{label(s)}</option>)}</select>
         <button className="btn">Search</button>
       </form>

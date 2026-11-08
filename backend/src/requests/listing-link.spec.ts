@@ -38,13 +38,26 @@ describe('a request started from a listing (FR-CAT-04)', () => {
     function routing(o: { supplierApproved: boolean; alreadyChosen?: boolean }) {
       const prisma: any = {
         sourcingRequest: { findUnique: jest.fn<Fn>().mockResolvedValue({ id: 'r1', status: 'OPEN', listingId: 'l1' }) },
-        kycCase: { findMany: jest.fn<Fn>().mockResolvedValue(o.supplierApproved ? [{ userId: 'sup' }, { userId: 'p2' }] : [{ userId: 'p2' }]) },
+        kycCase: {
+  findMany: jest.fn<Fn>().mockResolvedValue(
+    (o.supplierApproved ? ['sup', 'p2'] : ['p2']).map((userId) => ({
+      userId,
+      status: 'APPROVED',
+      documents: [],
+    })),
+  ),
+},
         user: {
           findMany: jest.fn<Fn>().mockResolvedValue([...(o.alreadyChosen ? [{ id: 'sup', profile: { availability: 'AVAILABLE' } }] : []), { id: 'p2', profile: { availability: 'AVAILABLE' } }]),
           findFirst: jest.fn<Fn>().mockResolvedValue({ id: 'sup' }),
         },
         listing: { findUnique: jest.fn<Fn>().mockResolvedValue({ supplierId: 'sup' }) },
-        requestRecipient: { createMany: jest.fn<Fn>().mockResolvedValue({ count: 2 }) },
+reputation: { findMany: jest.fn<Fn>().mockResolvedValue([]) },
+requestRecipient: {
+  findMany: jest.fn<Fn>().mockResolvedValue([]),
+  createMany: jest.fn<Fn>().mockResolvedValue({ count: 2 }),
+},
+quotation: { findMany: jest.fn<Fn>().mockResolvedValue([]) },
       };
       const svc = new RoutingService(prisma, { on: jest.fn() } as any, { get: jest.fn<Fn>().mockResolvedValue({ max: 10 }) } as any, {} as any);
       return { svc, prisma };

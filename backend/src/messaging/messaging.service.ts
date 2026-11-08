@@ -91,7 +91,13 @@ export class MessagingService {
     if (sizeBytes < 1 || sizeBytes > MAX_ATTACHMENT_BYTES)
       throw new AppError('VALIDATION_FAILED', 'Attachments must be 5 MB or smaller.', 400, [{ field: 'sizeBytes', issue: 'too_large' }]);
     const key = `messages/${threadId}/${randomUUID()}.${ext}`;
-    return { key, upload: await this.storage.presignUpload(key, contentType, MAX_ATTACHMENT_BYTES) };
+    const upload = await this.storage.presignUpload(key, contentType, MAX_ATTACHMENT_BYTES);
+    if (!this.prisma.uploadIntent) return { key, upload };
+    const intent = await this.prisma.uploadIntent.create({
+      data: { ownerId: userId, scope: `message:${threadId}`, storageKey: key, contentType, sizeBytes, expiresAt: new Date(Date.now() + 15 * 60_000) },
+      select: { id: true },
+    });
+    return { intentId: intent.id, key, upload };
   }
 
   async send(userId: string, threadId: string, body: string, attachmentKey?: string) {
@@ -102,10 +108,19 @@ export class MessagingService {
     if (text.length > MAX_MESSAGE_CHARS) throw new AppError('VALIDATION_FAILED', 'That message is too long.', 400, [{ field: 'body', issue: 'too_long' }]);
     if (attachmentKey) {
       if (!attachmentKey.startsWith(`messages/${threadId}/`)) throw new AppError('VALIDATION_FAILED', 'Unknown upload.', 400, [{ field: 'attachmentKey', issue: 'invalid' }]);
+      if (this.prisma.uploadIntent) {
+        const intent = await this.prisma.uploadIntent.findFirst({ where: { ownerId: userId, scope: `message:${threadId}`, storageKey: attachmentKey, consumedAt: null, expiresAt: { gt: new Date() } } });
+        if (!intent) throw new AppError('VALIDATION_FAILED', 'This attachment is missing or expired.', 400, [{ field: 'attachmentKey', issue: 'invalid' }]);
+        const object = await this.storage.head(attachmentKey);
+        if (!object || object.size < 1 || object.size > MAX_ATTACHMENT_BYTES || (object.contentType && object.contentType !== intent.contentType))
+          throw new AppError('VALIDATION_FAILED', 'This attachment is unavailable or has the wrong type.', 400, [{ field: 'attachmentKey', issue: 'invalid' }]);
+        if ((await this.scanner.scan(attachmentKey)) !== 'CLEAN') throw new AppError('VALIDATION_FAILED', 'This attachment failed the security scan.', 400, [{ field: 'attachmentKey', issue: 'infected' }]);
+      }
       await intakeImage(this.storage, this.scanner, attachmentKey, 1600);
     }
     const msg = await this.prisma.$transaction(async (tx) => {
       const m = await tx.message.create({ data: { threadId, senderId: userId, body: text, attachmentKey: attachmentKey ?? null } });
+      if (attachmentKey && tx.uploadIntent) await tx.uploadIntent.updateMany({ where: { ownerId: userId, scope: `message:${threadId}`, storageKey: attachmentKey, consumedAt: null }, data: { consumedAt: new Date() } });
       await tx.threadRead.upsert({ where: { threadId_userId: { threadId, userId } }, create: { threadId, userId }, update: { lastReadAt: m.createdAt } });
       const recipientId = t.buyerId === userId ? t.providerId : t.buyerId;
       await this.outbox.enqueue('message.sent', { threadId, messageId: m.id, senderId: userId, recipientId }, tx);

@@ -1,4 +1,5 @@
 import { Global, Injectable, Logger, Module } from '@nestjs/common';
+import { Socket } from 'net';
 import { ConfigService } from '@nestjs/config';
 import { GetObjectCommand, HeadObjectCommand, PutObjectCommand, S3Client } from '@aws-sdk/client-s3';
 import { createPresignedPost } from '@aws-sdk/s3-presigned-post';
@@ -101,6 +102,42 @@ export class StubScanner extends ScannerAdapter {
     this.log.warn(`[DEV ONLY] stub scanner marked ${key} CLEAN without scanning`);
     return 'CLEAN' as const;
   }
+
+}
+
+@Injectable()
+export class ClamAvScanner extends ScannerAdapter {
+  constructor(private config: ConfigService, private storage: StorageAdapter) { super(); }
+    async scan(key: string) {
+      const host = this.config.get<string>('CLAMAV_HOST') ?? 'clamav';
+      const port = Number(this.config.get<string>('CLAMAV_PORT') ?? 3310);
+      const data = await this.storage.read(key);
+      return new Promise<'CLEAN' | 'INFECTED'>((resolve, reject) => {
+        const socket = new Socket();
+        const chunks: Buffer[] = [];
+        socket.setTimeout(30_000);
+        socket.on('data', (chunk) => chunks.push(Buffer.from(chunk)));
+        socket.on('error', reject);
+        socket.on('timeout', () => { socket.destroy(); reject(new Error('ClamAV scan timed out')); });
+        socket.on('close', () => {
+          const result = Buffer.concat(chunks).toString('utf8');
+          if (result.includes('OK')) resolve('CLEAN');
+          else if (result.includes('FOUND')) resolve('INFECTED');
+          else reject(new Error(`Unexpected ClamAV response for ${key}`));
+        });
+        socket.connect(port, host, () => {
+          socket.write('zINSTREAM\0');
+          for (let offset = 0; offset < data.length; offset += 64 * 1024) {
+            const part = data.subarray(offset, Math.min(offset + 64 * 1024, data.length));
+            const header = Buffer.alloc(4);
+            header.writeUInt32BE(part.length);
+            socket.write(header);
+            socket.write(part);
+          }
+          socket.write(Buffer.alloc(4));
+        });
+      });
+    }
 }
 
 @Global()
@@ -113,7 +150,15 @@ export class StubScanner extends ScannerAdapter {
       // STORAGE_DRIVER=local keeps files on disk for development machines without MinIO; the default is S3 or MinIO.
       useFactory: (c: ConfigService): StorageAdapter => (c.get('STORAGE_DRIVER') === 'local' ? new LocalStorageAdapter(c) : new S3StorageAdapter(c)),
     },
-    { provide: ScannerAdapter, useClass: StubScanner },
+    {
+      provide: ScannerAdapter,
+      inject: [ConfigService, StorageAdapter],
+      useFactory: (c: ConfigService, storage: StorageAdapter): ScannerAdapter => {
+        const provider = c.get('SCANNER_PROVIDER') ?? 'stub';
+        if (process.env.NODE_ENV === 'production' && provider !== 'clamav') throw new Error('SCANNER_PROVIDER must be clamav in production');
+        return provider === 'clamav' ? new ClamAvScanner(c, storage) : new StubScanner();
+      },
+    },
   ],
   exports: [StorageAdapter, ScannerAdapter],
 })

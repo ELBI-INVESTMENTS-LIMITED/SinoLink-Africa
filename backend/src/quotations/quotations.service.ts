@@ -1,4 +1,5 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, Optional } from '@nestjs/common';
+import { randomUUID } from 'crypto';
 import { Prisma } from '@prisma/client';
 import { AuditService } from '../audit/audit.service';
 import { AppError } from '../common/app-error';
@@ -8,17 +9,27 @@ import { PrismaService } from '../prisma/prisma.module';
 import { acceptsQuotations, nextStatus, RequestStatus } from '../requests/request-state';
 import { displayRating } from '../reviews/reputation';
 import { computeQuote, DEFAULT_FEE_RULE, FeeRule } from './quotation-calc';
+import { ScannerAdapter, StorageAdapter } from '../storage/storage.module';
 
-export const MAX_VALIDITY_DAYS = 90;
+export const MAX_VALIDITY_DAYS = 30;
+export const MAX_QUOTATION_ATTACHMENTS = 5;
+export const MAX_QUOTATION_ATTACHMENT_BYTES = 10 * 1024 * 1024;
+const ATTACHMENT_EXT: Record<string, string> = { 'image/jpeg': 'jpg', 'image/png': 'png', 'application/pdf': 'pdf' };
 
 export interface QuotationInput {
   currency: string;
   itemMinor: string;
   shippingMinor: string;
   otherMinor: string;
+  sourcingFeeMinor?: string;
+  sourcingFeeBps?: number;
+  inspectionFeeMinor?: string;
+  handlingMinor?: string;
+  otherLines?: { label: string; amountMinor: string }[];
   leadTimeDays: number;
   validUntil: string;
   note?: string;
+  attachmentKeys?: string[];
 }
 
 interface StoredFeeRule {
@@ -29,7 +40,32 @@ interface StoredFeeRule {
 
 @Injectable()
 export class QuotationsService {
-  constructor(private prisma: PrismaService, private audit: AuditService, private outbox: OutboxService, private config: ConfigStore) {}
+  constructor(
+    private prisma: PrismaService,
+    private audit: AuditService,
+    private outbox: OutboxService,
+    private config: ConfigStore,
+    @Optional() private storage?: StorageAdapter,
+    @Optional() private scanner?: ScannerAdapter,
+  ) {}
+
+  async attachmentUpload(providerId: string, requestId: string, contentType: string, sizeBytes: number) {
+    const ext = ATTACHMENT_EXT[contentType];
+    if (!ext) throw new AppError('VALIDATION_FAILED', 'Only JPG, PNG and PDF files can be attached.', 400, [{ field: 'contentType', issue: 'unsupported' }]);
+    if (sizeBytes < 1 || sizeBytes > MAX_QUOTATION_ATTACHMENT_BYTES)
+      throw new AppError('VALIDATION_FAILED', 'Attachments must be 10 MB or smaller.', 400, [{ field: 'sizeBytes', issue: 'too_large' }]);
+    const rec = await this.prisma.requestRecipient.findUnique({ where: { requestId_providerId: { requestId, providerId } } });
+    if (!rec || rec.declinedAt) throw new AppError('NOT_FOUND', 'Request not found.', 404);
+    const req = await this.prisma.sourcingRequest.findUniqueOrThrow({ where: { id: requestId }, select: { status: true } });
+    if (!acceptsQuotations(req.status as RequestStatus)) throw new AppError('REQUEST_CLOSED', 'This request is no longer taking quotations.', 409);
+    if (!this.storage) throw new AppError('STORAGE_UNAVAILABLE', 'File uploads are not configured.', 503);
+    const storageKey = `quotations/${requestId}/${providerId}/${randomUUID()}.${ext}`;
+    const intent = await this.prisma.uploadIntent.create({
+      data: { ownerId: providerId, scope: `quotation:${requestId}`, storageKey, contentType, sizeBytes, expiresAt: new Date(Date.now() + 15 * 60_000) },
+      select: { id: true },
+    });
+    return { intentId: intent.id, key: storageKey, upload: await this.storage.presignUpload(storageKey, contentType, MAX_QUOTATION_ATTACHMENT_BYTES) };
+  }
 
   // Fee rules live in the config store (`fee.quotation`), so finance changes them without a release.
   private async feeRule(): Promise<FeeRule> {
@@ -38,41 +74,86 @@ export class QuotationsService {
     return { bps: r.bps, minMinor: BigInt(r.minMinor ?? 0), maxMinor: r.maxMinor === undefined ? undefined : BigInt(r.maxMinor) };
   }
 
-  // FR-QUO: create the first version, or add a new one while the quotation is still open. Totals are always recomputed here.
-  async submit(providerId: string, requestId: string, input: QuotationInput) {
-    const rec = await this.prisma.requestRecipient.findUnique({ where: { requestId_providerId: { requestId, providerId } } });
-    if (!rec || rec.declinedAt) throw new AppError('NOT_FOUND', 'Request not found.', 404);
-    const req = await this.prisma.sourcingRequest.findUniqueOrThrow({ where: { id: requestId } });
-    if (!acceptsQuotations(req.status as RequestStatus)) throw new AppError('REQUEST_CLOSED', 'This request is no longer taking quotations.', 409);
-
-    const validUntil = new Date(input.validUntil);
-    const now = Date.now();
-    if (!(validUntil.getTime() > now) || validUntil.getTime() > now + MAX_VALIDITY_DAYS * 86_400_000)
-      throw new AppError('VALIDATION_FAILED', `The quotation must stay valid for up to ${MAX_VALIDITY_DAYS} days from now.`, 400, [{ field: 'validUntil', issue: 'out_of_range' }]);
-
+  private async totals(req: { currency: string }, input: QuotationInput) {
     const [cur, buyerCur] = await Promise.all([
       this.prisma.currency.findFirst({ where: { code: input.currency, active: true } }),
       this.prisma.currency.findFirst({ where: { code: req.currency } }),
     ]);
     if (!cur || !buyerCur) throw new AppError('VALIDATION_FAILED', 'Choose a supported currency.', 400, [{ field: 'currency', issue: 'unsupported' }]);
-
     let fxRate: string | null = null;
     if (input.currency !== req.currency) {
       const fx = await this.prisma.fxRate.findFirst({ where: { base: input.currency, quote: req.currency, asOf: { lte: new Date() } }, orderBy: { asOf: 'desc' } });
       if (!fx) throw new AppError('FX_UNAVAILABLE', 'We cannot convert that currency right now.', 422);
       fxRate = fx.rate.toFixed(10);
     }
-
+    const lineAmounts = (input.otherLines ?? []).map((line) => BigInt(line.amountMinor));
+    if (lineAmounts.length > 3 || (input.otherLines ?? []).some((line) => !line.label.trim() || line.label.length > 80))
+      throw new AppError('VALIDATION_FAILED', 'Add up to three labelled other costs.', 400, [{ field: 'otherLines', issue: 'invalid' }]);
+    const otherMinor = BigInt(input.otherMinor) + lineAmounts.reduce((sum, amount) => sum + amount, 0n);
     const fee = await this.feeRule();
-    let totals;
     try {
-      totals = computeQuote({
-        itemMinor: BigInt(input.itemMinor), shippingMinor: BigInt(input.shippingMinor), otherMinor: BigInt(input.otherMinor), fee,
-        fx: fxRate ? { rate: fxRate, quoteExponent: cur.minorUnit, buyerExponent: buyerCur.minorUnit } : undefined,
-      });
+      return {
+        ...computeQuote({
+          itemMinor: BigInt(input.itemMinor),
+          shippingMinor: BigInt(input.shippingMinor),
+          otherMinor,
+          sourcingFeeMinor: BigInt(input.sourcingFeeMinor ?? '0'),
+          sourcingFeeBps: input.sourcingFeeBps,
+          inspectionFeeMinor: BigInt(input.inspectionFeeMinor ?? '0'),
+          handlingMinor: BigInt(input.handlingMinor ?? '0'),
+          fee,
+          fx: fxRate ? { rate: fxRate, quoteExponent: cur.minorUnit, buyerExponent: buyerCur.minorUnit } : undefined,
+        }),
+        fee,
+        fxRate,
+        otherMinor,
+        cur,
+      };
     } catch (e) {
+      if (e instanceof AppError) throw e;
       throw new AppError('VALIDATION_FAILED', (e as Error).message, 400);
     }
+  }
+
+  private validateLeadTime(input: QuotationInput): void {
+  if (
+    !Number.isInteger(input.leadTimeDays) ||
+    input.leadTimeDays < 0 ||
+    input.leadTimeDays > 180
+  ) {
+    throw new AppError(
+      'VALIDATION_FAILED',
+      'Lead time must be between 0 and 180 days.',
+      400,
+      [{ field: 'leadTimeDays', issue: 'out_of_range' }],
+    );
+  }
+}
+
+  // FR-QUO: create the first version, or add a new one while the quotation is still open. Totals are always recomputed here.
+  async submit(providerId: string, requestId: string, input: QuotationInput) {
+    this.validateLeadTime(input);
+    const rec = await this.prisma.requestRecipient.findUnique({ where: { requestId_providerId: { requestId, providerId } } });
+    if (!rec || rec.declinedAt) throw new AppError('NOT_FOUND', 'Request not found.', 404);
+    const req = await this.prisma.sourcingRequest.findUniqueOrThrow({ where: { id: requestId } });
+    if (!acceptsQuotations(req.status as RequestStatus)) throw new AppError('REQUEST_CLOSED', 'This request is no longer taking quotations.', 409);
+    const kyc = await this.prisma.kycCase?.findFirst({
+      where: { userId: providerId, status: 'APPROVED', documents: { none: { expiryDate: { lte: new Date() } } } },
+      select: { id: true },
+    });
+    if (this.prisma.kycCase && !kyc) throw new AppError('FORBIDDEN', 'Provider verification is required to submit a quotation.', 403);
+
+    const validUntil = new Date(input.validUntil);
+    const now = Date.now();
+    if (!(validUntil.getTime() > now) || validUntil.getTime() > now + MAX_VALIDITY_DAYS * 86_400_000)
+      throw new AppError('VALIDATION_FAILED', `The quotation must stay valid for up to ${MAX_VALIDITY_DAYS} days from now.`, 400, [{ field: 'validUntil', issue: 'out_of_range' }]);
+
+    const { fee, fxRate, otherMinor, cur: _cur, ...computed } = await this.totals(req, input);
+    const totals = computed;
+    const attachmentKeys = [...new Set(input.attachmentKeys ?? [])];
+    if (attachmentKeys.length > MAX_QUOTATION_ATTACHMENTS)
+      throw new AppError('VALIDATION_FAILED', `Add up to ${MAX_QUOTATION_ATTACHMENTS} attachments.`, 400, [{ field: 'attachmentKeys', issue: 'too_many' }]);
+    if (attachmentKeys.length && !this.storage) throw new AppError('STORAGE_UNAVAILABLE', 'File uploads are not configured.', 503);
 
     return this.prisma.$transaction(async (tx) => {
       const existing = await tx.quotation.findUnique({ where: { requestId_providerId: { requestId, providerId } } });
@@ -85,14 +166,46 @@ export class QuotationsService {
       await tx.quotationVersion.create({
         data: {
           quotationId: q.id, version, currency: input.currency, itemMinor: BigInt(input.itemMinor), shippingMinor: BigInt(input.shippingMinor),
-          otherMinor: BigInt(input.otherMinor), feeBps: fee.bps, feeMinor: totals.feeMinor, totalMinor: totals.totalMinor,
+          otherMinor, sourcingFeeMinor: BigInt(input.sourcingFeeMinor ?? '0'), sourcingFeeBps: input.sourcingFeeBps ?? null,
+          inspectionFeeMinor: BigInt(input.inspectionFeeMinor ?? '0'), handlingMinor: BigInt(input.handlingMinor ?? '0'),
+          otherLines: input.otherLines ?? undefined, feeBps: fee.bps, feeMinor: totals.feeMinor, totalMinor: totals.totalMinor,
           buyerCurrency: req.currency, fxRate, buyerTotalMinor: totals.buyerTotalMinor ?? totals.totalMinor,
           leadTimeDays: input.leadTimeDays, validUntil, note: input.note ?? null,
         },
       });
+      if (attachmentKeys.length) {
+        const intents = await tx.uploadIntent.findMany({
+          where: { ownerId: providerId, scope: `quotation:${requestId}`, storageKey: { in: attachmentKeys }, consumedAt: null, expiresAt: { gt: new Date() } },
+        });
+        if (intents.length !== attachmentKeys.length)
+          throw new AppError('VALIDATION_FAILED', 'One or more quotation attachments are missing or expired.', 400, [{ field: 'attachmentKeys', issue: 'invalid' }]);
+        for (const intent of intents) {
+          const object = await this.storage!.head(intent.storageKey);
+          if (!object || object.size < 1 || object.size > MAX_QUOTATION_ATTACHMENT_BYTES)
+            throw new AppError('VALIDATION_FAILED', 'One or more quotation attachments are unavailable.', 400, [{ field: 'attachmentKeys', issue: 'unavailable' }]);
+          if (object.contentType && object.contentType !== intent.contentType)
+            throw new AppError('VALIDATION_FAILED', 'An attachment content type does not match its upload intent.', 400, [{ field: 'attachmentKeys', issue: 'content_type' }]);
+          if ((await this.scanner!.scan(intent.storageKey)) !== 'CLEAN')
+            throw new AppError('VALIDATION_FAILED', 'An attachment failed the security scan.', 400, [{ field: 'attachmentKeys', issue: 'infected' }]);
+          await tx.quotationAttachment.create({
+            data: { quotationId: q.id, version, storageKey: intent.storageKey, contentType: intent.contentType, sizeBytes: object.size, createdBy: providerId },
+          });
+          await tx.uploadIntent.update({ where: { id: intent.id }, data: { consumedAt: new Date() } });
+        }
+      }
       await this.outbox.enqueue('quotation.submitted', { quotationId: q.id, requestId, providerId, buyerId: req.buyerId, version }, tx);
       return { id: q.id, version, ...totals, buyerTotalMinor: totals.buyerTotalMinor ?? totals.totalMinor };
     });
+  }
+
+  async preview(providerId: string, requestId: string, input: QuotationInput) {
+
+    const rec = await this.prisma.requestRecipient.findUnique({ where: { requestId_providerId: { requestId, providerId } } });
+    if (!rec || rec.declinedAt) throw new AppError('NOT_FOUND', 'Request not found.', 404);
+    const req = await this.prisma.sourcingRequest.findUniqueOrThrow({ where: { id: requestId }, select: { currency: true, status: true } });
+    if (!acceptsQuotations(req.status as RequestStatus)) throw new AppError('REQUEST_CLOSED', 'This request is no longer taking quotations.', 409);
+    const { fee: _fee, fxRate: _fxRate, otherMinor: _otherMinor, cur: _cur, ...totals } = await this.totals(req, input);
+    return totals;
   }
 
   // Side-by-side comparison for the buyer, cheapest first in the buyer's currency.
@@ -128,7 +241,7 @@ export class QuotationsService {
   }
 
   async mine(providerId: string) {
-    return this.prisma.quotation.findMany({
+    const rows = await this.prisma.quotation.findMany({
       where: { providerId },
       orderBy: { updatedAt: 'desc' },
       take: 100,
@@ -136,8 +249,20 @@ export class QuotationsService {
         request: { select: { id: true, title: true, status: true } },
         versions: { orderBy: { version: 'desc' }, take: 1 },
         feedback: { orderBy: { createdAt: 'desc' }, take: 1 }, // the buyer's latest comment, if any
+        attachments: { orderBy: { createdAt: 'desc' } },
       },
     });
+    return Promise.all(rows.map(async (q) => ({
+      ...q,
+      attachments: await Promise.all(q.attachments.map(async (a) => ({
+        id: a.id,
+        version: a.version,
+        contentType: a.contentType,
+        sizeBytes: a.sizeBytes,
+        createdAt: a.createdAt,
+        url: this.storage ? await this.storage.presignDownload(a.storageKey, 3600) : null,
+      }))),
+    })));
   }
 
   async withdraw(providerId: string, quotationId: string) {
@@ -212,4 +337,6 @@ export class QuotationsService {
       return order;
     });
   }
+
+
 }

@@ -6,6 +6,7 @@ import { BrevoEmailAdapter } from './brevo-email.adapter';
 import { FcmPushAdapter, parseServiceAccount } from './fcm-push.adapter';
 import { PrismaService } from '../prisma/prisma.module';
 import { EmailAdapter, PushAdapter, SmsAdapter } from './adapters';
+import { AppError } from '../common/app-error';
 
 export { EmailAdapter, PushAdapter, SmsAdapter };
 
@@ -30,7 +31,40 @@ export class ConsolePushAdapter extends PushAdapter {
   async send(m: { token: string; title: string; body: string }) {
     this.log.warn(`[DEV ONLY] token=${m.token.slice(0, 8)}… title="${m.title}"`);
   }
+
 }
+
+@Injectable()
+export class TwilioSmsAdapter extends SmsAdapter {
+  constructor(private config: ConfigService) { super(); }
+  async send(m: { to: string; text: string }) {
+    const sid = this.config.get<string>('TWILIO_ACCOUNT_SID');
+    const token = this.config.get<string>('TWILIO_AUTH_TOKEN');
+    const from = this.config.get<string>('TWILIO_FROM_NUMBER');
+    if (!sid || !token || !from) throw new AppError('SMS_PROVIDER_NOT_CONFIGURED', 'SMS provider is not configured.', 503);
+    const response = await fetch(`https://api.twilio.com/2010-04-01/Accounts/${encodeURIComponent(sid)}/Messages.json`, {
+      method: 'POST',
+      headers: { authorization: `Basic ${Buffer.from(`${sid}:${token}`).toString('base64')}`, 'content-type': 'application/x-www-form-urlencoded' },
+      body: new URLSearchParams({ To: m.to, From: from, Body: m.text }),
+    });
+    if (!response.ok) throw new AppError('SMS_PROVIDER_FAILED', 'SMS delivery failed.', 502);
+  }
+}
+
+// @Injectable()
+// export class FcmPushAdapter extends PushAdapter {
+//   constructor(private config: ConfigService) { super(); }
+//   async send(m: { token: string; title: string; body: string; data?: Record<string, string> }) {
+//     const key = this.config.get<string>('FCM_SERVER_KEY');
+//     if (!key) throw new AppError('PUSH_PROVIDER_NOT_CONFIGURED', 'Push provider is not configured.', 503);
+//     const response = await fetch('https://fcm.googleapis.com/fcm/send', {
+//       method: 'POST',
+//       headers: { authorization: `key=${key}`, 'content-type': 'application/json' },
+//       body: JSON.stringify({ to: m.token, notification: { title: m.title, body: m.body }, data: m.data ?? {} }),
+//     });
+//     if (!response.ok) throw new AppError('PUSH_PROVIDER_FAILED', 'Push delivery failed.', 502);
+//   }
+// }
 
 // Application-facing API: callers say what happened, not which provider carries it.
 @Injectable()
@@ -82,24 +116,62 @@ export class NotificationOtpSender extends OtpSender {
           return new BrevoEmailAdapter(c);
         }
         const smtp = !!c.get('SMTP_USER') && !!c.get('SMTP_PASS');
-        log.log(smtp ? `using SMTP (${c.get('SMTP_HOST') ?? 'smtp.gmail.com'})` : 'no email settings: using console stub');
+        if (process.env.NODE_ENV === 'production' && !smtp) {
+          throw new Error('SMTP_USER and SMTP_PASS are required unless BREVO_API_KEY is configured');
+        }
+
+        log.log(
+          smtp
+            ? `using SMTP (${c.get('SMTP_HOST') ?? 'smtp.gmail.com'})`
+            : 'no email settings: using console stub',
+        );
+
         return smtp ? new SmtpEmailAdapter(c) : new ConsoleEmailAdapter();
       },
     },
-    { provide: SmsAdapter, useClass: ConsoleSmsAdapter },
+    {
+      provide: SmsAdapter,
+      inject: [ConfigService],
+      useFactory: (c: ConfigService): SmsAdapter => {
+        const provider = c.get('SMS_PROVIDER') ?? 'console';
+
+        if (process.env.NODE_ENV === 'production' && provider !== 'twilio') {
+          throw new Error('SMS_PROVIDER must be twilio in production');
+        }
+
+        return provider === 'twilio'
+          ? new TwilioSmsAdapter(c)
+          : new ConsoleSmsAdapter();
+      },
+    },
     {
       provide: PushAdapter,
       inject: [ConfigService, PrismaService],
-      // Firebase when a service-account key is set, otherwise the dev console stub (nothing is sent anywhere).
       useFactory: (c: ConfigService, prisma: PrismaService): PushAdapter => {
         const log = new Logger('Push');
-        const account = parseServiceAccount(c.get('FIREBASE_SERVICE_ACCOUNT_JSON'));
+        const account = parseServiceAccount(
+          c.get('FIREBASE_SERVICE_ACCOUNT_JSON'),
+        );
+
         if (!account) {
-          log.log(c.get('FIREBASE_SERVICE_ACCOUNT_JSON') ? 'FIREBASE_SERVICE_ACCOUNT_JSON is set but unreadable: using console stub' : 'no Firebase key: using console stub');
+          if (process.env.NODE_ENV === 'production') {
+            throw new Error(
+              'FIREBASE_SERVICE_ACCOUNT_JSON must contain valid credentials in production',
+            );
+          }
+
+          log.log('No valid Firebase service account: using console stub');
           return new ConsolePushAdapter();
         }
+
         log.log(`using Firebase Cloud Messaging (${account.project_id})`);
-        return new FcmPushAdapter(account, async (token) => void (await prisma.deviceToken.deleteMany({ where: { token } })));
+
+        return new FcmPushAdapter(
+          account,
+          async (token) => {
+            await prisma.deviceToken.deleteMany({ where: { token } });
+          },
+        );
       },
     },
     NotificationService,

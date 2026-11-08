@@ -2,6 +2,16 @@ generator client {
   provider = "prisma-client-js"
 }
 
+model ProviderCategory {
+  providerId String
+  categoryId String
+  provider   Profile  @relation(fields: [providerId], references: [userId], onDelete: Cascade)
+  category   Category @relation(fields: [categoryId], references: [id], onDelete: Cascade)
+
+  @@id([providerId, categoryId])
+  @@index([categoryId])
+}
+
 datasource db {
   provider = "postgresql"
   url      = env("DATABASE_URL")
@@ -29,31 +39,34 @@ enum AccountStatus {
 }
 
 model User {
-  id            String        @id @default(uuid())
-  email         String?       @unique
-  phone         String?       @unique
-  passwordHash  String
-  totpSecret    String? // AES-GCM encrypted; admins only (FR-AUTH-07)
-  totpEnabledAt DateTime?
-  role          Role
-  status        AccountStatus @default(PENDING_VERIFICATION)
-  createdAt     DateTime      @default(now())
-  updatedAt     DateTime      @updatedAt
-  otps          OtpCode[]
-  sessions      Session[]
-  profile       Profile?
-  addresses     Address[]
+  id               String        @id @default(uuid())
+  email            String?       @unique
+  phone            String?       @unique
+  emailVerifiedAt  DateTime?
+  phoneVerifiedAt  DateTime?
+  passwordHash     String
+  totpSecret       String?
+  totpEnabledAt    DateTime?
+  role             Role
+  status           AccountStatus @default(PENDING_VERIFICATION)
+  createdAt        DateTime      @default(now())
+  updatedAt        DateTime      @updatedAt
+  otps             OtpCode[]
+  sessions         Session[]
+  profile          Profile?
+  addresses        Address[]
 }
 
 model OtpCode {
-  id         String    @id @default(uuid())
-  userId     String
-  user       User      @relation(fields: [userId], references: [id], onDelete: Cascade)
-  codeHash   String
-  purpose    String // VERIFY | PASSWORD_RESET
-  expiresAt  DateTime
-  consumedAt DateTime?
-  createdAt  DateTime  @default(now())
+  id              String    @id @default(uuid())
+  userId          String
+  user            User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  codeHash        String
+  destinationHash String?
+  purpose         String
+  expiresAt       DateTime
+  consumedAt      DateTime?
+  createdAt       DateTime  @default(now())
 
   @@index([userId, purpose])
 }
@@ -143,17 +156,18 @@ enum KycStatus {
 }
 
 model KycCase {
-  id             String        @id @default(uuid())
-  userId         String
-  version        Int           @default(1)
-  status         KycStatus     @default(NOT_STARTED)
-  submittedAt    DateTime?
-  reviewerId     String?
-  decisionReason String?
-  decidedAt      DateTime?
-  createdAt      DateTime      @default(now())
-  updatedAt      DateTime      @updatedAt
-  documents      KycDocument[]
+  id                      String        @id @default(uuid())
+  userId                  String
+  version                 Int           @default(1)
+  status                  KycStatus     @default(NOT_STARTED)
+  submittedAt             DateTime?
+  reviewerId              String?
+  decisionReason          String?
+  decidedAt               DateTime?
+  createdAt               DateTime      @default(now())
+  updatedAt               DateTime      @updatedAt
+  payoutAccountHolderName String?
+  documents               KycDocument[]
 
   @@unique([userId, version])
   @@index([status, submittedAt])
@@ -178,6 +192,7 @@ model KycChecklistItem {
   role      Role
   country   String  @default("*") // ISO country code, or * for all
   docType   String
+  labelZh   String?
   required  Boolean @default(true)
   sortOrder Int     @default(0)
   active    Boolean @default(true)
@@ -186,12 +201,13 @@ model KycChecklistItem {
 }
 
 model Category {
-  id        String  @id @default(uuid())
+  id        String             @id @default(uuid())
   parentId  String?
   nameEn    String
   nameZh    String
-  active    Boolean @default(true)
-  sortOrder Int     @default(0)
+  active    Boolean            @default(true)
+  sortOrder Int                @default(0)
+  providers ProviderCategory[]
 
   @@index([parentId])
 }
@@ -230,26 +246,29 @@ enum Availability {
 }
 
 model Profile {
-  id             String       @id @default(uuid())
-  userId         String       @unique
-  user           User         @relation(fields: [userId], references: [id], onDelete: Cascade)
-  displayName    String
-  businessName   String?
-  taxId          String? // business buyers only; private, never part of the public provider projection
-  countryCode    String
-  city           String?
-  bio            String?
-  languages      String[]
-  avatarKey      String?
-  locale         String       @default("en") // en | zh; zh is offered to providers only (NFR-USA-01)
-  availability   Availability @default(AVAILABLE) // providers only; ignored for buyers
+  id                String             @id @default(uuid())
+  userId            String             @unique
+  user              User               @relation(fields: [userId], references: [id], onDelete: Cascade)
+  displayName       String
+  businessName      String?
+  taxId             String? // business buyers only; private, never part of the public provider projection
+  licenceReference  String? // Supplier business licence reference; private
+  countryCode       String
+  city              String?
+  bio               String?
+  languages         String[]
+  avatarKey         String?
+  locale            String             @default("en") // en | zh; zh is offered to providers only (NFR-USA-01)
+  availability      Availability       @default(AVAILABLE) // providers only; ignored for buyers
   // Logistics partners (FR-PRF-05): the country pairs they serve ("CN-KE"), how they move goods, who to call, typical times.
-  serviceLanes   String[]     @default([])
-  transportModes String[]     @default([]) // AIR | SEA | ROAD
-  contactPerson  String?
-  transitTimes   String?
-  createdAt      DateTime     @default(now())
-  updatedAt      DateTime     @updatedAt
+  serviceLanes      String[]           @default([])
+  deliveryCountries String[]           @default([]) // Supplier destination-country coverage, e.g. KE, UG, TZ
+  transportModes    String[]           @default([]) // AIR | SEA | ROAD
+  contactPerson     String?
+  transitTimes      String?
+  createdAt         DateTime           @default(now())
+  updatedAt         DateTime           @updatedAt
+  categories        ProviderCategory[]
 
   @@index([countryCode])
 }
@@ -376,41 +395,75 @@ model QuotationFeedback {
 }
 
 model Quotation {
-  id             String              @id @default(uuid())
+  id             String                @id @default(uuid())
   requestId      String
-  request        SourcingRequest     @relation(fields: [requestId], references: [id], onDelete: Cascade)
+  request        SourcingRequest       @relation(fields: [requestId], references: [id], onDelete: Cascade)
   providerId     String
-  status         QuotationStatus     @default(SUBMITTED)
-  currentVersion Int                 @default(1)
-  createdAt      DateTime            @default(now())
-  updatedAt      DateTime            @updatedAt
+  status         QuotationStatus       @default(SUBMITTED)
+  currentVersion Int                   @default(1)
+  createdAt      DateTime              @default(now())
+  updatedAt      DateTime              @updatedAt
   versions       QuotationVersion[]
   feedback       QuotationFeedback[]
+  attachments    QuotationAttachment[]
 
   @@unique([requestId, providerId])
   @@index([providerId])
 }
 
+model QuotationAttachment {
+  id          String    @id @default(uuid())
+  quotationId String
+  quotation   Quotation @relation(fields: [quotationId], references: [id], onDelete: Cascade)
+  version     Int
+  storageKey  String
+  contentType String
+  sizeBytes   Int
+  createdBy   String
+  createdAt   DateTime  @default(now())
+
+  @@index([quotationId, version])
+}
+
+model UploadIntent {
+  id          String    @id @default(uuid())
+  ownerId     String
+  scope       String
+  storageKey  String    @unique
+  contentType String
+  sizeBytes   Int
+  expiresAt   DateTime
+  consumedAt  DateTime?
+  createdAt   DateTime  @default(now())
+
+  @@index([ownerId, scope, expiresAt])
+}
+
 // Immutable: a revision adds a row, it never edits one (FR-QUO).
 model QuotationVersion {
-  id              String    @id @default(uuid())
-  quotationId     String
-  quotation       Quotation @relation(fields: [quotationId], references: [id], onDelete: Cascade)
-  version         Int
-  currency        String
-  itemMinor       BigInt
-  shippingMinor   BigInt
-  otherMinor      BigInt
-  feeBps          Int
-  feeMinor        BigInt
-  totalMinor      BigInt
-  buyerCurrency   String
-  fxRate          Decimal?  @db.Decimal(20, 10)
-  buyerTotalMinor BigInt
-  leadTimeDays    Int
-  validUntil      DateTime
-  note            String?
-  createdAt       DateTime  @default(now())
+  id                 String    @id @default(uuid())
+  quotationId        String
+  quotation          Quotation @relation(fields: [quotationId], references: [id], onDelete: Cascade)
+  version            Int
+  currency           String
+  itemMinor          BigInt
+  shippingMinor      BigInt
+  otherMinor         BigInt
+  sourcingFeeMinor   BigInt    @default(0)
+  sourcingFeeBps     Int?
+  inspectionFeeMinor BigInt    @default(0)
+  handlingMinor      BigInt    @default(0)
+  otherLines         Json?
+  feeBps             Int
+  feeMinor           BigInt
+  totalMinor         BigInt
+  buyerCurrency      String
+  fxRate             Decimal?  @db.Decimal(20, 10)
+  buyerTotalMinor    BigInt
+  leadTimeDays       Int
+  validUntil         DateTime
+  note               String?
+  createdAt          DateTime  @default(now())
 
   @@unique([quotationId, version])
 }

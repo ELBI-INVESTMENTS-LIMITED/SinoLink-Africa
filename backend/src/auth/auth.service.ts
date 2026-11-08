@@ -37,44 +37,80 @@ export class AuthService {
     return Number(this.config.get(key) ?? def);
   }
 
-  async register(dto: RegisterDto, ip?: string | null) {
-    const or = [
-      ...(dto.email ? [{ email: dto.email }] : []),
-      ...(dto.phone ? [{ phone: dto.phone }] : []),
-    ];
-    if (await this.prisma.user.findFirst({ where: { OR: or } })) throw new ConflictException('Account already exists');
-    const passwordHash = await argon2.hash(dto.password, { type: argon2.argon2id });
-    // The account and the record of what it agreed to are created together, so there is never an account without one.
-    const versions = currentVersions();
-    const user = await this.prisma.$transaction(async (tx) => {
-      const u = await tx.user.create({ data: { email: dto.email, phone: dto.phone, role: dto.role, passwordHash } });
-      await tx.consentRecord.createMany({
-        data: DOCUMENTS.map((document) => ({ userId: u.id, document, version: versions[document], ip: ip ?? null, device: dto.device ?? null })),
-      });
-      return u;
-    });
-    const contact = (dto.email ?? dto.phone)!;
-    await this.issueOtp(user.id, contact, 'VERIFY');
-    await this.startResendWindow(contact); // the first code counts toward the resend wait
-    return { userId: user.id, status: user.status };
+async register(dto: RegisterDto, ip?: string | null) {
+  const email = dto.email?.trim().toLowerCase();
+  const phone = dto.phone?.trim();
+
+  const or = [
+    ...(email ? [{ email }] : []),
+    ...(phone ? [{ phone }] : []),
+  ];
+
+  if (await this.prisma.user.findFirst({ where: { OR: or } })) {
+    throw new ConflictException('Account already exists');
   }
 
-  private async issueOtp(userId: string, destination: string, purpose: string) {
-    const code = String(randomInt(0, 1_000_000)).padStart(6, '0');
-    await this.prisma.otpCode.create({
-      data: {
-        userId,
-        purpose,
-        codeHash: sha256(code),
-        expiresAt: new Date(Date.now() + this.num('OTP_TTL_MINUTES', 10) * 60_000),
-      },
+  const passwordHash = await argon2.hash(dto.password, {
+    type: argon2.argon2id,
+  });
+
+  const versions = currentVersions();
+
+  const user = await this.prisma.$transaction(async (tx) => {
+    const u = await tx.user.create({
+      data: { email, phone, role: dto.role, passwordHash },
     });
-    await this.sender.send(isEmail(destination) ? 'email' : 'phone', destination, code, purpose as 'VERIFY' | 'PASSWORD_RESET');
-  }
+
+    await tx.consentRecord.createMany({
+      data: DOCUMENTS.map((document) => ({
+        userId: u.id,
+        document,
+        version: versions[document],
+        ip: ip ?? null,
+        device: dto.device ?? null,
+      })),
+    });
+
+    return u;
+  });
+
+  const contact = email ?? phone!;
+  await this.issueOtp(user.id, contact, 'VERIFY');
+  await this.startResendWindow(contact);
+
+  return { userId: user.id, status: user.status };
+}
+
+private normalizeDestination(destination: string) {
+  const value = destination.trim();
+  return isEmail(value) ? value.toLowerCase() : value;
+}
+
+private async issueOtp(userId: string, destination: string, purpose: string) {
+  const normalized = this.normalizeDestination(destination);
+  const code = String(randomInt(0, 1_000_000)).padStart(6, '0');
+
+  await this.prisma.otpCode.create({
+    data: {
+      userId,
+      purpose,
+      codeHash: sha256(code),
+      destinationHash: sha256(normalized),
+      expiresAt: new Date(Date.now() + this.num('OTP_TTL_MINUTES', 10) * 60_000),
+    },
+  });
+
+  await this.sender.send(
+    isEmail(normalized) ? 'email' : 'phone',
+    normalized,
+    code,
+    purpose as 'VERIFY' | 'PASSWORD_RESET',
+  );
+}
 
   private resendKey(identifier: string) {
-    return `otp:resend:${identifier.toLowerCase()}`;
-  }
+  return `otp:resend:${this.normalizeDestination(identifier)}`;
+}
 
   // One code per contact per window. Keyed on the contact, not the account, so asking about a contact with no account
   // behaves exactly like asking about one with an account.
@@ -83,24 +119,55 @@ export class AuthService {
   }
 
   private findByIdentifier(identifier: string) {
-    return this.prisma.user.findUnique({ where: isEmail(identifier) ? { email: identifier } : { phone: identifier } });
+  const normalized = this.normalizeDestination(identifier);
+
+  return this.prisma.user.findUnique({
+    where: isEmail(normalized) ? { email: normalized } : { phone: normalized },
+  });
+}
+
+ async verifyOtp(dto: VerifyOtpDto) {
+  const destination = this.normalizeDestination(dto.identifier);
+  const user = await this.findByIdentifier(destination);
+
+  const otp =
+    user &&
+    (await this.prisma.otpCode.findFirst({
+      where: {
+        userId: user.id,
+        purpose: 'VERIFY',
+        destinationHash: sha256(destination),
+        consumedAt: null,
+        expiresAt: { gt: new Date() },
+      },
+      orderBy: { createdAt: 'desc' },
+    }));
+
+  if (!user || !otp || otp.codeHash !== sha256(dto.code)) {
+    throw new BadRequestException('Invalid or expired code');
   }
 
-  async verifyOtp(dto: VerifyOtpDto) {
-    const user = await this.findByIdentifier(dto.identifier);
-    const otp =
-      user &&
-      (await this.prisma.otpCode.findFirst({
-        where: { userId: user.id, purpose: 'VERIFY', consumedAt: null, expiresAt: { gt: new Date() } },
-        orderBy: { createdAt: 'desc' },
-      }));
-    if (!user || !otp || otp.codeHash !== sha256(dto.code)) throw new BadRequestException('Invalid or expired code');
-    await this.prisma.$transaction([
-      this.prisma.otpCode.update({ where: { id: otp.id }, data: { consumedAt: new Date() } }),
-      this.prisma.user.update({ where: { id: user.id }, data: { status: 'ACTIVE' } }),
-    ]);
-    return { status: 'ACTIVE' };
-  }
+  const verifiedAt = new Date();
+  const contactUpdate = isEmail(destination)
+    ? { emailVerifiedAt: verifiedAt }
+    : { phoneVerifiedAt: verifiedAt };
+
+  await this.prisma.$transaction([
+    this.prisma.otpCode.update({
+      where: { id: otp.id },
+      data: { consumedAt: verifiedAt },
+    }),
+    this.prisma.user.update({
+      where: { id: user.id },
+      data: {
+        ...contactUpdate,
+        ...(user.status === 'PENDING_VERIFICATION' ? { status: 'ACTIVE' } : {}),
+      },
+    }),
+  ]);
+
+  return { status: user.status === 'PENDING_VERIFICATION' ? 'ACTIVE' : user.status };
+}
 
   async login(dto: LoginDto) {
     const lockKey = `login:fail:${dto.identifier.toLowerCase()}`;
@@ -197,18 +264,63 @@ export class AuthService {
   // Sends a fresh verification code to someone who has registered but not yet confirmed their contact (the earlier code
   // may have expired). Always answers in the same shape, so it cannot be used to find out who has an account.
   async resendVerification(dto: ForgotPasswordDto) {
+    const destination = this.normalizeDestination(dto.identifier);
     const wait = this.num('OTP_RESEND_SECONDS', 60);
-    // FR-AUTH-02: at most OTP_RESEND_PER_HOUR resends an hour, on top of the short wait between two of them.
-    const hourKey = `otp:resend:hour:${dto.identifier.toLowerCase()}`;
-    if (Number((await this.redis.get(hourKey)) ?? 0) >= this.num('OTP_RESEND_PER_HOUR', 3)) {
-      return { sent: false, retryAfterSeconds: Math.max(1, await this.redis.ttl(hourKey)) };
+
+    // FR-AUTH-02: enforce both the short cooldown and hourly resend limit.
+    const hourKey = `otp:resend:hour:${destination.toLowerCase()}`;
+
+    if (
+      Number((await this.redis.get(hourKey)) ?? 0) >=
+      this.num('OTP_RESEND_PER_HOUR', 3)
+    ) {
+      return {
+        sent: false,
+        retryAfterSeconds: Math.max(1, await this.redis.ttl(hourKey)),
+      };
     }
-    if (!(await this.startResendWindow(dto.identifier))) {
-      return { sent: false, retryAfterSeconds: Math.max(1, await this.redis.ttl(this.resendKey(dto.identifier))) };
+
+    if (!(await this.startResendWindow(destination))) {
+      return {
+        sent: false,
+        retryAfterSeconds: Math.max(
+          1,
+          await this.redis.ttl(this.resendKey(destination)),
+        ),
+      };
     }
-    if ((await this.redis.incr(hourKey)) === 1) await this.redis.expire(hourKey, 3600);
-    const user = await this.findByIdentifier(dto.identifier);
-    if (user?.status === 'PENDING_VERIFICATION') await this.issueOtp(user.id, dto.identifier, 'VERIFY');
+
+    if ((await this.redis.incr(hourKey)) === 1) {
+      await this.redis.expire(hourKey, 3600);
+    }
+
+    const user = await this.findByIdentifier(destination);
+
+    if (user) {
+      const isRegisteredEmail = user.email?.toLowerCase() === destination;
+      const isRegisteredPhone = user.phone === destination;
+
+      const hasExplicitContact =
+        (user as { email?: string | null; phone?: string | null }).email !== undefined ||
+        (user as { email?: string | null; phone?: string | null }).phone !== undefined;
+
+      const alreadyVerified =
+        !hasExplicitContact
+          ? user.status !== 'PENDING_VERIFICATION'
+          : isRegisteredEmail
+            ? !!user.emailVerifiedAt
+            : isRegisteredPhone
+              ? !!user.phoneVerifiedAt
+              : true;
+
+      if (
+        (user.status === 'PENDING_VERIFICATION' || user.status === 'ACTIVE') &&
+        !alreadyVerified
+      ) {
+        await this.issueOtp(user.id, destination, 'VERIFY');
+      }
+    }
+
     return { sent: true, retryAfterSeconds: wait };
   }
 

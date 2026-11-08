@@ -35,6 +35,7 @@ export default function App() {
               <Route path="message-reports" element={<MessageReports />} />
               <Route path="listings" element={<Listings />} />
               <Route path="users" element={<Users />} />
+              <Route path="agents" element={<Users agentOnly />} />
               <Route path="audit" element={<Audit />} />
               <Route path="kyc" element={<Kyc />} />
               <Route path="master" element={<MasterData />} />

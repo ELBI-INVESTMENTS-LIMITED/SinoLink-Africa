@@ -21,12 +21,32 @@ function setup(o: { request?: any; images?: number; due?: any[]; claim?: number 
       findFirst: jest.fn<Fn>().mockResolvedValue(null),
       create: jest.fn<Fn>().mockResolvedValue({ id: 'i1' }),
     },
-    requestRecipient: { createMany: jest.fn<Fn>().mockResolvedValue({ count: 2 }) },
-    quotation: { updateMany: jest.fn<Fn>().mockResolvedValue({ count: 0 }) },
-    kycCase: { findMany: jest.fn<Fn>().mockResolvedValue([{ userId: 'p1' }, { userId: 'p2' }]) },
+    requestRecipient: {
+  createMany: jest.fn<Fn>().mockResolvedValue({ count: 2 }),
+  findMany: jest.fn<Fn>().mockResolvedValue([]),
+},
+    quotation: {
+  updateMany: jest.fn<Fn>().mockResolvedValue({ count: 0 }),
+  findMany: jest.fn<Fn>().mockResolvedValue([]),
+},
+    kycCase: {
+  findMany: jest.fn<Fn>().mockResolvedValue([
+    { userId: 'p1', version: 2, status: 'APPROVED', documents: [] },
+    { userId: 'p2', version: 1, status: 'APPROVED', documents: [] },
+  ]),
+},
+  reputation: {
+  findMany: jest.fn<Fn>().mockResolvedValue([
+    { userId: 'p1', score: 500 },
+    { userId: 'p2', score: 400 },
+  ]),
+},
+
     user: { findMany: jest.fn<Fn>().mockResolvedValue([{ id: 'p1', profile: { availability: 'AVAILABLE' } }, { id: 'p2', profile: { availability: 'BUSY' } }, { id: 'p3', profile: { availability: 'AVAILABLE' } }]) },
     $transaction: (fn: (t: unknown) => unknown) => fn(prisma),
   };
+
+
   const storage: any = { presignUpload: jest.fn<Fn>().mockResolvedValue({}), presignDownload: jest.fn<Fn>().mockResolvedValue('u'), head: jest.fn<Fn>().mockResolvedValue(null) };
   const scanner: any = { scan: jest.fn<Fn>().mockResolvedValue('CLEAN') };
   const audit: any = { record: jest.fn<Fn>() };
@@ -132,25 +152,203 @@ describe('RequestsService.publish and expiry', () => {
 });
 
 describe('RoutingService', () => {
-  function routing(maxProviders = 10) {
-    const s = setup({ request: { id: 'r1', buyerId: 'b1', status: 'OPEN' } });
+  function routing(maxProviders = 10, request: any = {}) {
+    const s = setup({
+      request: {
+        id: 'r1',
+        buyerId: 'b1',
+        status: 'OPEN',
+        quantity: 10,
+        categoryId: 'c',
+        destinationCountry: 'KE',
+        ...request,
+      },
+    });
     s.config.get.mockResolvedValue({ max: maxProviders });
     const bus: any = { on: jest.fn() };
-    return { svc: new RoutingService(s.prisma, bus, s.config, s.svc), prisma: s.prisma };
+    return {
+      svc: new RoutingService(s.prisma, bus, s.config, s.svc),
+      prisma: s.prisma,
+    };
   }
-  it('routes only to the approved candidates the query returned, best availability first', async () => {
-    const { svc, prisma } = routing(1);
-    await svc.route('r1');
-    const data = prisma.requestRecipient.createMany.mock.calls[0][0];
-    expect(data.data).toHaveLength(1);
-    expect(data.skipDuplicates).toBe(true);
-    expect(prisma.user.findMany.mock.calls[0][0].where).toMatchObject({ id: { in: ['p1', 'p2'] }, status: 'ACTIVE', role: { in: ['AGENT', 'SUPPLIER'] } });
-    expect(data.data[0].providerId).not.toBe('p2'); // BUSY ranks behind AVAILABLE
-  });
+
   it('does nothing for requests that are not open', async () => {
     const { svc, prisma } = routing();
-    prisma.sourcingRequest.findUnique.mockResolvedValue({ id: 'r1', status: 'CANCELLED' });
+    prisma.sourcingRequest.findUnique.mockResolvedValue({
+      id: 'r1',
+      status: 'CANCELLED',
+    });
+
     expect(await svc.route('r1')).toBe(0);
     expect(prisma.requestRecipient.createMany).not.toHaveBeenCalled();
   });
+
+  it('loads KYC cases in latest-version order', async () => {
+    const { svc, prisma } = routing();
+    await svc.route('r1');
+
+    expect(prisma.kycCase.findMany.mock.calls[0][0]).toMatchObject({
+      orderBy: [{ userId: 'asc' }, { version: 'desc' }],
+      include: { documents: { select: { expiryDate: true } } },
+    });
+  });
+
+  it('only queries available providers and matches supplier destination coverage', async () => {
+    const { svc, prisma } = routing();
+    await svc.route('r1');
+
+    const where = prisma.user.findMany.mock.calls[0][0].where;
+    expect(where).toMatchObject({
+  status: 'ACTIVE',
+  role: { in: ['AGENT', 'SUPPLIER'] },
+  profile: {
+    is: {
+      availability: 'AVAILABLE',
+      categories: {
+        some: { categoryId: 'c' },
+      },
+    },
+  },
+  OR: [
+    { role: 'AGENT' },
+    {
+      role: 'SUPPLIER',
+      profile: {
+        is: {
+          deliveryCountries: { has: 'KE' },
+        },
+      },
+    },
+  ],
 });
+  });
+
+  it('ranks providers by reputation, then average response time, with no-history providers last', async () => {
+  const { svc, prisma } = routing(10);
+
+  const providerIds = ['p1', 'p2', 'p3', 'p4'];
+
+  prisma.user.findMany.mockResolvedValue(
+    providerIds.map((id) => ({ id })),
+  );
+
+  prisma.kycCase.findMany.mockResolvedValue(
+    providerIds.map((userId, index) => ({
+      userId,
+      version: 1,
+      status: 'APPROVED',
+      documents: [],
+    })),
+  );
+
+  prisma.reputation.findMany.mockResolvedValue([
+    { userId: 'p1', score: 500 },
+    { userId: 'p2', score: 500 },
+    { userId: 'p3', score: 600 },
+    { userId: 'p4', score: 500 },
+  ]);
+
+  const routedAt = new Date('2026-01-01T10:00:00.000Z');
+
+  prisma.requestRecipient.findMany.mockResolvedValue([
+    { providerId: 'p1', requestId: 'old1', routedAt },
+    { providerId: 'p2', requestId: 'old2', routedAt },
+    { providerId: 'p3', requestId: 'old3', routedAt },
+  ]);
+
+  prisma.quotation.findMany.mockResolvedValue([
+    {
+      providerId: 'p1',
+      requestId: 'old1',
+      createdAt: new Date('2026-01-01T11:00:00.000Z'),
+    },
+    {
+      providerId: 'p2',
+      requestId: 'old2',
+      createdAt: new Date('2026-01-01T10:10:00.000Z'),
+    },
+    {
+      providerId: 'p3',
+      requestId: 'old3',
+      createdAt: new Date('2026-01-01T10:30:00.000Z'),
+    },
+  ]);
+
+  await svc.route('r1');
+
+  const selected = prisma.requestRecipient.createMany.mock.calls[0][0].data;
+
+  expect(selected.map((item: any) => item.providerId)).toEqual([
+    'p3',
+    'p2',
+    'p1',
+    'p4',
+  ]);
+});
+
+  it('applies the retail provider cap even when configuration is higher', async () => {
+  const { svc, prisma } = routing(20);
+
+  const ids = Array.from({ length: 8 }, (_, i) => `p${i + 1}`);
+
+  prisma.user.findMany.mockResolvedValue(ids.map((id) => ({ id })));
+  prisma.kycCase.findMany.mockResolvedValue(
+    ids.map((userId) => ({
+      userId,
+      version: 1,
+      status: 'APPROVED',
+      documents: [],
+    })),
+  );
+
+  await svc.route('r1');
+
+  const selected = prisma.requestRecipient.createMany.mock.calls[0][0].data;
+
+  expect(selected).toHaveLength(5);
+});
+
+it('applies the wholesale provider cap even when configuration is higher', async () => {
+  const { svc, prisma } = routing(20, { quantity: 100 });
+
+  const ids = Array.from({ length: 12 }, (_, i) => `p${i + 1}`);
+
+  prisma.user.findMany.mockResolvedValue(ids.map((id) => ({ id })));
+  prisma.kycCase.findMany.mockResolvedValue(
+    ids.map((userId) => ({
+      userId,
+      version: 1,
+      status: 'APPROVED',
+      documents: [],
+    })),
+  );
+
+  await svc.route('r1');
+
+  const selected = prisma.requestRecipient.createMany.mock.calls[0][0].data;
+
+  expect(selected).toHaveLength(10);
+});
+});
+//   function routing(maxProviders = 10) {
+//     const s = setup({ request: { id: 'r1', buyerId: 'b1', status: 'OPEN' } });
+//     s.config.get.mockResolvedValue({ max: maxProviders });
+//     const bus: any = { on: jest.fn() };
+//     return { svc: new RoutingService(s.prisma, bus, s.config, s.svc), prisma: s.prisma };
+//   }
+//   it('routes only to the approved candidates the query returned, best availability first', async () => {
+//     const { svc, prisma } = routing(1);
+//     await svc.route('r1');
+//     const data = prisma.requestRecipient.createMany.mock.calls[0][0];
+//     expect(data.data).toHaveLength(1);
+//     expect(data.skipDuplicates).toBe(true);
+//     expect(prisma.user.findMany.mock.calls[0][0].where).toMatchObject({ id: { in: ['p1', 'p2'] }, status: 'ACTIVE', role: { in: ['AGENT', 'SUPPLIER'] } });
+//     expect(data.data[0].providerId).not.toBe('p2'); // BUSY ranks behind AVAILABLE
+//   });
+//   it('does nothing for requests that are not open', async () => {
+//     const { svc, prisma } = routing();
+//     prisma.sourcingRequest.findUnique.mockResolvedValue({ id: 'r1', status: 'CANCELLED' });
+//     expect(await svc.route('r1')).toBe(0);
+//     expect(prisma.requestRecipient.createMany).not.toHaveBeenCalled();
+//   });
+// });

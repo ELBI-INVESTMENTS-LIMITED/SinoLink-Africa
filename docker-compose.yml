@@ -11,20 +11,23 @@ services:
   redis:
     image: redis:7-alpine
     ports: ["6379:6379"]
-  minio:
-    image: minio/minio:latest
-    command: server /data --console-address ":9001"
+  seaweedfs:
+    image: chrislusf/seaweedfs:latest
+    command: server -s3 -s3.config=/etc/seaweedfs/s3.json -dir=/data
+    ports: ["9000:8333"]
+    volumes:
+      - seaweeddata:/data
+      - ./infra/seaweedfs-s3.json:/etc/seaweedfs/s3.json:ro
+  s3-init:
+    image: amazon/aws-cli:latest
+    depends_on: [seaweedfs]
     environment:
-      MINIO_ROOT_USER: sinolink
-      MINIO_ROOT_PASSWORD: sinolink-secret
-    ports: ["9000:9000", "9001:9001"]
-    volumes: [miniodata:/data]
-  minio-init:
-    image: minio/mc:latest
-    depends_on: [minio]
+      AWS_ACCESS_KEY_ID: sinolink
+      AWS_SECRET_ACCESS_KEY: sinolink-secret
+      AWS_DEFAULT_REGION: us-east-1
     entrypoint: >
-      /bin/sh -c "until mc alias set local http://minio:9000 sinolink sinolink-secret; do sleep 1; done;
-      mc mb --ignore-existing local/sinolink-private"
+      /bin/sh -c "until aws --endpoint-url http://seaweedfs:8333 s3api head-bucket --bucket sinolink-private
+      || aws --endpoint-url http://seaweedfs:8333 s3 mb s3://sinolink-private; do sleep 2; done"
 volumes:
   pgdata:
-  miniodata:
+  seaweeddata:

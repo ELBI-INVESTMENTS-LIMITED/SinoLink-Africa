@@ -37,6 +37,12 @@ export class AdminController {
     return this.admin.listUsers(q);
   }
 
+  @Get('agents')
+  @Roles('ADMIN_SUPER', 'ADMIN_SUPPORT', 'ADMIN_COMPLIANCE', 'ADMIN_ANALYST')
+  agents(@Query() q: UserListQuery) {
+    return this.admin.listAgents(q);
+  }
+
   @Get('users/:id')
   @Roles('ADMIN_SUPER', 'ADMIN_SUPPORT', 'ADMIN_COMPLIANCE', 'ADMIN_ANALYST')
   user(@Param('id') id: string) {

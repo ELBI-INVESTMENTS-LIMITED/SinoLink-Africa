@@ -45,6 +45,7 @@ describe('role-by-endpoint matrix', () => {
   it('admin API', () => {
     expect(matrix(AdminController)).toEqual({
       'GET /admin/metrics': ALL,
+      'GET /admin/agents': USERS_READ,
       'GET /admin/users': USERS_READ,
       'GET /admin/users/:id': USERS_READ,
       'GET /admin/orders': ['ADMIN_SUPER', 'ADMIN_SUPPORT', 'ADMIN_FINANCE', 'ADMIN_ANALYST'],
