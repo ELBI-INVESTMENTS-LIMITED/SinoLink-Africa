@@ -198,15 +198,17 @@ class _RequestWizardScreenState extends ConsumerState<RequestWizardScreen> {
 
   Future<void> _addPhoto() async {
     final l = AppLocalizations.of(context);
-    if (_photos.length >= _maxImages)
+    if (_photos.length >= _maxImages) {
       return setState(() => _message = l.photoLimit);
+    }
     final res =
         await FilePicker.pickFiles(type: FileType.image, withData: true);
     final f = res?.files.single;
     if (f == null || f.bytes == null) return;
     final type = contentTypeFor(f.name);
-    if (type == null || f.size > 5 * 1024 * 1024)
+    if (type == null || f.size > 5 * 1024 * 1024) {
       return setState(() => _message = l.uploadFailed);
+    }
     setState(() {
       _message = null;
       _photos
@@ -311,10 +313,12 @@ class _RequestWizardScreenState extends ConsumerState<RequestWizardScreen> {
       _choiceMissing = false;
     });
     if (_step < _steps - 1 && !_forms[_step].currentState!.validate()) return;
-    if (_step == 1 && _currency == null)
+    if (_step == 1 && _currency == null) {
       return setState(() => _choiceMissing = true);
-    if (_step == 2 && _country == null)
+    }
+    if (_step == 2 && _country == null) {
       return setState(() => _choiceMissing = true);
+    }
     if (_step == _steps - 1) return unawaited(_submit());
     setState(() => _step++);
   }
@@ -630,8 +634,9 @@ class _RequestWizardScreenState extends ConsumerState<RequestWizardScreen> {
       canPop: false,
       onPopInvokedWithResult: (didPop, _) async {
         if (didPop) return;
-        if (await _confirmLeave() && context.mounted)
+        if (await _confirmLeave() && context.mounted) {
           Navigator.of(context).pop();
+        }
       },
       child: Scaffold(
         appBar: AppBar(

@@ -1,0 +1,8 @@
+title = "SinoLink secret scanning policy"
+
+[extend]
+useDefault = true
+
+[[allowlists]]
+description = "Firebase Android client configuration contains public client API keys, not server credentials."
+paths = ['mobile/android/app/src/(buyer|partner)/google-services\.json']

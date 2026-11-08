@@ -179,9 +179,10 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
           'transitTimes': _transit.text.trim(),
         },
       });
-      if (widget.role.isProvider)
+      if (widget.role.isProvider) {
         await dio.put('/profile/availability',
             data: {'availability': _availability});
+      }
       if (widget.role == Role.agent || widget.role == Role.supplier) {
         await dio.put('/profile/categories',
             data: {'categoryIds': _categories.toList()});
@@ -259,8 +260,9 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
       final done =
           await dio.post('/profile/avatar', data: {'key': r.data['key']});
       ref.invalidate(profileProvider);
-      if (mounted)
+      if (mounted) {
         setState(() => _avatarUrl = done.data['avatarUrl'] as String?);
+      }
     } catch (_) {
       if (mounted) _toast(l.uploadFailed);
     } finally {
@@ -319,8 +321,9 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
         ),
       ),
     );
-    if (lane != null && !_lanes.contains(lane))
+    if (lane != null && !_lanes.contains(lane)) {
       setState(() => _lanes.add(lane));
+    }
   }
 
   @override

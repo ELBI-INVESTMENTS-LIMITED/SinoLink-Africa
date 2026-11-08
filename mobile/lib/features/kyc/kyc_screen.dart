@@ -75,9 +75,10 @@ class _KycScreenState extends ConsumerState<KycScreen> {
       });
       ref.invalidate(kycCaseProvider);
     } on DioException catch (e) {
-      if (mounted)
+      if (mounted) {
         _toast(
             e.response?.statusCode == 422 ? l.submitIncomplete : l.saveFailed);
+      }
     } finally {
       if (mounted) setState(() => _submitting = false);
     }
@@ -118,8 +119,9 @@ class _KycScreenState extends ConsumerState<KycScreen> {
               status == 'MORE_INFO_REQUESTED' ||
               status == 'REJECTED' ||
               status == 'EXPIRED';
-          if (_payoutHolder.text.isEmpty)
+          if (_payoutHolder.text.isEmpty) {
             _payoutHolder.text = c['payoutAccountHolderName'] as String? ?? '';
+          }
           return ListView(padding: const EdgeInsets.all(20), children: [
             // Buyers may verify too (FR-KYC-09); it is optional for them, so the wording differs from a provider's.
             if (buyer && status == 'NOT_STARTED') ...[Text(l.verificationOptionalBuyer, style: const TextStyle(color: AppColors.muted)), const SizedBox(height: 8)],

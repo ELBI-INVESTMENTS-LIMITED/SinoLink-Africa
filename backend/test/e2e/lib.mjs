@@ -1,7 +1,7 @@
 // Shared helpers for the end-to-end suite. It drives a running API over HTTP and checks results straight in Postgres,
 // so it exercises real SQL, real triggers and the real outbox relay, which unit tests with mocks cannot.
 //
-//   API_URL        default http://localhost:3100/api/v1
+//   API_URL        default http://localhost:${PORT}/api/v1 (PORT defaults to 3000)
 //   DATABASE_URL   used with the local `psql` binary (CI). If E2E_DOCKER_PG is set, `docker exec <name> psql` is used instead.
 import { execFileSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
@@ -16,7 +16,7 @@ const { hotp, base32Decode, stepOf } = require('./dist/auth/totp.js');
 
 export const ExcelJS = require('exceljs');
 
-export const API = process.env.API_URL ?? 'http://localhost:3100/api/v1';
+export const API = process.env.API_URL ?? `http://localhost:${process.env.PORT ?? '3000'}/api/v1`;
 export const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 
 // Background work (the outbox relay, the audit writer, the delivery worker) finishes on its own schedule, and slower on a

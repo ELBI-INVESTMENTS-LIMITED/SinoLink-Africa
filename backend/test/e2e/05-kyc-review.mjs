@@ -19,7 +19,18 @@ async function supplier(n) {
 
 function submittedCase(userId, scan) {
   const caseId = sql(`INSERT INTO "KycCase"(id,"userId",version,status,"submittedAt","updatedAt") VALUES (gen_random_uuid(),'${userId}',1,'SUBMITTED',now(),now()) RETURNING id`).split('\n')[0];
-  const docId = sql(`INSERT INTO "KycDocument"(id,"caseId","docType","storageKey",checksum,"scanStatus") VALUES (gen_random_uuid(),'${caseId}','BUSINESS_LICENCE','kyc/${userId}/${caseId}/doc.pdf','size:10','${scan}') RETURNING id`).split('\n')[0];
+  const documentTypes = [
+    'BUSINESS_LICENSE',
+    'LEGAL_REPRESENTATIVE_ID',
+    'PREMISES_PHOTOS',
+    'PREMISES_PHOTOS',
+    'PREMISES_PHOTOS',
+    'COMPANY_BANK_ACCOUNT',
+  ];
+  const rows = documentTypes
+    .map((docType, index) => `(gen_random_uuid(),'${caseId}','${docType}','kyc/${userId}/${caseId}/doc-${index}.pdf','size:10','${scan}')`)
+    .join(',');
+  const docId = sql(`INSERT INTO "KycDocument"(id,"caseId","docType","storageKey",checksum,"scanStatus") VALUES ${rows} RETURNING id`).split('\n')[0];
   return { caseId, docId };
 }
 

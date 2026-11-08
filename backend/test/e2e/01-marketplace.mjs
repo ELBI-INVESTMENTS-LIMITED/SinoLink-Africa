@@ -40,7 +40,7 @@ export default async function run() {
 
   // --- profiles, KYC, address ---
   check('buyer profile', (await call('PUT', '/profile', { token: B.token, body: { displayName: 'Amina', countryCode: 'KE', city: 'Nairobi' } })).status === 200);
-  check('supplier profile', (await call('PUT', '/profile', { token: S.token, body: { displayName: 'Shenzhen Solar', countryCode: 'CN', businessName: 'SZ Solar Ltd' } })).status === 200);
+  check('supplier profile', (await call('PUT', '/profile', { token: S.token, body: { displayName: 'Shenzhen Solar', countryCode: 'CN', businessName: 'SZ Solar Ltd', deliveryCountries: ['KE'] } })).status === 200);
   check('availability', (await call('PUT', '/profile/availability', { token: S.token, body: { availability: 'AVAILABLE' } })).status === 200);
   // Routing sends each request to at most 10 providers chosen among those not away. Park every other provider so
   // this run is deterministic even in a database that already holds providers from earlier runs.

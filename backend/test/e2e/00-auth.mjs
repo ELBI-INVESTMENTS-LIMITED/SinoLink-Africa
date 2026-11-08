@@ -7,9 +7,17 @@ const newPw = 'a-brand-new-passphrase';
 const tag = Date.now().toString().slice(-6);
 
 // Replaces whatever code the API issued with one the test knows (the API stores only sha256 of the code).
-function plantCode(userId, purpose, code) {
+function plantCode(userId, purpose, code, destination) {
   sql(`DELETE FROM "OtpCode" WHERE "userId"='${userId}' AND purpose='${purpose}';
-       INSERT INTO "OtpCode"(id,"userId","codeHash",purpose,"expiresAt") VALUES (gen_random_uuid(),'${userId}',encode(sha256('${code}'::bytea),'hex'),'${purpose}',now() + interval '10 minutes')`);
+       INSERT INTO "OtpCode"(id,"userId","codeHash","destinationHash",purpose,"expiresAt")
+       VALUES (
+         gen_random_uuid(),
+         '${userId}',
+         encode(sha256('${code}'::bytea),'hex'),
+         encode(sha256('${destination.toLowerCase()}'::bytea),'hex'),
+         '${purpose}',
+         now() + interval '10 minutes'
+       )`);
 }
 const userId = (phone) => sql(`SELECT id FROM "User" WHERE phone='${phone}'`);
 
@@ -26,7 +34,7 @@ export default async function run() {
   const early = await call('POST', '/auth/login', { body: { identifier: a, password: pw } });
   check('cannot sign in before verifying the phone', early.status === 403, JSON.stringify(early.body));
 
-  plantCode(idA, 'VERIFY', '123456');
+  plantCode(idA, 'VERIFY', '123456', a);
   check('a wrong verification code is refused', (await call('POST', '/auth/verify-otp', { body: { identifier: a, code: '000000' } })).status === 400);
   const ok = await call('POST', '/auth/verify-otp', { body: { identifier: a, code: '123456' } });
   check('the right code verifies the account', ok.status === 200 && ok.body.status === 'ACTIVE', JSON.stringify(ok.body));
@@ -68,7 +76,7 @@ export default async function run() {
   const b = `+2547${tag}81`;
   await call('POST', '/auth/register', { body: { phone: b, password: pw, role: 'BUYER_INDIVIDUAL', acceptTerms: true } });
   const idB = userId(b);
-  plantCode(idB, 'VERIFY', '654321');
+  plantCode(idB, 'VERIFY', '654321', b);
   await call('POST', '/auth/verify-otp', { body: { identifier: b, code: '654321' } });
   const bOld = (await call('POST', '/auth/login', { body: { identifier: b, password: pw } })).body.accessToken;
   check('second account signs in', !!bOld);
@@ -77,7 +85,7 @@ export default async function run() {
   const unknown = await call('POST', '/auth/forgot-password', { body: { identifier: `+2547${tag}99` } });
   check('forgot-password answers identically for known and unknown accounts', known.status === 200 && unknown.status === 200 && JSON.stringify(known.body) === JSON.stringify(unknown.body), `${JSON.stringify(known.body)} vs ${JSON.stringify(unknown.body)}`);
 
-  plantCode(idB, 'PASSWORD_RESET', '111222');
+  plantCode(idB, 'PASSWORD_RESET', '111222', b);
   check('a weak new password is refused', (await call('POST', '/auth/reset-password', { body: { identifier: b, code: '111222', newPassword: 'short' } })).status === 400);
   const reset = await call('POST', '/auth/reset-password', { body: { identifier: b, code: '111222', newPassword: newPw } });
   check('the right code resets the password', reset.status === 200, JSON.stringify(reset.body));

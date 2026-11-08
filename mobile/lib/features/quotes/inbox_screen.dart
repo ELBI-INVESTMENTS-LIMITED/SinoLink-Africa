@@ -209,9 +209,10 @@ class InboxDetailScreen extends ConsumerWidget {
         await ref.read(dioProvider).post('/inbox/$requestId/decline');
         if (context.mounted) Navigator.of(context).pop();
       } on DioException {
-        if (context.mounted)
+        if (context.mounted) {
           ScaffoldMessenger.of(context)
               .showSnackBar(SnackBar(content: Text(l.saveFailed)));
+        }
       }
     }
 
@@ -226,9 +227,10 @@ class InboxDetailScreen extends ConsumerWidget {
                   threadId: r.data['id'] as String, title: l.buyer)));
         }
       } on DioException {
-        if (context.mounted)
+        if (context.mounted) {
           ScaffoldMessenger.of(context)
               .showSnackBar(SnackBar(content: Text(l.saveFailed)));
+        }
       }
     }
 

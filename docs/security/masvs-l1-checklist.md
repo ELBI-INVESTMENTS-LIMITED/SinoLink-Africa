@@ -22,7 +22,7 @@ Re-run the verification steps at the end on each release candidate and before th
 
 | Control | Status | Evidence |
 |---|---|---|
-| No hard-coded keys or secrets | Done | The repository is scanned for secrets on every pull request (gitleaks). The app embeds no keys; it holds only the API URL |
+| No hard-coded keys or secrets | Done | The repository is scanned for secrets on every pull request (gitleaks). Firebase Android client configuration contains only public client identifiers/API keys and is path-allowlisted; server credentials are not shipped |
 | Standard, current cryptography only | Done | No custom crypto in the app. Passwords and codes are handled by the server (argon2id) |
 
 ## MASVS-AUTH
@@ -49,8 +49,8 @@ Re-run the verification steps at the end on each release candidate and before th
 
 | Control | Status | Evidence / task |
 |---|---|---|
-| Minimal permissions | Done, verified on the built app | The merged manifest asked for `READ_EXTERNAL_STORAGE` and `READ_MEDIA_IMAGES/VIDEO/AUDIO` because `file_picker` declares them. They are removed in `AndroidManifest.xml` (`tools:node="remove"`); the system picker needs none. The built release app now requests only `INTERNET` (plus AndroidX's own signature-level receiver permission) |
-| No exported components without need | Done, verified on the built app | Two exported components: the launcher activity, and AndroidX's `ProfileInstallReceiver`, which only the system shell can trigger (protected by the `DUMP` permission). All providers are not exported |
+| Minimal permissions | Done, verified on the built app | The merged manifest asked for `READ_EXTERNAL_STORAGE` and `READ_MEDIA_IMAGES/VIDEO/AUDIO` because `file_picker` declares them. They are removed in `AndroidManifest.xml` (`tools:node="remove"`); the system picker needs none. The built release app requests only `INTERNET` plus Firebase Cloud Messaging's required `ACCESS_NETWORK_STATE`, `POST_NOTIFICATIONS`, `WAKE_LOCK` and C2DM receive permissions |
+| No exported components without need | Done, verified on the built app | Four exported components are intentional: the launcher activity, AndroidX's `ProfileInstallReceiver`, and Firebase's two delivery components. The Firebase components are required for push delivery; all providers remain non-exported |
 | Deep links validated | Done (none) | The app registers no deep links yet. Add validation with them |
 | WebViews are safe | Done (none) | The app has no WebView. Payment checkout opens in the system browser (`url_launcher`, external application) |
 | UI does not leak data through overlays | **Open** | Covered by the `FLAG_SECURE` task above |
@@ -79,7 +79,7 @@ profile of a payments app warrants L2 resilience.
 
 ## How to verify on the release candidate
 
-1. `apkanalyzer manifest print` shows `allowBackup=false`, `usesCleartextTraffic=false`, `debuggable` absent, and a minimal permission list.
+1. `apkanalyzer manifest print` shows `allowBackup=false`, `usesCleartextTraffic=false`, `debuggable` absent, and only the documented network/push permission list.
 2. `adb shell run-as <package>` on a release build cannot read the token store.
 3. Intercept traffic with a proxy on a clean device: the app must refuse the proxy's certificate.
 4. Search the APK strings for the API host, any `http://` and anything that looks like a key.

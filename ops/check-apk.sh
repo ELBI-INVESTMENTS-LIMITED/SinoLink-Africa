@@ -25,18 +25,20 @@ fail=0
 check() { if [ "$2" = "yes" ]; then echo "PASS  $1"; else echo "FAIL  $1"; fail=1; fi; }
 yn() { [ "$1" = "0" ] && echo yes || echo no; }
 
-# Permissions: the app needs the network and nothing else. AndroidX adds one signature-level permission of its own.
+# Permissions: Firebase Cloud Messaging adds the network-state, wake-lock, notification and C2DM permissions below.
+# They are required for push delivery; any other permission remains a failure.
 PERMS="$(echo "$BADGING" | grep -oE "uses-permission: name='[^']+'" | sed "s/uses-permission: name='//; s/'//" | grep -v "\.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION$" | sort -u | tr '\n' ' ')"
-check "only the INTERNET permission is requested (found: ${PERMS:-none})" "$([ "${PERMS% }" = "android.permission.INTERNET" ] && echo yes || echo no)"
+EXPECTED_PERMS="android.permission.ACCESS_NETWORK_STATE android.permission.INTERNET android.permission.POST_NOTIFICATIONS android.permission.WAKE_LOCK com.google.android.c2dm.permission.RECEIVE"
+check "only required networking and push permissions are requested (found: ${PERMS:-none})" "$([ "${PERMS% }" = "$EXPECTED_PERMS" ] && echo yes || echo no)"
 
 check "backups are off (allowBackup=false)" "$(echo "$MANIFEST" | grep -q "allowBackup.*=false" && echo yes || echo no)"
 check "cleartext traffic is off (usesCleartextTraffic=false)" "$(echo "$MANIFEST" | grep -q "usesCleartextTraffic.*=false" && echo yes || echo no)"
 check "a network security config is set" "$(echo "$MANIFEST" | grep -q "networkSecurityConfig" && echo yes || echo no)"
 check "data extraction rules are set" "$(echo "$MANIFEST" | grep -q "dataExtractionRules" && echo yes || echo no)"
 
-# Exported components: the launcher activity and AndroidX's profile installer (protected by the DUMP permission).
+# Exported components: the launcher, AndroidX profile installer and Firebase's two delivery components.
 EXPORTED="$(echo "$MANIFEST" | grep -c "exported.*=true")"
-check "no more than 2 exported components (found $EXPORTED)" "$([ "$EXPORTED" -le 2 ] && echo yes || echo no)"
+check "no more than 4 exported components (found $EXPORTED)" "$([ "$EXPORTED" -le 4 ] && echo yes || echo no)"
 
 if [ "$KIND" = "release" ]; then
   check "the app is not debuggable" "$(yn "$(echo "$MANIFEST" | grep -c debuggable)")"
