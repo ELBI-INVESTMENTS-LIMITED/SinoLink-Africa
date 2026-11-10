@@ -1,0 +1,13 @@
+# Extends gitleaks' built-in rules; only adds the exception below.
+[extend]
+useDefault = true
+
+[allowlist]
+description = "Firebase client configuration"
+# google-services.json is the Firebase *client* configuration that every copy of the Android app ships with. Its
+# "current_key" is an identifier, not a server credential: it grants nothing until the key's restrictions in Google
+# Cloud allow it, and those restrictions (this app's package name and signing certificate, Firebase APIs only) are what
+# protect it. The real secret, the service-account key, is only ever set as FIREBASE_SERVICE_ACCOUNT_JSON on the server.
+paths = [
+  '''mobile/android/app/src/(buyer|partner)/google-services\.json''',
+]
