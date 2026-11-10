@@ -58,7 +58,7 @@ flutter build appbundle --release --flavor partner --dart-define=API_BASE_URL=ht
 
 Run the checks at the end of `docs/security/masvs-l1-checklist.md` on the **signed** bundle:
 
-- `allowBackup` is false, cleartext is off, only the INTERNET permission is requested, nothing is debuggable.
+- `allowBackup` is false, cleartext is off, only the network and Firebase-push permissions are requested (the exact list is in `ops/check-apk.sh`), nothing is debuggable.
 - A release build pointed at `http://` fails at start-up.
 - The KYC screen and an order screen show blank in the recent-apps view and screenshots.
 - A buyer account cannot sign in to the Partner app, and a provider cannot sign in to the buyer app.
