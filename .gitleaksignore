@@ -1,2 +1,8 @@
 # Test fixture in a unit test, not a credential. History is not rewritten, so the old commit is allow-listed.
 2af75eb8954d7f35f974dc7b5c72e9dcf9d40436:backend/src/common/idempotency.interceptor.spec.ts:generic-api-key:6
+
+# Firebase client configuration shipped inside every copy of the Android app: a public identifier, not a server secret
+# (see .gitleaks.toml). The history is not rewritten, so the commit that added the files is allow-listed.
+4c577df2fe62518d2ac4c4cc649042c181e9a743:mobile/android/app/src/buyer/google-services.json:gcp-api-key:18
+4c577df2fe62518d2ac4c4cc649042c181e9a743:mobile/android/app/src/partner/google-services.json:gcp-api-key:18
+4c577df2fe62518d2ac4c4cc649042c181e9a743:mobile/android/app/src/partner/google-services.json:gcp-api-key:37
