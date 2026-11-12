@@ -24,6 +24,7 @@ export interface ProfileInput {
   bio?: string;
   languages?: string[];
   locale?: 'en' | 'zh';
+  preferredCurrency?: string;
   // Logistics partners only (FR-PRF-05).
   serviceLanes?: string[];
   transportModes?: string[];
@@ -64,6 +65,8 @@ export class ProfilesService {
       throw new AppError('VALIDATION_FAILED', 'A tax number is for business buyers only.', 400, [{ field: 'taxId', issue: 'not_allowed' }]);
     const country = await this.prisma.country.findFirst({ where: { code: input.countryCode, active: true } });
     if (!country) throw new AppError('VALIDATION_FAILED', 'Choose a supported country.', 400, [{ field: 'countryCode', issue: 'unsupported' }]);
+    if (input.preferredCurrency && !(await this.prisma.currency.findFirst({ where: { code: input.preferredCurrency, active: true } })))
+      throw new AppError('VALIDATION_FAILED', 'Choose a supported currency.', 400, [{ field: 'preferredCurrency', issue: 'unsupported' }]);
     const { locale, serviceLanes, ...rest } = input;
     const hasLaneFields = serviceLanes !== undefined || input.transportModes !== undefined || input.contactPerson !== undefined || input.transitTimes !== undefined;
     if (hasLaneFields && role !== 'LOGISTICS')

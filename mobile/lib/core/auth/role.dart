@@ -24,3 +24,13 @@ enum Role {
     return null;
   }
 }
+
+/// The roles that belong in an app: the Buyer app is for buyers, the Partner app for agents, suppliers and logistics
+/// partners (design BA-02, PA-02). With no flavour every role is allowed.
+List<Role> rolesForApp(String? flavor) => switch (flavor) {
+      'buyer' => [for (final r in Role.values) if (r.isBuyer) r],
+      'partner' => [for (final r in Role.values) if (r.isProvider) r],
+      _ => Role.values,
+    };
+
+bool roleBelongsInApp(Role role, String? flavor) => rolesForApp(flavor).contains(role);

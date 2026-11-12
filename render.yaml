@@ -64,6 +64,10 @@ services:
         value: "false"
       - key: BREVO_API_KEY
         sync: false
+      # "true" confirms payments at once while only the stub gateway exists, so a demo can show the whole order journey.
+      # No money moves. Ignored once a real gateway is connected.
+      - key: DEMO_PAYMENTS
+        value: "false"
       - key: SMTP_HOST
         value: smtp.gmail.com
       - key: SMTP_PORT

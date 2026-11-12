@@ -164,8 +164,8 @@ export class OrdersService {
     };
   }
 
-  async pay(buyerId: string, id: string, addressId: string) {
-    return this.payments.initiate(buyerId, id, addressId);
+  async pay(buyerId: string, id: string, addressId: string, how: { method?: string; phone?: string } = {}) {
+    return this.payments.initiate(buyerId, id, addressId, how);
   }
 
   deliveryCodeFor(buyerId: string, id: string) {

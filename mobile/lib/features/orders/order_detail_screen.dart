@@ -38,6 +38,17 @@ class _OrderDetailScreenState extends ConsumerState<OrderDetailScreen> {
   bool _busy = false;
   String? _addressId;
   String? _code;
+  String? _method; // how the buyer pays (design BA-11): MTN_MOMO | AIRTEL_MONEY | MPESA
+  final _momoNumber = TextEditingController();
+
+  @override
+  void dispose() {
+    _momoNumber.dispose();
+    super.dispose();
+  }
+
+  /// A Mobile Money number with its country code, like +256700000000.
+  bool get _momoValid => RegExp(r'^\+\d{8,15}$').hasMatch(_momoNumber.text.trim());
 
   void _toast(String m) => ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(m)));
 
@@ -123,8 +134,15 @@ class _OrderDetailScreenState extends ConsumerState<OrderDetailScreen> {
   }
 
   Future<void> _pay() async {
-    final r = await _run((dio) => dio.post('/orders/${widget.id}/pay', data: {'addressId': _addressId}, options: idempotent()));
-    final url = r?.data['checkoutUrl'] as String?;
+    final l = AppLocalizations.of(context);
+    final r = await _run((dio) => dio.post('/orders/${widget.id}/pay', data: {'addressId': _addressId, 'method': _method, 'phone': _momoNumber.text.trim()}, options: idempotent()));
+    if (r == null) return;
+    // Demonstration mode confirms the payment at once; otherwise the gateway's page finishes it.
+    if (r.data['demo'] == true) {
+      if (mounted) _toast(l.demoPaid);
+      return;
+    }
+    final url = r.data['checkoutUrl'] as String?;
     if (url != null) await launchUrl(Uri.parse(url), mode: LaunchMode.externalApplication);
   }
 
@@ -375,8 +393,22 @@ class _OrderDetailScreenState extends ConsumerState<OrderDetailScreen> {
                         ]),
                 ),
                 const SizedBox(height: 16),
+                Text(l.payWith, style: Theme.of(context).textTheme.labelMedium),
+                const SizedBox(height: 8),
+                Wrap(spacing: 8, runSpacing: 8, children: [
+                  for (final (code, label) in [('MTN_MOMO', l.methodMtn), ('AIRTEL_MONEY', l.methodAirtel), ('MPESA', l.methodMpesa)])
+                    Pill(label: label, selected: _method == code, onTap: () => setState(() => _method = code)),
+                ]),
+                const SizedBox(height: 12),
+                TextField(
+                  controller: _momoNumber,
+                  keyboardType: TextInputType.phone,
+                  onChanged: (_) => setState(() {}),
+                  decoration: InputDecoration(labelText: l.momoNumber, helperText: l.momoHint, errorText: _momoNumber.text.isNotEmpty && !_momoValid ? l.momoInvalid : null),
+                ),
+                const SizedBox(height: 16),
                 FilledButton(
-                  onPressed: _busy || chosenAddress == null ? null : () {
+                  onPressed: _busy || chosenAddress == null || _method == null || !_momoValid ? null : () {
                     _addressId = chosenAddress;
                     _pay();
                   },

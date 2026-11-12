@@ -188,17 +188,28 @@ void main() {
       expect(find.text('Office · Nairobi'), findsOneWidget);
       await tester.tap(find.text('Office · Nairobi'));
       await tester.pump();
+      // Pay stays off until a Mobile Money method and a number with its country code are given (design BA-11).
+      expect(tester.widget<FilledButton>(find.widgetWithText(FilledButton, 'Pay now · KES 12,875.00')).onPressed, isNull);
+      await tester.tap(find.text('MTN Mobile Money'));
+      await tester.enterText(find.widgetWithText(TextField, 'Mobile Money number'), '0700');
+      await tester.pump();
+      expect(find.text('Enter the number with its country code, like +256700000000.'), findsOneWidget);
+      await tester.enterText(find.widgetWithText(TextField, 'Mobile Money number'), '+256700000000');
+      await tester.pump();
       await tester.tap(find.widgetWithText(FilledButton, 'Pay now · KES 12,875.00'));
       await tester.pumpAndSettle();
-      expect(server.to('POST', '/orders/o1/pay').single.data, {'addressId': 'a2'});
+      expect(server.to('POST', '/orders/o1/pay').single.data, {'addressId': 'a2', 'method': 'MTN_MOMO', 'phone': '+256700000000'});
     });
 
     testWidgets('paying uses the default address when none was chosen', (tester) async {
       final server = _Server();
       await _showOrder(tester, _order('AWAITING_PAYMENT'), dio: Dio()..interceptors.add(server), addresses: [office, home]);
+      await tester.tap(find.text('M-Pesa'));
+      await tester.enterText(find.widgetWithText(TextField, 'Mobile Money number'), '+254711000000');
+      await tester.pump();
       await tester.tap(find.byType(FilledButton).first);
       await tester.pumpAndSettle();
-      expect(server.to('POST', '/orders/o1/pay').single.data, {'addressId': 'a1'});
+      expect(server.to('POST', '/orders/o1/pay').single.data, {'addressId': 'a1', 'method': 'MPESA', 'phone': '+254711000000'});
     });
 
     testWidgets('without an address the buyer is told to add one and cannot pay', (tester) async {

@@ -46,8 +46,9 @@ class _Server extends Interceptor {
   Iterable<RequestOptions> to(String method, String path) => calls.where((c) => c.method == method && c.path == path);
 }
 
-List<Override> _data(Role role, [Dio? dio]) => [
+List<Override> _data(Role role, [Dio? dio, Map<String, dynamic>? profile]) => [
       authProvider.overrideWith(() => _FakeAuth(role)),
+      profileProvider.overrideWith((ref) async => profile), // no profile by default: the form starts empty
       categoriesProvider.overrideWith((ref) async => [
             {'id': 'c-light', 'nameEn': 'Lighting', 'nameZh': '照明', 'parentId': null},
             {'id': 'c-elec', 'nameEn': 'Electronics', 'nameZh': '电子', 'parentId': null},
@@ -180,6 +181,17 @@ void main() {
       }
     });
 
+    testWidgets('a preferred currency is already chosen on a new request (FR-PRF-09)', (tester) async {
+      _phone(tester);
+      await tester.pumpWidget(_app(const RequestWizardScreen(), _data(Role.buyerIndividual, null, {'displayName': 'Amina', 'preferredCurrency': 'USD'})));
+      await tester.pumpAndSettle();
+      await _fillStep1(tester);
+      await _next(tester);
+      await _next(tester);
+      expect(find.text('Step 3 of 4'), findsOneWidget, reason: 'step two did not ask for a currency');
+      expect(find.text('Choose a currency.'), findsNothing);
+    });
+
     testWidgets('each step holds the buyer until what it needs is given', (tester) async {
       _phone(tester);
       await tester.pumpWidget(_app(const RequestWizardScreen(), _data(Role.buyerIndividual)));
@@ -249,6 +261,48 @@ void main() {
         'tradeTerms': 'FOB',
         'links': <String>[],
       });
+    });
+
+    testWidgets('saving as a draft stores the request without publishing it (FR-REQ-10)', (tester) async {
+      _phone(tester);
+      final server = _Server();
+      await tester.pumpWidget(_app(const RequestWizardScreen(), _data(Role.buyerBusiness, Dio()..interceptors.add(server))));
+      await tester.pumpAndSettle();
+      await completeAsBusiness(tester);
+      await tester.tap(find.text('Save as draft'));
+      await tester.pumpAndSettle();
+      expect([for (final c in server.calls) '${c.method} ${c.path}'], ['POST /requests'], reason: 'created, never published');
+    });
+
+    testWidgets('a saved draft opens with what was typed, and saving updates that same draft', (tester) async {
+      _phone(tester);
+      final server = _Server();
+      final draft = {
+        'id': 'r9',
+        'title': 'LED solar lanterns',
+        'description': 'Two hundred rechargeable lanterns with phone charging',
+        'quantity': 500,
+        'targetBudgetMinor': '90000000',
+        'currency': 'KES',
+        'destinationCountry': 'UG',
+        'destinationCity': 'Kampala',
+        'links': [
+          {'url': 'https://example.com/lantern'}
+        ],
+      };
+      await tester.pumpWidget(_app(RequestWizardScreen(draft: draft), _data(Role.buyerIndividual, Dio()..interceptors.add(server))));
+      await tester.pumpAndSettle();
+      expect(find.text('LED solar lanterns'), findsOneWidget);
+      await _next(tester);
+      expect(find.text('500'), findsOneWidget);
+      expect(find.text('900000.00'), findsOneWidget, reason: 'the stored amount is shown in the currency\'s own decimals');
+      await _next(tester);
+      await _next(tester);
+      expect(find.text('Step 4 of 4'), findsOneWidget);
+      await tester.tap(find.text('Save as draft'));
+      await tester.pumpAndSettle();
+      expect([for (final c in server.calls) '${c.method} ${c.path}'], ['PUT /requests/r9']);
+      expect((server.calls.first.data as Map)['targetBudgetMinor'], '90000000');
     });
 
     testWidgets('a failed submit keeps everything and a retry updates the same draft', (tester) async {

@@ -25,5 +25,14 @@ class TokenStore {
     await _s.write(key: 'role', value: t.role);
   }
 
-  Future<void> clear() => _s.deleteAll();
+  /// Signing out removes the session but keeps the language the person chose on the welcome screen.
+  Future<void> clear() async {
+    for (final k in ['access', 'refresh', 'role']) {
+      await _s.delete(key: k);
+    }
+  }
+
+  Future<String?> readLocale() => _s.read(key: 'ui_locale');
+
+  Future<void> writeLocale(String code) => _s.write(key: 'ui_locale', value: code);
 }

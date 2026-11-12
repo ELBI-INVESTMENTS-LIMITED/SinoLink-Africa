@@ -242,6 +242,7 @@ model Profile {
   languages      String[]
   avatarKey      String?
   locale         String       @default("en") // en | zh; zh is offered to providers only (NFR-USA-01)
+  preferredCurrency String?   // ISO 4217; the currency new requests start in (FR-PRF-09)
   availability   Availability @default(AVAILABLE) // providers only; ignored for buyers
   // Logistics partners (FR-PRF-05): the country pairs they serve ("CN-KE"), how they move goods, who to call, typical times.
   serviceLanes   String[]     @default([])

@@ -1,7 +1,7 @@
 import { Body, Controller, Get, HttpCode, Param, Post, Query, Req, Res, StreamableFile, UseGuards } from '@nestjs/common';
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 import type { Response } from 'express';
-import { IsDateString, IsIn, IsInt, IsNumber, IsOptional, IsString, IsUUID, Length, Max, Min } from 'class-validator';
+import { IsDateString, IsIn, IsInt, IsNumber, IsOptional, IsString, IsUUID, Length, Matches, Max, Min } from 'class-validator';
 import { JwtGuard, Roles } from '../auth/jwt.guard';
 import { Idempotent } from '../common/idempotency.interceptor';
 import { PageQuery } from '../common/pagination';
@@ -11,6 +11,8 @@ import { SHIPMENT_MODES, ShipmentMode, TRACKING_STATUSES, TrackingStatus } from 
 
 class PayDto {
   @IsUUID() addressId: string;
+  @IsOptional() @IsIn(['MTN_MOMO', 'AIRTEL_MONEY', 'MPESA']) method?: string;
+  @IsOptional() @Matches(/^\+\d{8,15}$/, { message: 'Enter the Mobile Money number with its country code, like +256700000000.' }) phone?: string;
 }
 
 class ShipDto {
@@ -90,7 +92,7 @@ export class OrdersController {
   @Roles('BUYER_INDIVIDUAL', 'BUYER_BUSINESS')
   @HttpCode(200)
   pay(@Req() req: any, @Param('id') id: string, @Body() dto: PayDto) {
-    return this.orders.pay(req.user.sub, id, dto.addressId);
+    return this.orders.pay(req.user.sub, id, dto.addressId, { method: dto.method, phone: dto.phone });
   }
 
   @Get(':id/delivery-code')

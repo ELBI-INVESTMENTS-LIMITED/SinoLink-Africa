@@ -213,7 +213,9 @@ void main() {
       expect(find.text('Active orders'), findsOneWidget);
       expect(find.text('Quotations waiting'), findsOneWidget);
       expect(find.text('3 quotations received'), findsOneWidget);
-      expect(find.text('200 × LED solar lanterns'), findsOneWidget);
+      // Once as the request that needs attention and once in the recent requests list (design BA-05).
+      expect(find.text('200 × LED solar lanterns'), findsNWidgets(2));
+      expect(find.text('RECENT REQUESTS'), findsOneWidget);
       expect(find.text('Sewing machine, 5 units'), findsOneWidget);
       expect(find.text('Shipped'), findsOneWidget);
       expect(find.text('#ABCD1234'), findsOneWidget);

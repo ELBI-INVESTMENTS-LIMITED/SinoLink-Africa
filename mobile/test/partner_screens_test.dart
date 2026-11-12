@@ -306,7 +306,8 @@ void main() {
       expect(find.text('Ship this order'), findsOneWidget, reason: 'only the paid order needs the provider');
       expect(find.text('#ABCDEF12'), findsOneWidget);
       expect(find.textContaining('12,875'), findsOneWidget);
-      expect(find.text('Completed'), findsOneWidget);
+      // The filter chip and the order's own status chip both say Completed.
+      expect(find.text('Completed'), findsNWidgets(2));
     });
   });
 

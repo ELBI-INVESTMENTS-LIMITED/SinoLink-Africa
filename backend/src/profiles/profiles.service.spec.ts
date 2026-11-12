@@ -4,10 +4,11 @@ import { ProfilesService } from './profiles.service';
 
 type Fn = (...a: any[]) => Promise<any>;
 
-function setup(opts: { addresses?: any[]; user?: any; kyc?: any; head?: any; scan?: string; file?: Buffer } = {}) {
+function setup(opts: { addresses?: any[]; user?: any; kyc?: any; head?: any; scan?: string; file?: Buffer; currency?: boolean } = {}) {
   const addrs = opts.addresses ?? [];
   const prisma: any = {
     country: { findFirst: jest.fn<Fn>().mockResolvedValue({ code: 'KE' }), count: jest.fn<Fn>().mockImplementation(async (a: any) => a.where.code.in.length) },
+    currency: { findFirst: jest.fn<Fn>().mockResolvedValue(opts.currency === false ? null : { code: 'UGX' }) },
     category: { findMany: jest.fn<Fn>().mockResolvedValue([{ id: 'c1', nameEn: 'Lighting', nameZh: '照明', parentId: null }]) },
     profile: {
       findUnique: jest.fn<Fn>().mockResolvedValue({ userId: 'u', avatarKey: null }),
@@ -58,6 +59,21 @@ describe('ProfilesService business buyers', () => {
   it('never puts the tax number on a public provider page', async () => {
     const { svc } = setup({ user: { id: 'p1', role: 'SUPPLIER', profile: { displayName: 'S', taxId: 'SECRET-1', avatarKey: null } }, kyc: { id: 'k' } });
     expect(JSON.stringify(await svc.publicProvider('p1'))).not.toContain('SECRET-1');
+  });
+});
+
+describe('ProfilesService preferred currency (FR-PRF-09)', () => {
+  const base = { displayName: 'Amina Otieno', countryCode: 'KE' };
+  it('saves a supported currency on the profile', async () => {
+    await expect(setup().svc.upsert('u', 'BUYER_INDIVIDUAL', { ...base, preferredCurrency: 'UGX' })).resolves.toMatchObject({ preferredCurrency: 'UGX' });
+  });
+  it('refuses one that is not supported', async () => {
+    await expect(setup({ currency: false }).svc.upsert('u', 'BUYER_INDIVIDUAL', { ...base, preferredCurrency: 'XXX' })).rejects.toMatchObject({ code: 'VALIDATION_FAILED' });
+  });
+  it('is optional, and nothing is looked up when it is left out', async () => {
+    const { svc, prisma } = setup();
+    await svc.upsert('u', 'BUYER_INDIVIDUAL', base);
+    expect(prisma.currency.findFirst).not.toHaveBeenCalled();
   });
 });
 

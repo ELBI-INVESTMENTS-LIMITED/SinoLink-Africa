@@ -10,7 +10,7 @@ const order = (o: any = {}) => ({
   totalMinor: 12_875n, feeMinor: 375n, releasedMinor: 0n, escrowFrozen: false, ...o,
 });
 
-function setup(o: { payment?: any; order?: any; dupe?: boolean; orderUpdate?: number } = {}) {
+function setup(o: { payment?: any; order?: any; dupe?: boolean; orderUpdate?: number; config?: any; realGateway?: boolean } = {}) {
   const ledger: any[] = [];
   const prisma: any = {
     order: {
@@ -41,7 +41,8 @@ function setup(o: { payment?: any; order?: any; dupe?: boolean; orderUpdate?: nu
   const outbox: any = { enqueue: jest.fn<Fn>() };
   const escrow = new EscrowService({ get: jest.fn<Fn>().mockResolvedValue({ scheme: 'RS-1' }) } as any);
   const refund = jest.spyOn(gateway, 'refund');
-  return { svc: new PaymentsService(prisma, gateway, escrow, audit, outbox), prisma, gateway, ledger, outbox, refund };
+  const gw: any = o.realGateway ? { initiate: jest.fn<Fn>().mockResolvedValue({ gatewayRef: 'real1', checkoutUrl: 'https://pay.example/x' }), refund: jest.fn<Fn>() } : gateway;
+  return { svc: new PaymentsService(prisma, gw, escrow, audit, outbox, o.config), prisma, gateway, ledger, outbox, refund };
 }
 
 const event = (g: ReturnType<typeof setup>['gateway'], e: any = {}) => {
@@ -141,5 +142,29 @@ describe('PaymentsService.handleWebhook', () => {
     s.prisma.payment.updateMany.mockResolvedValue({ count: 0 });
     const { raw, sig } = event(s.gateway);
     await expect(s.svc.handleWebhook(raw, sig)).rejects.toMatchObject({ code: 'CONFLICT' });
+  });
+});
+
+describe('PaymentsService.initiate: demonstration mode', () => {
+  const demo = { get: (k: string) => (k === 'DEMO_PAYMENTS' ? 'true' : undefined) };
+  it('with DEMO_PAYMENTS on and the stub gateway, the payment is confirmed at once through the webhook path', async () => {
+    const s = setup({ config: demo });
+    const r = await s.svc.initiate('b1', 'o1', 'a1', { method: 'MTN_MOMO', phone: '+256700000000' });
+    expect(r).toMatchObject({ demo: true, checkoutUrl: null, currency: 'USD' });
+    expect(s.ledger.some((l) => l.account === 'ESCROW' && l.side === 'CREDIT' && l.amountMinor === 12_875n)).toBe(true);
+    expect(s.outbox.enqueue).toHaveBeenCalledWith('payment.captured', expect.objectContaining({ orderId: 'o1' }), expect.anything());
+  });
+  it('is off by default: the buyer gets a checkout link and nothing is captured', async () => {
+    const s = setup();
+    const r = await s.svc.initiate('b1', 'o1', 'a1');
+    expect(r).toMatchObject({ demo: false });
+    expect(r.checkoutUrl).toContain('stub-gateway');
+    expect(s.ledger).toHaveLength(0);
+  });
+  it('never simulates a payment on a real gateway, whatever the setting says', async () => {
+    const s = setup({ config: demo, realGateway: true });
+    const r = await s.svc.initiate('b1', 'o1', 'a1');
+    expect(r).toMatchObject({ demo: false, checkoutUrl: 'https://pay.example/x' });
+    expect(s.ledger).toHaveLength(0);
   });
 });

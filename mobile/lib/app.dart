@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'core/theme/app_theme.dart';
+import 'core/ui_locale.dart';
 import 'features/auth/auth_controller.dart';
 import 'features/auth/welcome_screen.dart';
 import 'features/notifications/unread_refresh.dart';
@@ -24,7 +25,10 @@ class SinoLinkApp extends ConsumerWidget {
             : RoleShell(key: ValueKey(auth.role), role: auth.role!);
 
     // A provider who chose Chinese gets it everywhere; everyone else follows the device.
-    final locale = ref.watch(profileProvider).valueOrNull?['locale'] == 'zh' && (auth.role?.allowsChinese ?? false) ? const Locale('zh') : null;
+    // Signed in, a provider's saved preference decides. Before that, the language chosen on the welcome screen (partner app).
+    final signedInZh = ref.watch(profileProvider).valueOrNull?['locale'] == 'zh' && (auth.role?.allowsChinese ?? false);
+    final chosen = ref.watch(uiLocaleProvider);
+    final locale = auth.role != null ? (signedInZh ? const Locale('zh') : null) : (ref.watch(appFlavorProvider) == 'partner' ? chosen : null);
 
     return MaterialApp(
       debugShowCheckedModeBanner: false,

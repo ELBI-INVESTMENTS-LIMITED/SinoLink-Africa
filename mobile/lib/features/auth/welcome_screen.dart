@@ -1,19 +1,23 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../core/ui_locale.dart';
 import '../../core/theme/app_theme.dart';
+import '../../core/theme/widgets.dart';
 import '../../l10n/app_localizations.dart';
+import 'auth_controller.dart';
 import 'login_screen.dart';
 import 'register_screen.dart';
 
 /// First screen for someone signed out (design BA-01): three promises, then two clear choices.
 /// Create account is the filled action; Log in is the quieter one.
-class WelcomeScreen extends StatefulWidget {
+class WelcomeScreen extends ConsumerStatefulWidget {
   const WelcomeScreen({super.key});
 
   @override
-  State<WelcomeScreen> createState() => _WelcomeScreenState();
+  ConsumerState<WelcomeScreen> createState() => _WelcomeScreenState();
 }
 
-class _WelcomeScreenState extends State<WelcomeScreen> {
+class _WelcomeScreenState extends ConsumerState<WelcomeScreen> {
   final _pages = PageController();
   int _slide = 0;
   static const _count = 3;
@@ -36,10 +40,15 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
         child: Padding(
           padding: const EdgeInsets.fromLTRB(24, 28, 24, 24),
           child: Column(children: [
-            Align(
-              alignment: Alignment.centerLeft,
-              child: Image.asset('assets/images/logo.png', height: 96, semanticLabel: l.appName),
-            ),
+            Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Expanded(child: Align(alignment: Alignment.centerLeft, child: Image.asset('assets/images/logo.png', height: 96, semanticLabel: l.appName))),
+              // The Partner app offers English and Simplified Chinese before sign-in (design PA-01). The Buyer app is English only.
+              if (ref.watch(appFlavorProvider) == 'partner')
+                Wrap(spacing: 6, children: [
+                  Pill(label: l.languageEnglish, selected: Localizations.localeOf(context).languageCode != 'zh', onTap: () => ref.read(uiLocaleProvider.notifier).choose(const Locale('en'))),
+                  Pill(label: l.languageChinese, selected: Localizations.localeOf(context).languageCode == 'zh', onTap: () => ref.read(uiLocaleProvider.notifier).choose(const Locale('zh'))),
+                ]),
+            ]),
             Expanded(
               child: PageView(
                 controller: _pages,
