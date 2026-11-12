@@ -20,6 +20,7 @@ class ProfileDto extends LaneProfileFields {
   @IsOptional() @IsString() @Length(0, 1000) bio?: string;
   @IsOptional() @IsArray() @ArrayMaxSize(8) @IsString({ each: true }) languages?: string[];
   @IsOptional() @IsIn(['en', 'zh']) locale?: 'en' | 'zh';
+  @IsOptional() @Matches(/^[A-Z]{3}$/) preferredCurrency?: string;
 }
 
 export class BuyerTypeDto {

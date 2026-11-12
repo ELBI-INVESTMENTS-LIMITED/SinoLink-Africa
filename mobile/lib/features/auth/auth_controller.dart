@@ -1,10 +1,20 @@
 import 'package:dio/dio.dart';
+import 'package:flutter/services.dart' show appFlavor;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/api/api_client.dart';
 import '../../core/api/token_store.dart';
 import '../../core/auth/role.dart';
 
 final tokenStoreProvider = Provider((_) => TokenStore());
+
+/// 'buyer' or 'partner' for the installed app; null when it was not built with a flavour (tests).
+final appFlavorProvider = Provider<String?>((_) => appFlavor);
+
+/// Thrown when someone signs in with an account that belongs in the other app.
+class WrongAppException implements Exception {
+  const WrongAppException(this.role);
+  final Role role;
+}
 
 final dioProvider = Provider<Dio>((ref) {
   return buildDio(
@@ -31,8 +41,15 @@ class AuthController extends Notifier<AuthState> {
   }
 
   Future<void> _restore() async {
-    final t = await ref.read(tokenStoreProvider).read();
-    state = AuthState(role: Role.parse(t?.role), loading: false);
+    final store = ref.read(tokenStoreProvider);
+    final t = await store.read();
+    var role = Role.parse(t?.role);
+    // A session saved by the other app's account has no place here.
+    if (role != null && !roleBelongsInApp(role, ref.read(appFlavorProvider))) {
+      await store.clear();
+      role = null;
+    }
+    state = AuthState(role: role, loading: false);
   }
 
   /// Throws if credentials are wrong, the account is not verified yet, or it is not a mobile-app role (admins).
@@ -45,6 +62,7 @@ class AuthController extends Notifier<AuthState> {
     });
     final role = Role.parse(res.data['role'] as String?);
     if (role == null) throw StateError('unsupported role');
+    if (!roleBelongsInApp(role, ref.read(appFlavorProvider))) throw WrongAppException(role);
     await store.write(Tokens(
       access: res.data['accessToken'] as String,
       refresh: res.data['refreshToken'] as String,

@@ -33,7 +33,10 @@ class StagedPhoto {
 /// Four short steps (design BA-06): what, how many and by when, where to, then review. Nothing is sent until the buyer
 /// submits, so leaving costs nothing but what was typed.
 class RequestWizardScreen extends ConsumerStatefulWidget {
-  const RequestWizardScreen({super.key, this.listing});
+  const RequestWizardScreen({super.key, this.listing, this.draft});
+
+  /// A saved draft to carry on with (FR-REQ-10): the request as the server returned it. Saving updates that same draft.
+  final Map<String, dynamic>? draft;
 
   /// A catalogue listing the buyer is starting from (FR-CAT-04). It pre-fills the form and links the request to it.
   final Map<String, dynamic>? listing;
@@ -65,6 +68,8 @@ class _RequestWizardScreenState extends ConsumerState<RequestWizardScreen> {
   bool _busy = false;
   String? _message;
   bool _choiceMissing = false;
+  String? _pendingBudgetMinor; // a draft's amounts are turned into text once the currency's decimals are known
+  String? _pendingUnitMinor;
 
   bool get _isBusiness => ref.read(authProvider).role == Role.buyerBusiness;
 
@@ -78,6 +83,38 @@ class _RequestWizardScreenState extends ConsumerState<RequestWizardScreen> {
       _categoryId = listing['categoryId'] as String?;
       _currency = listing['currency'] as String?;
     }
+    final d = widget.draft;
+    if (d != null) {
+      _id = d['id'] as String?;
+      _title.text = d['title'] as String? ?? '';
+      _desc.text = d['description'] as String? ?? '';
+      _qty.text = '${d['quantity'] ?? 1}';
+      _categoryId = d['categoryId'] as String?;
+      _currency = d['currency'] as String?;
+      _country = d['destinationCountry'] as String?;
+      _city.text = d['destinationCity'] as String? ?? '';
+      final by = d['requiredBy'] as String?;
+      if (by != null) {
+        _requiredBy = DateTime.utc(int.parse(by.substring(0, 4)), int.parse(by.substring(5, 7)), int.parse(by.substring(8, 10)));
+        _date.text = by.substring(0, 10);
+      }
+      _quality.text = d['qualityRequirements'] as String? ?? '';
+      _packaging.text = d['packagingRequirements'] as String? ?? '';
+      _terms = d['tradeTerms'] as String?;
+      _pendingBudgetMinor = d['targetBudgetMinor']?.toString();
+      _pendingUnitMinor = d['targetUnitPriceMinor']?.toString();
+      final links = [for (final x in (d['links'] as List?) ?? const []) (x as Map)['url'] as String];
+      for (var i = 0; i < links.length && i < _maxLinks; i++) {
+        _links[i].text = links[i];
+      }
+    }
+  }
+
+  /// Whole minor units to the plain number a person types ("125000" with 2 decimals is "1250.00").
+  static String _asMajor(String minor, int exponent) {
+    if (exponent == 0) return minor;
+    final padded = minor.padLeft(exponent + 1, '0');
+    return '${padded.substring(0, padded.length - exponent)}.${padded.substring(padded.length - exponent)}';
   }
 
   @override
@@ -124,6 +161,31 @@ class _RequestWizardScreenState extends ConsumerState<RequestWizardScreen> {
       _message = null;
       _photos.add(StagedPhoto(name: f.name, bytes: f.bytes!, contentType: type));
     });
+  }
+
+  /// Saves the form as a draft the buyer can come back to (FR-REQ-10): created or updated, photos attached, never published.
+  Future<void> _saveDraft() async {
+    final l = AppLocalizations.of(context);
+    final body = _body();
+    if (body == null) return;
+    setState(() {
+      _busy = true;
+      _message = null;
+    });
+    try {
+      final dio = ref.read(dioProvider);
+      final r = _id == null ? await dio.post('/requests', data: body) : await dio.put('/requests/$_id', data: body);
+      _id = r.data['id'] as String;
+      await _uploadPhotos(dio);
+      ref.invalidate(myRequestsProvider);
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(l.draftSaved)));
+      Navigator.of(context).pop(false);
+    } on DioException {
+      if (mounted) setState(() => _message = l.submitFailed);
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
   }
 
   /// What the server needs for the draft. Null (with the problem shown) when an amount cannot be read.
@@ -234,6 +296,16 @@ class _RequestWizardScreenState extends ConsumerState<RequestWizardScreen> {
     final countries = ref.watch(countriesProvider).valueOrNull ?? const <Json>[];
     final currencies = ref.watch(currenciesProvider).valueOrNull ?? const <Json>[];
     final zh = Localizations.localeOf(context).languageCode == 'zh';
+    // A new request starts in the buyer's preferred currency (FR-PRF-09), if they set one and it is on offer.
+    final preferred = ref.watch(profileProvider).valueOrNull?['preferredCurrency'] as String?;
+    if (_currency == null && widget.draft == null && preferred != null && currencies.any((c) => c['code'] == preferred)) _currency = preferred;
+    if (_currency != null && currencies.isNotEmpty && (_pendingBudgetMinor != null || _pendingUnitMinor != null)) {
+      final exp = exponentFor(currencies, _currency!);
+      if (_pendingBudgetMinor != null) _budget.text = _asMajor(_pendingBudgetMinor!, exp);
+      if (_pendingUnitMinor != null) _unitPrice.text = _asMajor(_pendingUnitMinor!, exp);
+      _pendingBudgetMinor = null;
+      _pendingUnitMinor = null;
+    }
     String categoryName(Json c) => (zh ? c['nameZh'] : c['nameEn']) as String? ?? c['nameEn'] as String;
     String? chosenCategory() {
       for (final c in categories) {
@@ -419,6 +491,10 @@ class _RequestWizardScreenState extends ConsumerState<RequestWizardScreen> {
               top: false,
               child: Column(mainAxisSize: MainAxisSize.min, children: [
                 if (_message != null) Padding(padding: const EdgeInsets.only(bottom: 8), child: Text(_message!, style: const TextStyle(color: AppColors.error, fontSize: 14, fontWeight: FontWeight.w600))),
+                if (last) ...[
+                  OutlinedButton(onPressed: _busy ? null : _saveDraft, style: OutlinedButton.styleFrom(minimumSize: const Size.fromHeight(44)), child: Text(l.saveDraft)),
+                  const SizedBox(height: 8),
+                ],
                 Row(children: [
                   if (_step > 0) ...[Expanded(child: OutlinedButton(onPressed: _busy ? null : _back, child: Text(l.back))), const SizedBox(width: 10)],
                   Expanded(flex: 2, child: FilledButton(onPressed: _busy ? null : _next, child: _busy ? const SizedBox(height: 20, width: 20, child: CircularProgressIndicator(strokeWidth: 2)) : Text(last ? l.submitRequest : l.next))),

@@ -12,6 +12,7 @@ import 'quote_comparison_screen.dart';
 import 'quote_detail_screen.dart';
 import 'request_facts.dart';
 import 'request_list_screen.dart';
+import 'request_wizard_screen.dart';
 import 'requests_repository.dart';
 
 /// A buyer's request: its status, and once open, the quotations to compare, open and decide on (FR-QUO).
@@ -90,6 +91,17 @@ class _RequestDetailScreenState extends ConsumerState<RequestDetailScreen> {
             const SizedBox(height: 16),
             if (status == 'DRAFT') ...[
               FilledButton(onPressed: _busy ? null : () => _act('/requests/${widget.id}/publish', idem: true), child: Text(l.publishRequest)),
+              const SizedBox(height: 8),
+              OutlinedButton(
+                onPressed: _busy
+                    ? null
+                    : () async {
+                        await Navigator.of(context).push(MaterialPageRoute(builder: (_) => RequestWizardScreen(draft: Map<String, dynamic>.from(r))));
+                        ref.invalidate(requestDetailProvider(widget.id));
+                        ref.invalidate(myRequestsProvider);
+                      },
+                child: Text(l.editDraft),
+              ),
               const SizedBox(height: 8),
               TextButton(onPressed: _busy ? null : () => _act('/requests/${widget.id}/cancel'), style: TextButton.styleFrom(foregroundColor: AppColors.error), child: Text(l.discardDraft)),
             ],

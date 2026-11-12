@@ -4,6 +4,7 @@ import '../../core/money.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/theme/widgets.dart';
 import '../../l10n/app_localizations.dart';
+import '../profile/profile_repository.dart' show Json;
 import '../requests/requests_repository.dart';
 import 'earnings_screen.dart';
 import 'order_detail_screen.dart';
@@ -44,25 +45,69 @@ String? orderNextAction(AppLocalizations l, {required bool buyer, required Strin
         _ => null,
       };
 
+enum OrderStatusFilter { all, active, completed, cancelled }
+
+enum OrderDateFilter { any, last30, last90 }
+
+const _endedBad = {'CANCELLED', 'REFUNDED'};
+
+/// Status and date filters for the orders list (FR-ORD-06). Active is everything not yet finished, including disputes.
+List<Json> filterOrders(List<Json> orders, OrderStatusFilter status, OrderDateFilter date, {DateTime? now}) {
+  final since = switch (date) {
+    OrderDateFilter.any => null,
+    OrderDateFilter.last30 => (now ?? DateTime.now()).subtract(const Duration(days: 30)),
+    OrderDateFilter.last90 => (now ?? DateTime.now()).subtract(const Duration(days: 90)),
+  };
+  bool statusOk(String st) => switch (status) {
+        OrderStatusFilter.all => true,
+        OrderStatusFilter.active => st != 'COMPLETED' && !_endedBad.contains(st),
+        OrderStatusFilter.completed => st == 'COMPLETED',
+        OrderStatusFilter.cancelled => _endedBad.contains(st),
+      };
+  return [
+    for (final o in orders)
+      if (statusOk(o['status'] as String) && (since == null || DateTime.parse(o['createdAt'] as String).isAfter(since))) o,
+  ];
+}
+
 /// Orders tab, shared by both sides: the server says which role the user has on each order.
-class OrdersScreen extends ConsumerWidget {
+class OrdersScreen extends ConsumerStatefulWidget {
   const OrdersScreen({super.key});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<OrdersScreen> createState() => _OrdersScreenState();
+}
+
+class _OrdersScreenState extends ConsumerState<OrdersScreen> {
+  OrderStatusFilter _status = OrderStatusFilter.all;
+  OrderDateFilter _date = OrderDateFilter.any;
+
+  @override
+  Widget build(BuildContext context) {
     final l = AppLocalizations.of(context);
     final orders = ref.watch(ordersProvider);
     final currencies = ref.watch(currenciesProvider).value;
     return orders.when(
       loading: () => const Center(child: CircularProgressIndicator()),
       error: (_, __) => Center(child: TextButton(onPressed: () => ref.invalidate(ordersProvider), child: Text(l.retry))),
-      data: (list) => list.isEmpty
+      data: (all) => all.isEmpty
           ? Center(child: Padding(padding: const EdgeInsets.all(24), child: Text(l.noOrders, textAlign: TextAlign.center, style: const TextStyle(color: AppColors.muted))))
           : RefreshIndicator(
               onRefresh: () async => ref.invalidate(ordersProvider),
               child: ListView(padding: const EdgeInsets.all(16), children: [
                 const BuyerSummaryCard(),
-                for (final o in list) ...[
+                Wrap(spacing: 8, runSpacing: 8, children: [
+                  for (final (f, label) in [(OrderStatusFilter.all, l.filterAll), (OrderStatusFilter.active, l.filterActive), (OrderStatusFilter.completed, l.orderCompleted), (OrderStatusFilter.cancelled, l.filterCancelled)])
+                    Pill(label: label, selected: _status == f, onTap: () => setState(() => _status = f)),
+                ]),
+                const SizedBox(height: 8),
+                Wrap(spacing: 8, runSpacing: 8, children: [
+                  for (final (f, label) in [(OrderDateFilter.any, l.dateAny), (OrderDateFilter.last30, l.dateLast30), (OrderDateFilter.last90, l.dateLast90)])
+                    Pill(label: label, selected: _date == f, onTap: () => setState(() => _date = f)),
+                ]),
+                const SizedBox(height: 14),
+                if (filterOrders(all, _status, _date).isEmpty) Padding(padding: const EdgeInsets.all(24), child: Text(l.noOrdersMatch, textAlign: TextAlign.center, style: const TextStyle(color: AppColors.muted))),
+                for (final o in filterOrders(all, _status, _date)) ...[
                   Builder(builder: (context) {
                     final status = o['status'] as String;
                     final action = orderNextAction(l, buyer: o['role'] == 'BUYER', status: status);

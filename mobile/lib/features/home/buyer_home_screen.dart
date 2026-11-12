@@ -13,6 +13,7 @@ import '../orders/orders_screen.dart';
 export '../orders/orders_screen.dart' show orderTone;
 import '../profile/profile_repository.dart';
 import '../requests/request_detail_screen.dart';
+import '../requests/request_list_screen.dart' show requestChip;
 import '../requests/request_wizard_screen.dart';
 import '../requests/requests_repository.dart';
 
@@ -142,6 +143,13 @@ class BuyerHomeScreen extends ConsumerWidget {
                 const SizedBox(height: 8),
                 _OrderCard(order: summary.activeOrder!),
               ],
+              // The latest few requests (design BA-05), newest first, so the buyer can pick up where they left off.
+              if (requests.value!.isNotEmpty) ...[
+                const SizedBox(height: 14),
+                Eyebrow(l.recentRequests),
+                const SizedBox(height: 8),
+                for (final r in requests.value!.take(3)) ...[_RecentRequestCard(request: r), const SizedBox(height: 10)],
+              ],
             ],
           ]),
         ),
@@ -186,6 +194,28 @@ class _AttentionCard extends ConsumerWidget {
         Text(request['title'] as String, style: Theme.of(context).textTheme.titleMedium),
         const SizedBox(height: 4),
         Text(l.compareHint, style: const TextStyle(fontSize: 14, color: AppColors.muted)),
+      ]),
+    );
+  }
+}
+
+class _RecentRequestCard extends ConsumerWidget {
+  const _RecentRequestCard({required this.request});
+  final Json request;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final l = AppLocalizations.of(context);
+    final (label, tone) = requestChip(l, request);
+    return PCard(
+      onTap: () async {
+        await Navigator.of(context).push(MaterialPageRoute(builder: (_) => RequestDetailScreen(id: request['id'] as String)));
+        ref.invalidate(myRequestsProvider);
+      },
+      child: Row(children: [
+        Expanded(child: Text(request['title'] as String, style: Theme.of(context).textTheme.titleMedium, maxLines: 2, overflow: TextOverflow.ellipsis)),
+        const SizedBox(width: 8),
+        StatusChip(label, tone),
       ]),
     );
   }

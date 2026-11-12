@@ -1,12 +1,14 @@
 import { Injectable, Logger } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
 import { Prisma } from '@prisma/client';
+import { randomUUID } from 'crypto';
 import { AuditService } from '../audit/audit.service';
 import { AppError } from '../common/app-error';
 import { OutboxService } from '../events/outbox.service';
 import { transitionOrder } from '../orders/order-transition';
 import { PrismaService } from '../prisma/prisma.module';
 import { EscrowService } from './escrow.service';
-import { PaymentGateway } from './gateway';
+import { PaymentGateway, StubPaymentGateway } from './gateway';
 import { applyGatewayEvent, PaymentStatus } from './payment-state';
 
 @Injectable()
@@ -19,11 +21,14 @@ export class PaymentsService {
     private escrow: EscrowService,
     private audit: AuditService,
     private outbox: OutboxService,
+    private config?: ConfigService,
   ) {}
 
   // The buyer pays the amount the accepted quotation fixed. The delivery address is snapshotted now and shown to
   // the provider only once payment is captured (BRL-14).
-  async initiate(buyerId: string, orderId: string, addressId: string) {
+  // `method` and `phone` say how the buyer wants to pay (Mobile Money). They go to the gateway only: the number is a
+  // personal detail, so it is not stored or logged here.
+  async initiate(buyerId: string, orderId: string, addressId: string, _how: { method?: string; phone?: string } = {}) {
     const order = await this.prisma.order.findUnique({ where: { id: orderId } });
     if (!order || order.buyerId !== buyerId) throw new AppError('NOT_FOUND', 'Order not found.', 404);
     if (order.status !== 'AWAITING_PAYMENT') throw new AppError('ORDER_INVALID_STATE', 'This order cannot be paid.', 409);
@@ -37,7 +42,15 @@ export class PaymentsService {
       await tx.order.update({ where: { id: orderId }, data: { shippingAddress: snapshot } });
       await tx.payment.create({ data: { orderId, gatewayRef, amountMinor: order.buyerTotalMinor, currency: order.buyerCurrency } });
     });
-    return { checkoutUrl, amountMinor: order.buyerTotalMinor, currency: order.buyerCurrency };
+    // Demonstration mode (DEMO_PAYMENTS=true), only while the stub gateway stands in for a real provider: the payment is
+    // confirmed at once through the same signed-webhook path a real gateway would use, so a demo shows the whole order
+    // journey. No money moves. A real gateway never takes this branch.
+    if (this.config?.get('DEMO_PAYMENTS') === 'true' && this.gateway instanceof StubPaymentGateway) {
+      const body = Buffer.from(JSON.stringify({ id: `demo_${randomUUID()}`, type: 'payment.succeeded', gatewayRef, amountMinor: order.buyerTotalMinor.toString(), currency: order.buyerCurrency }));
+      await this.handleWebhook(body, this.gateway.sign(body));
+      return { checkoutUrl: null, demo: true, amountMinor: order.buyerTotalMinor, currency: order.buyerCurrency };
+    }
+    return { checkoutUrl, demo: false, amountMinor: order.buyerTotalMinor, currency: order.buyerCurrency };
   }
 
   // Signed, idempotent webhook handler (FR-PAY). Always answers 200 once the signature is good, so the gateway stops

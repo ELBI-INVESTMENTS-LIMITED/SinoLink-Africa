@@ -7,6 +7,7 @@ import '../../core/theme/widgets.dart';
 import '../../l10n/app_localizations.dart';
 import '../auth/auth_controller.dart';
 import '../notifications/notification_prefs_screen.dart';
+import '../requests/requests_repository.dart' show currenciesProvider;
 import 'profile_repository.dart';
 
 /// The sessions other than the one in use: these are what "Sign out other devices" ends.
@@ -50,7 +51,12 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
   }
 
   /// Saves the chosen language on the profile. The profile endpoint takes the whole profile, so the rest is sent back as it is.
-  Future<void> _setLocale(String locale) async {
+  Future<void> _setLocale(String locale) => _saveProfile(locale: locale);
+
+  /// The currency new requests start in (FR-PRF-09).
+  Future<void> _setCurrency(String code) => _saveProfile(currency: code);
+
+  Future<void> _saveProfile({String? locale, String? currency}) async {
     final p = ref.read(profileProvider).valueOrNull;
     if (p == null) return;
     setState(() {
@@ -65,7 +71,8 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
         if ((p['city'] as String?)?.isNotEmpty == true) 'city': p['city'],
         if ((p['bio'] as String?)?.isNotEmpty == true) 'bio': p['bio'],
         'languages': p['languages'] ?? <String>[],
-        'locale': locale,
+        'locale': locale ?? p['locale'] ?? 'en',
+        if ((currency ?? p['preferredCurrency']) != null) 'preferredCurrency': currency ?? p['preferredCurrency'],
       });
       ref.invalidate(profileProvider);
     } on DioException {
@@ -98,6 +105,15 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
           Pill(label: l.languageEnglish, selected: (widget.role?.allowsChinese ?? false) ? locale == 'en' : true, onTap: () => (widget.role?.allowsChinese ?? false) ? _setLocale('en') : null),
           if (widget.role?.allowsChinese ?? false) Pill(label: l.languageChinese, selected: locale == 'zh', onTap: () => _setLocale('zh')),
         ]),
+        const SizedBox(height: 18),
+        Eyebrow(l.preferredCurrency),
+        const SizedBox(height: 8),
+        Wrap(spacing: 8, runSpacing: 8, children: [
+          for (final c in ref.watch(currenciesProvider).valueOrNull ?? const <Json>[])
+            Pill(label: c['code'] as String, selected: ref.watch(profileProvider).valueOrNull?['preferredCurrency'] == c['code'], onTap: () => _setCurrency(c['code'] as String)),
+        ]),
+        const SizedBox(height: 4),
+        Text(l.preferredCurrencyHint, style: const TextStyle(fontSize: 13, color: AppColors.muted)),
         const SizedBox(height: 18),
         Eyebrow(l.notifyBy),
         const SizedBox(height: 8),
