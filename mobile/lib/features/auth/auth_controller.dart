@@ -3,7 +3,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/api/api_client.dart';
 import '../../core/api/token_store.dart';
 import '../../core/auth/role.dart';
-import '../../core/push/push_service.dart';
 
 final tokenStoreProvider = Provider((_) => TokenStore());
 
@@ -94,13 +93,6 @@ class AuthController extends Notifier<AuthState> {
       ref.read(dioProvider).post('/auth/reset-password', data: {'identifier': identifier, 'code': code, 'newPassword': newPassword});
 
   Future<void> signOut() async {
-    // This phone stops getting this account's notifications. Best effort, and bounded so being offline cannot stall sign-out.
-    try {
-      final token = await ref.read(pushServiceProvider).token().timeout(const Duration(seconds: 3));
-      if (token != null) await ref.read(dioProvider).delete('/devices', data: {'token': token});
-    } catch (_) {
-      // Falls through to the normal sign-out.
-    }
     try {
       await ref.read(dioProvider).post('/auth/logout');
     } on DioException {

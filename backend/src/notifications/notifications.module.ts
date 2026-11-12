@@ -3,8 +3,6 @@ import { ConfigService } from '@nestjs/config';
 import { Locale, OtpPurpose, renderOtp } from './templates';
 import { SmtpEmailAdapter } from './smtp-email.adapter';
 import { BrevoEmailAdapter } from './brevo-email.adapter';
-import { FcmPushAdapter, parseServiceAccount } from './fcm-push.adapter';
-import { PrismaService } from '../prisma/prisma.module';
 import { EmailAdapter, PushAdapter, SmsAdapter } from './adapters';
 
 export { EmailAdapter, PushAdapter, SmsAdapter };
@@ -87,21 +85,9 @@ export class NotificationOtpSender extends OtpSender {
       },
     },
     { provide: SmsAdapter, useClass: ConsoleSmsAdapter },
-    {
-      provide: PushAdapter,
-      inject: [ConfigService, PrismaService],
-      // Firebase when a service-account key is set, otherwise the dev console stub (nothing is sent anywhere).
-      useFactory: (c: ConfigService, prisma: PrismaService): PushAdapter => {
-        const log = new Logger('Push');
-        const account = parseServiceAccount(c.get('FIREBASE_SERVICE_ACCOUNT_JSON'));
-        if (!account) {
-          log.log(c.get('FIREBASE_SERVICE_ACCOUNT_JSON') ? 'FIREBASE_SERVICE_ACCOUNT_JSON is set but unreadable: using console stub' : 'no Firebase key: using console stub');
-          return new ConsolePushAdapter();
-        }
-        log.log(`using Firebase Cloud Messaging (${account.project_id})`);
-        return new FcmPushAdapter(account, async (token) => void (await prisma.deviceToken.deleteMany({ where: { token } })));
-      },
-    },
+    // No push provider: notifications are kept in Postgres (the in-app centre) and sent by email. The seam stays so a
+    // provider can be added later without touching callers.
+    { provide: PushAdapter, useClass: ConsolePushAdapter },
     NotificationService,
     { provide: OtpSender, useClass: NotificationOtpSender },
   ],
