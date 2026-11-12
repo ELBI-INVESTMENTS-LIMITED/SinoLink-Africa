@@ -151,6 +151,7 @@ describe('role-by-endpoint matrix', () => {
       'GET /logistics/requests/:id': ['LOGISTICS'],
       'POST /logistics/requests/:id/quote': ['LOGISTICS'],
       'POST /logistics/requests/:id/quote/withdraw': ['LOGISTICS'],
+      'GET /logistics/earnings': ['LOGISTICS'],
       'GET /logistics/jobs': ['LOGISTICS'],
       'GET /logistics/jobs/:orderId': ['LOGISTICS'],
       'POST /logistics/jobs/:orderId/tracking': ['LOGISTICS'],

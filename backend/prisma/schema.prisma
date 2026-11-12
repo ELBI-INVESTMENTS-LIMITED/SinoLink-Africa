@@ -443,6 +443,11 @@ model Order {
   buyerTotalMinor  BigInt
   releasedMinor    BigInt             @default(0) // escrow already released to the provider, in buyerCurrency
   escrowFrozen     Boolean            @default(false) // set while a dispute is open; every release path checks it
+  // Freight the provider agreed with the logistics partner (FR-LOG). It is taken out of the provider's share as escrow is
+  // released and paid to the partner, so the buyer's total never changes. All in buyerCurrency.
+  freightMinor        BigInt             @default(0)
+  freightSettledMinor BigInt             @default(0)
+  freightPartnerId    String?
   shippingAddress  Json? // snapshot taken when the buyer pays; shown to the provider only after payment (BRL-14)
   paidAt           DateTime?
   deliveredAt      DateTime?
@@ -626,7 +631,8 @@ enum PayoutStatus {
 model Payout {
   id          String       @id @default(uuid())
   orderId     String
-  providerId  String
+  providerId  String // who is paid: the provider, or for kind LOGISTICS the logistics partner
+  kind        String       @default("PROVIDER") // PROVIDER | LOGISTICS
   amountMinor BigInt
   currency    String
   status      PayoutStatus @default(PENDING)
@@ -636,6 +642,7 @@ model Payout {
   createdAt   DateTime     @default(now())
 
   @@index([providerId, status])
+  @@index([kind, status])
 }
 
 enum DisputeStatus {

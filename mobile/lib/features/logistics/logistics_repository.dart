@@ -19,6 +19,12 @@ final shipmentRequestProvider = FutureProvider.autoDispose.family<Json, String>(
 });
 
 /// Shipments assigned to this partner.
+/// Freight payouts for the signed-in logistics partner.
+final partnerEarningsProvider = FutureProvider.autoDispose<Json>((ref) async {
+  final r = await ref.watch(dioProvider).get('/logistics/earnings');
+  return Map<String, dynamic>.from(r.data as Map);
+});
+
 final jobsProvider = FutureProvider.autoDispose<List<Json>>((ref) async {
   final r = await ref.watch(dioProvider).get('/logistics/jobs');
   return _items(r.data);

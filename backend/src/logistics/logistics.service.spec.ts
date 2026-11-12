@@ -3,16 +3,17 @@ import { LogisticsService } from './logistics.service';
 
 type Fn = (...a: any[]) => Promise<any>;
 
-const paidOrder = (o: any = {}) => ({ id: 'o1', providerId: 'p1', buyerId: 'b1', status: 'PAID', shippingAddress: { city: 'Nairobi' }, ...o });
+const paidOrder = (o: any = {}) => ({ id: 'o1', providerId: 'p1', buyerId: 'b1', status: 'PAID', buyerCurrency: 'USD', buyerTotalMinor: 100_000n, totalMinor: 100_000n, feeMinor: 5_000n, releasedMinor: 0n, shippingAddress: { city: 'Nairobi' }, ...o });
 const openRequest = (o: any = {}) => ({
   id: 'r1', orderId: 'o1', createdBy: 'p1', originCountry: 'CN', destinationCountry: 'KE', mode: null, packages: 3, weightKg: '12.50', volumeCbm: null,
   readyDate: null, notes: null, status: 'OPEN', assignedPartnerId: null, assignedQuoteId: null, createdAt: new Date(), ...o,
 });
 
-function setup(o: { order?: any; request?: any; requests?: any[]; quotes?: any[]; existingQuote?: any; role?: string; approved?: boolean; lanes?: string[]; modes?: string[]; countries?: number; currency?: boolean; claim?: number; openElsewhere?: any } = {}) {
+function setup(o: { order?: any; request?: any; requests?: any[]; quotes?: any[]; existingQuote?: any; role?: string; approved?: boolean; lanes?: string[]; modes?: string[]; countries?: number; currency?: boolean; claim?: number; openElsewhere?: any; payouts?: any[] } = {}) {
   const request = o.request === undefined ? openRequest() : o.request;
   const prisma: any = {
-    order: { findUnique: jest.fn<Fn>().mockResolvedValue(o.order === undefined ? paidOrder() : o.order) },
+    order: { findUnique: jest.fn<Fn>().mockResolvedValue(o.order === undefined ? paidOrder() : o.order), updateMany: jest.fn<Fn>().mockResolvedValue({ count: 1 }) },
+    payout: { findMany: jest.fn<Fn>().mockResolvedValue(o.payouts ?? []) },
     country: { count: jest.fn<Fn>().mockResolvedValue(o.countries ?? 2) },
     currency: { findFirst: jest.fn<Fn>().mockResolvedValue(o.currency === false ? null : { code: 'USD' }) },
     profile: { findMany: jest.fn<Fn>().mockResolvedValue([{ userId: 'l1', displayName: 'Mombasa Freight', businessName: null }]) },
@@ -74,7 +75,7 @@ describe('LogisticsService provider side', () => {
     expect(await setup().svc.requestForOrder('p1', 'o1')).toEqual({ request: null });
   });
 
-  const withQuotes = (o: any = {}) => setup({ request: { ...openRequest(), quotes: [{ id: 'q1', partnerId: 'l1', status: 'SUBMITTED' }, { id: 'q2', partnerId: 'l2', status: 'SUBMITTED' }], ...o } });
+  const withQuotes = (o: any = {}) => setup({ request: { ...openRequest(), quotes: [{ id: 'q1', partnerId: 'l1', status: 'SUBMITTED', currency: 'USD', amountMinor: 20_000n }, { id: 'q2', partnerId: 'l2', status: 'SUBMITTED', currency: 'USD', amountMinor: 30_000n }], ...o } });
   it('assigns the chosen partner, rejects the other quotes and tells the partner', async () => {
     const s = withQuotes();
     expect(await s.svc.accept('p1', 'r1', 'q1')).toEqual({ status: 'ASSIGNED', partnerId: 'l1' });
@@ -85,9 +86,22 @@ describe('LogisticsService provider side', () => {
   });
   it('assigns only once, even if two taps race', async () => {
     // The second tap finds the request already claimed: the guarded update matches nothing.
-    const racing = setup({ request: { ...openRequest(), quotes: [{ id: 'q1', partnerId: 'l1', status: 'SUBMITTED' }] }, claim: 0 });
+    const racing = setup({ request: { ...openRequest(), quotes: [{ id: 'q1', partnerId: 'l1', status: 'SUBMITTED', currency: 'USD', amountMinor: 20_000n }] }, claim: 0 });
     await expect(racing.svc.accept('p1', 'r1', 'q1')).rejects.toMatchObject({ code: 'REQUEST_CLOSED' });
     expect(racing.prisma.shipmentQuote.update).not.toHaveBeenCalled();
+  });
+  it('reserves the freight on the order out of the provider share', async () => {
+    const s = withQuotes();
+    await s.svc.accept('p1', 'r1', 'q1');
+    expect(s.prisma.order.updateMany.mock.calls[0][0]).toMatchObject({ where: { id: 'o1', status: 'PAID', releasedMinor: 0n }, data: { freightMinor: 20_000n, freightPartnerId: 'l1' } });
+  });
+  it('refuses a quote in another currency, or more than the provider share, or an order that has moved on', async () => {
+    const other = setup({ request: { ...openRequest(), quotes: [{ id: 'q1', partnerId: 'l1', status: 'SUBMITTED', currency: 'KES', amountMinor: 20_000n }] } });
+    await expect(other.svc.accept('p1', 'r1', 'q1')).rejects.toMatchObject({ code: 'CURRENCY_MISMATCH' });
+    const dear = setup({ request: { ...openRequest(), quotes: [{ id: 'q1', partnerId: 'l1', status: 'SUBMITTED', currency: 'USD', amountMinor: 96_000n }] } });
+    await expect(dear.svc.accept('p1', 'r1', 'q1')).rejects.toMatchObject({ code: 'FREIGHT_TOO_HIGH' });
+    await expect(setup({ order: paidOrder({ status: 'SHIPPED' }), request: { ...openRequest(), quotes: [{ id: 'q1', partnerId: 'l1', status: 'SUBMITTED', currency: 'USD', amountMinor: 1n }] } }).svc.accept('p1', 'r1', 'q1')).rejects.toMatchObject({ code: 'ORDER_INVALID_STATE' });
+    expect(other.prisma.order.updateMany).not.toHaveBeenCalled();
   });
   it('refuses another provider, a closed request, or a quote that is not on offer', async () => {
     await expect(withQuotes().svc.accept('x', 'r1', 'q1')).rejects.toMatchObject({ code: 'NOT_FOUND' });
@@ -98,6 +112,7 @@ describe('LogisticsService provider side', () => {
     const ok = setup();
     expect(await ok.svc.cancel('p1', 'r1')).toEqual({ status: 'CANCELLED' });
     expect(ok.prisma.shipmentRequest.update.mock.calls[0][0]).toMatchObject({ data: { status: 'CANCELLED' } });
+    expect(ok.prisma.order.updateMany.mock.calls[0][0]).toMatchObject({ where: { id: 'o1', freightSettledMinor: 0n }, data: { freightMinor: 0n, freightPartnerId: null } });
     await expect(setup({ order: paidOrder({ status: 'SHIPPED' }) }).svc.cancel('p1', 'r1')).rejects.toMatchObject({ code: 'ORDER_INVALID_STATE' });
   });
 });
@@ -174,5 +189,17 @@ describe('LogisticsService partner side', () => {
     expect(s.orders.addTrackingByPartner).toHaveBeenCalledWith('l1', 'o1', { note: 'Cleared customs', status: 'CUSTOMS' });
     await s.svc.evidenceUpload('l1', 'o1', 'image/png', 100);
     expect(s.orders.evidenceUploadForPartner).toHaveBeenCalledWith('l1', 'o1', 'image/png', 100);
+  });
+});
+
+describe('LogisticsService earnings', () => {
+  it('totals the freight payouts by status and currency', async () => {
+    const mk = (id: string, status: string, amountMinor: bigint) => ({ id, orderId: 'abcdef12-0000', amountMinor, currency: 'USD', status, paidAt: null, reference: null, createdAt: new Date() });
+    const s = setup({ payouts: [mk('a', 'PENDING', 20_000n), mk('b', 'PAID', 5_000n), mk('c', 'PENDING', 1_000n)] });
+    const e = await s.svc.earnings('l1');
+    expect(s.prisma.payout.findMany.mock.calls[0][0].where).toEqual({ providerId: 'l1', kind: 'LOGISTICS' });
+    expect(e.pending).toEqual({ USD: 21_000n });
+    expect(e.paid).toEqual({ USD: 5_000n });
+    expect(e.items[0]).toMatchObject({ orderRef: 'abcdef12', status: 'PENDING' });
   });
 });

@@ -10,6 +10,7 @@ import '../auth/auth_controller.dart';
 import '../auth/register_screen.dart' show roleLabel;
 import '../chat/threads_screen.dart';
 import '../kyc/kyc_screen.dart';
+import '../logistics/earnings_screen.dart';
 import '../notifications/notifications_screen.dart';
 import '../quotes/my_quotes_screen.dart';
 import 'profile_repository.dart';
@@ -44,6 +45,7 @@ class ProviderMenuScreen extends ConsumerWidget {
       // Sourcing quotations and buyer chat belong to agents and suppliers; logistics partners quote on shipments instead.
       if (role != Role.logistics) (l.menuQuotations, Icons.request_quote_outlined, () => open(page(l.menuQuotations, const MyQuotesScreen()))),
       if (role != Role.logistics) (l.tabMessages, Icons.chat_bubble_outline, () => open(page(l.tabMessages, const ThreadsScreen()))),
+      if (role == Role.logistics) (l.earnings, Icons.account_balance_wallet_outlined, () => open(const EarningsScreen())),
       (l.notifications, Icons.notifications_outlined, () => open(NotificationsScreen(role: role))),
       (l.menuReputation, Icons.star_outline_rounded, () => open(const ReputationScreen())),
       (l.settings, Icons.settings_outlined, () => open(SettingsScreen(role: role))),

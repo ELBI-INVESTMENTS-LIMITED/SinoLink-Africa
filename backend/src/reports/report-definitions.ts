@@ -244,12 +244,12 @@ export const REPORTS: ReportDefinition[] = [
         GROUP BY o.id, o."buyerCurrency" HAVING COALESCE(sum(CASE WHEN l.side = 'CREDIT' THEN l."amountMinor" ELSE -l."amountMinor" END), 0) <> 0 LIMIT 1000`;
       for (const r of stuck) out.push({ check: 'Finished order still holds escrow', order: String(r.id).slice(0, 8), expected: money(0, r.currency), actual: money(r.held, r.currency), currency: r.currency });
 
-      // 3. What we owe a provider in the ledger must equal their unpaid payouts.
+      // 3. What we owe a provider (or a logistics partner) in the ledger must equal their unpaid payouts.
       const owed = await db.$queryRaw<any[]>`
         SELECT l."orderId", l.currency,
                sum(CASE WHEN l.side = 'CREDIT' THEN l."amountMinor" ELSE -l."amountMinor" END) AS payable,
                COALESCE((SELECT sum(po."amountMinor") FROM "Payout" po WHERE po."orderId" = l."orderId" AND po.status = 'PENDING'), 0) AS pending
-        FROM "LedgerEntry" l WHERE l.account = 'PROVIDER_PAYABLE'
+        FROM "LedgerEntry" l WHERE l.account IN ('PROVIDER_PAYABLE', 'LOGISTICS_PAYABLE')
         GROUP BY l."orderId", l.currency
         HAVING sum(CASE WHEN l.side = 'CREDIT' THEN l."amountMinor" ELSE -l."amountMinor" END)
                <> COALESCE((SELECT sum(po."amountMinor") FROM "Payout" po WHERE po."orderId" = l."orderId" AND po.status = 'PENDING'), 0) LIMIT 1000`;

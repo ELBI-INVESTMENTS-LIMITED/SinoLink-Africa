@@ -109,6 +109,12 @@ export class LogisticsController {
     return this.logistics.withdraw(req.user.sub, id);
   }
 
+  @Get('logistics/earnings')
+  @Roles('LOGISTICS')
+  earnings(@Req() req: any) {
+    return this.logistics.earnings(req.user.sub);
+  }
+
   @Get('logistics/jobs')
   @Roles('LOGISTICS')
   jobs(@Req() req: any) {

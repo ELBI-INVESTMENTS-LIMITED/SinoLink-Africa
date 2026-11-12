@@ -1,5 +1,5 @@
 // Pure double-entry postings (BRL-10). Money is bigint minor units in the buyer's currency; no floats.
-export type Account = 'GATEWAY' | 'ESCROW' | 'PROVIDER_PAYABLE' | 'PLATFORM_REVENUE';
+export type Account = 'GATEWAY' | 'ESCROW' | 'PROVIDER_PAYABLE' | 'LOGISTICS_PAYABLE' | 'PLATFORM_REVENUE';
 
 export interface Posting {
   account: Account;
@@ -36,7 +36,7 @@ export const capturePostings = (amount: bigint): Posting[] => [
 // Releases `amount` from escrow. The platform fee is taken proportionally, so a partial release (RS-2) and the final
 // one together pay out exactly the provider share and fee. `isFinal` sweeps any rounding remainder.
 export function releasePostings(
-  amount: bigint, split: { feeMinor: bigint; providerMinor: bigint }, alreadyReleased: bigint, isFinal: boolean,
+  amount: bigint, split: { feeMinor: bigint; providerMinor: bigint }, alreadyReleased: bigint, isFinal: boolean, freightDue = 0n,
 ): Posting[] {
   const total = split.feeMinor + split.providerMinor;
   if (amount <= 0n || alreadyReleased + amount > total) throw new RangeError('release exceeds escrow');
@@ -44,16 +44,19 @@ export function releasePostings(
   const feeAfter = isFinal ? split.feeMinor : divRound((alreadyReleased + amount) * split.feeMinor, total);
   const feeBefore = divRound(alreadyReleased * split.feeMinor, total);
   const fee = feeAfter - feeBefore;
-  const provider = amount - fee;
+  // Freight the provider agreed with a carrier comes out of their share first, so the carrier is paid from the same release.
+  const freight = freightDue < 0n ? 0n : freightDue < amount - fee ? freightDue : amount - fee;
+  const provider = amount - fee - freight;
   const out: Posting[] = [{ account: 'ESCROW', side: 'DEBIT', amountMinor: amount, memo: 'released from escrow' }];
   if (provider > 0n) out.push({ account: 'PROVIDER_PAYABLE', side: 'CREDIT', amountMinor: provider, memo: 'provider share' });
+  if (freight > 0n) out.push({ account: 'LOGISTICS_PAYABLE', side: 'CREDIT', amountMinor: freight, memo: 'freight for the logistics partner' });
   if (fee > 0n) out.push({ account: 'PLATFORM_REVENUE', side: 'CREDIT', amountMinor: fee, memo: 'platform fee' });
   return out;
 }
 
 // Finance has paid the provider: the liability we owed is cleared against cash leaving the gateway account.
-export const payoutPostings = (amount: bigint): Posting[] => [
-  { account: 'PROVIDER_PAYABLE', side: 'DEBIT', amountMinor: amount, memo: 'provider payout' },
+export const payoutPostings = (amount: bigint, account: 'PROVIDER_PAYABLE' | 'LOGISTICS_PAYABLE' = 'PROVIDER_PAYABLE'): Posting[] => [
+  { account, side: 'DEBIT', amountMinor: amount, memo: account === 'LOGISTICS_PAYABLE' ? 'logistics partner payout' : 'provider payout' },
   { account: 'GATEWAY', side: 'CREDIT', amountMinor: amount, memo: 'payout sent' },
 ];
 

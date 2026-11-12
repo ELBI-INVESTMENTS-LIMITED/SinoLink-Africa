@@ -3,6 +3,7 @@ import { AuditService } from '../audit/audit.service';
 import { AppError } from '../common/app-error';
 import { OutboxService } from '../events/outbox.service';
 import { OrdersService, TrackingInput } from '../orders/orders.service';
+import { splitEscrow } from '../payments/ledger';
 import { PrismaService } from '../prisma/prisma.module';
 import { laneOf, partnerCovers } from './lanes';
 
@@ -81,11 +82,19 @@ export class LogisticsService {
     if (request.status !== 'OPEN') throw new AppError('REQUEST_CLOSED', 'This request is no longer open.', 409);
     const quote = request.quotes.find((q) => q.id === quoteId);
     if (!quote || quote.status !== 'SUBMITTED') throw new AppError('NOT_FOUND', 'Quote not found.', 404);
+    // The freight is paid out of the order's escrow, so it must be in the order's currency and fit inside the provider's share.
+    const order = await this.ownOrder(providerId, request.orderId);
+    if (order.status !== 'PAID' || order.releasedMinor !== 0n) throw new AppError('ORDER_INVALID_STATE', 'A carrier can be chosen only while the order is paid and not yet shipped.', 409);
+    if (quote.currency !== order.buyerCurrency) throw new AppError('CURRENCY_MISMATCH', `This order is paid in ${order.buyerCurrency}. Ask the partner to quote in ${order.buyerCurrency}.`, 409);
+    if (quote.amountMinor > splitEscrow(order.buyerTotalMinor, order.totalMinor, order.feeMinor).providerMinor) throw new AppError('FREIGHT_TOO_HIGH', 'This freight is more than your share of the order.', 409);
     return this.prisma.$transaction(async (tx) => {
       // The status in the WHERE clause makes a double tap, or two devices, assign exactly once.
       const claimed = await tx.shipmentRequest.updateMany({ where: { id: requestId, status: 'OPEN' }, data: { status: 'ASSIGNED', assignedPartnerId: quote.partnerId, assignedQuoteId: quote.id } });
       if (claimed.count !== 1) throw new AppError('REQUEST_CLOSED', 'This request is no longer open.', 409);
       await tx.shipmentQuote.update({ where: { id: quote.id }, data: { status: 'ACCEPTED' } });
+      // Reserve the freight on the order; the guard stops it landing after money has moved.
+      const reserved = await tx.order.updateMany({ where: { id: order.id, status: 'PAID', releasedMinor: 0n, freightSettledMinor: 0n }, data: { freightMinor: quote.amountMinor, freightPartnerId: quote.partnerId } });
+      if (reserved.count !== 1) throw new AppError('ORDER_CHANGED', 'This order just changed. Refresh and try again.', 409);
       await tx.shipmentQuote.updateMany({ where: { requestId, id: { not: quote.id }, status: 'SUBMITTED' }, data: { status: 'REJECTED' } });
       await this.audit.record({ actorId: providerId, action: 'SHIPMENT_PARTNER_ASSIGNED', entityType: 'ShipmentRequest', entityId: requestId, after: { quoteId, partnerId: quote.partnerId } }, tx);
       await this.outbox.enqueue('shipment.assigned', { recipientId: quote.partnerId, orderId: request.orderId }, tx);
@@ -102,12 +111,29 @@ export class LogisticsService {
     await this.prisma.$transaction(async (tx) => {
       await tx.shipmentRequest.update({ where: { id: requestId }, data: { status: 'CANCELLED' } });
       await tx.shipmentQuote.updateMany({ where: { requestId, status: { in: ['SUBMITTED', 'ACCEPTED'] } }, data: { status: 'REJECTED' } });
+      // Cancelling a carrier gives the reserved freight back to the provider's share.
+      await tx.order.updateMany({ where: { id: request.orderId, freightSettledMinor: 0n }, data: { freightMinor: 0n, freightPartnerId: null } });
       await this.audit.record({ actorId: providerId, action: 'SHIPMENT_REQUEST_CANCELLED', entityType: 'ShipmentRequest', entityId: requestId }, tx);
     });
     return { status: 'CANCELLED' };
   }
 
   // ---- Logistics partner side ----
+
+  // What this partner has earned from freight: each payout with its status and, once paid, the finance reference.
+  async earnings(partnerId: string) {
+    const rows = await this.prisma.payout.findMany({ where: { providerId: partnerId, kind: 'LOGISTICS' }, orderBy: { createdAt: 'desc' }, take: 100 });
+    const pending: Record<string, bigint> = {};
+    const paid: Record<string, bigint> = {};
+    for (const r of rows) {
+      const bucket = r.status === 'PAID' ? paid : pending;
+      bucket[r.currency] = (bucket[r.currency] ?? 0n) + r.amountMinor;
+    }
+    return {
+      pending, paid,
+      items: rows.map((r) => ({ id: r.id, orderRef: r.orderId.slice(0, 8), amountMinor: r.amountMinor, currency: r.currency, status: r.status, paidAt: r.paidAt, reference: r.reference, createdAt: r.createdAt })),
+    };
+  }
 
   // Only an active, approved logistics partner may see requests or quote (FR-LOG-04).
   private async approvedPartner(partnerId: string) {

@@ -4,7 +4,7 @@ import { api } from '../lib/api'
 import { useMoney } from '../lib/money'
 
 interface Payout {
-  id: string; orderId: string; providerId: string; providerName: string | null; amountMinor: string; currency: string
+  id: string; orderId: string; providerId: string; providerName: string | null; kind?: string; amountMinor: string; currency: string
   status: string; reference: string | null; createdAt: string; paidAt: string | null
 }
 
@@ -42,7 +42,7 @@ export default function Payments() {
           <tbody>
             {data?.items.map((p) => (
               <tr key={p.id}>
-                <td>{p.providerName ?? p.providerId.slice(0, 8)}</td>
+                <td>{p.providerName ?? p.providerId.slice(0, 8)}{p.kind === 'LOGISTICS' ? ' (logistics partner)' : ''}</td>
                 <td>{money(p.amountMinor, p.currency)}</td>
                 <td>{p.createdAt.slice(0, 10)}</td>
                 <td>

@@ -76,3 +76,30 @@ describe('EscrowService.refund', () => {
     expect(ledger).toHaveLength(0);
   });
 });
+
+describe('EscrowService.release with freight for a logistics partner', () => {
+  const withFreight = (o: any = {}) => order({ freightMinor: 2_000n, freightSettledMinor: 0n, freightPartnerId: 'l1', ...o });
+  it('pays the partner their freight from the provider share, as its own payout, and the books balance', async () => {
+    const { svc, tx, ledger } = setup();
+    await svc.release(tx, withFreight(), 'COMPLETED');
+    expect(bal(ledger, 'LOGISTICS_PAYABLE')).toBe(2_000n);
+    expect(bal(ledger, 'PROVIDER_PAYABLE')).toBe(8_000n);
+    expect(bal(ledger, 'PLATFORM_REVENUE')).toBe(300n);
+    expect(bal(ledger, 'ESCROW')).toBe(-10_300n);
+    const payouts = tx.payout.create.mock.calls.map((c: any) => c[0].data);
+    expect(payouts).toContainEqual(expect.objectContaining({ providerId: 'p1', amountMinor: 8_000n }));
+    expect(payouts).toContainEqual(expect.objectContaining({ providerId: 'l1', kind: 'LOGISTICS', amountMinor: 2_000n }));
+    expect(tx.order.updateMany.mock.calls[0][0].data).toMatchObject({ releasedMinor: 10_300n, freightSettledMinor: { increment: 2_000n } });
+  });
+  it('does not pay freight twice once it is settled', async () => {
+    const { svc, tx, ledger } = setup();
+    await svc.release(tx, withFreight({ freightSettledMinor: 2_000n }), 'COMPLETED');
+    expect(bal(ledger, 'LOGISTICS_PAYABLE')).toBe(0n);
+    expect(bal(ledger, 'PROVIDER_PAYABLE')).toBe(10_000n);
+  });
+  it('an order with no partner behaves as before', async () => {
+    const { svc, tx, ledger } = setup();
+    await svc.release(tx, order(), 'COMPLETED');
+    expect(ledger.some((l) => l.account === 'LOGISTICS_PAYABLE')).toBe(false);
+  });
+});
