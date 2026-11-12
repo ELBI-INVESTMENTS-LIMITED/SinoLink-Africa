@@ -1,6 +1,6 @@
 # SinoLinkAfrica Build Plan
 
-Derived from SLA-SRS-001 and SLA-SDD-001 (v1.0, 7 Oct 2026). Scope is Phase 1 (MVP): Android Buyer and Partner apps, NestJS API, React admin. 92 Must, 35 Should and 8 Could requirements.
+Derived from SLA-SRS-001 and SLA-SDD-001 (v1.0, 7 Oct 2026). Scope is Phase 1 (MVP): one Android app for all roles, NestJS API, React admin. 92 Must, 35 Should and 8 Could requirements.
 
 ## Where we are
 
@@ -28,7 +28,7 @@ Updated 2026-10-25. Phases 0 to 5 are built. Phase 6 (hardening and release) is 
 
 Working assumptions are in SRS Appendix D. I will proceed on these unless you say otherwise.
 
-1. OI-01: Android only. OI-02: Partner is a second flavour, with email and WebSocket fallback instead of FCM.
+1. OI-01: Android only. OI-02: one app for all roles, with email and in-app notifications instead of push (no Firebase).
 2. OI-03 and OI-04: payments are built against a stub gateway, with an internal double-entry ledger. Both release schemes (RS-1, RS-2) get built.
 3. OI-05: KYC is manual admin review behind an adapter.
 4. OI-09: the catalogue (CAT, 5 Should items) is built last, only if capacity allows.
@@ -57,7 +57,7 @@ Each phase ends in something demonstrable and green in CI.
 - Profiles, addresses, availability, public provider projection, image upload via presigned URLs, scan, re-encode.
 - KYC checklist, case and documents, compliance queue and decision API, approval gate guard (BRL-02), document-view audit.
 - Admin: user list and suspend, KYC queue and viewer, master data CRUD (categories, countries, currencies, FX rates, checklists).
-- Mobile: onboarding, profile, KYC upload (both flavours).
+- Mobile: onboarding, profile, KYC upload (one app).
 
 ### Phase 3: Request, quotation and message (FR-REQ, FR-QUO, FR-MSG)
 - Requests: drafts, up to 5 images and 3 links, routing worker, provider inbox, expiry job.

@@ -95,7 +95,7 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
                   Text(l.iAmA, style: Theme.of(context).textTheme.labelMedium),
                   const SizedBox(height: 8),
                   Wrap(spacing: 8, runSpacing: 8, children: [
-                    for (final r in rolesForApp(ref.watch(appFlavorProvider)))
+                    for (final r in Role.values)
                       Pill(label: roleLabel(l, r), selected: _role == r, onTap: () => setState(() {
                             _role = r;
                             _roleMissing = false;

@@ -4,7 +4,6 @@ import '../../core/ui_locale.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/theme/widgets.dart';
 import '../../l10n/app_localizations.dart';
-import 'auth_controller.dart';
 import 'login_screen.dart';
 import 'register_screen.dart';
 
@@ -42,9 +41,9 @@ class _WelcomeScreenState extends ConsumerState<WelcomeScreen> {
           child: Column(children: [
             Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
               Expanded(child: Align(alignment: Alignment.centerLeft, child: Image.asset('assets/images/logo.png', height: 96, semanticLabel: l.appName))),
-              // The Partner app offers English and Simplified Chinese before sign-in (design PA-01). The Buyer app is English only.
-              if (ref.watch(appFlavorProvider) == 'partner')
-                Wrap(spacing: 6, children: [
+              // English or Simplified Chinese before sign-in (design BA-01, PA-01). After sign-in the account's own role decides:
+              // Chinese stays a provider option (NFR-USA-01).
+              Wrap(spacing: 6, children: [
                   Pill(label: l.languageEnglish, selected: Localizations.localeOf(context).languageCode != 'zh', onTap: () => ref.read(uiLocaleProvider.notifier).choose(const Locale('en'))),
                   Pill(label: l.languageChinese, selected: Localizations.localeOf(context).languageCode == 'zh', onTap: () => ref.read(uiLocaleProvider.notifier).choose(const Locale('zh'))),
                 ]),

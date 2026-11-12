@@ -1,8 +1,8 @@
 # Mobile security checklist (OWASP MASVS v2, Level 1)
 
 Status of the Android apps against MASVS L1. "Done" means it is in the code and checked; "Open" means it still has to
-happen. The `android/` project exists with two flavours (Buyer and Partner), a hardened manifest and release signing
-configuration. On 2026-10-25 the debug and release builds of both flavours were built and **their merged manifests and
+happen. The `android/` project exists with a hardened manifest and release signing
+configuration. On 2026-10-25 the debug and release builds were built and **their merged manifests and
 network configuration were inspected with `aapt2`**; those results are marked "verified on the built app" below.
 What could not be checked without a device (screenshot blocking) or a signing key (a signed bundle) is marked as such.
 Re-run the verification steps at the end on each release candidate and before the penetration test.
@@ -29,7 +29,7 @@ Re-run the verification steps at the end on each release candidate and before th
 
 | Control | Status | Evidence |
 |---|---|---|
-| Accounts only reach their own app | Done | Buyer and Partner flavours refuse the other side's accounts and end the session they just opened (`lib/core/auth/flavor.dart`, `test/flavor_test.dart`) |
+| Roles decide the screens | Done | One app for all roles; the server reads the live role on every request and refuses anything outside it (BRL-04), and the app chooses its screens from the signed-in role (`role_shell.dart`, `test/shell_test.dart`) |
 | Authentication is enforced by the server | Done | Every route is deny-by-default behind a signed token and a live session check; role-by-endpoint test: `backend/src/auth/rbac-matrix.spec.ts`. The app uses the role only to choose screens (`role.dart`) |
 | Sessions can be ended | Done | Sign-out revokes the session; refresh tokens rotate with reuse detection; suspended accounts stop working on the next call |
 | Brute force is limited | Done | Lockout after repeated failures (`LOGIN_MAX_FAILURES`), per-client rate limit |

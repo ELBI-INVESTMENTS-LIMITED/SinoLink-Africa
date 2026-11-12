@@ -7,8 +7,6 @@
   "password": "密码",
   "signInFailed": "登录失败，请检查信息后重试。",
   "signInLocked": "尝试次数过多。为了您的安全，登录已暂停一段时间。您也可以重置密码。",
-  "wrongAppBuyer": "这是买家账号，请使用 SinoLink 买家应用登录。",
-  "wrongAppPartner": "这是合作伙伴账号，请使用 SinoLink 合作伙伴应用登录。",
   "tabRequests": "需求",
   "tabOrders": "订单",
   "tabMessages": "消息",

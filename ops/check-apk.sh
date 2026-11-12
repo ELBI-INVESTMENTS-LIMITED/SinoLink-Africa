@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # Checks a built Android APK against the hardening promised in docs/security/masvs-l1-checklist.md.
 #
-#   ops/check-apk.sh mobile/build/app/outputs/flutter-apk/app-buyer-release.apk release
-#   ops/check-apk.sh mobile/build/app/outputs/flutter-apk/app-buyer-debug.apk   debug
+#   ops/check-apk.sh mobile/build/app/outputs/flutter-apk/app-release.apk release
+#   ops/check-apk.sh mobile/build/app/outputs/flutter-apk/app-debug.apk debug
 #
 # It reads the merged manifest that actually ships, which is what matters: a plugin can add permissions or exported
 # components that no file in this repository mentions. Needs aapt2 from the Android SDK build-tools.
