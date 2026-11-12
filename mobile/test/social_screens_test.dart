@@ -17,7 +17,8 @@ import 'package:sinolink/l10n/app_localizations.dart';
 typedef J = Map<String, dynamic>;
 
 class _Server extends Interceptor {
-  _Server([this.status = const {}, this.messages = const [], this.block = const {}]);
+  _Server([this.status = const {}, this.messages = const [], this.block = const {}, this.review = const {}]);
+  final J review;
   final Map<String, int> status;
   final List<J> messages;
   final J block;
@@ -31,7 +32,9 @@ class _Server extends Interceptor {
         ? {'items': messages}
         : options.path.endsWith('/block') && options.method == 'GET'
             ? block
-            : <String, dynamic>{};
+            : options.path.endsWith('/review') && options.method == 'GET'
+                ? review
+                : <String, dynamic>{};
     final r = Response(requestOptions: options, statusCode: code, data: data);
     if (code >= 400) {
       handler.reject(DioException(requestOptions: options, response: r, type: DioExceptionType.badResponse));
@@ -78,7 +81,7 @@ void main() {
       await tester.tap(find.widgetWithText(FilledButton, 'Submit review'));
       await tester.pump();
       expect(find.text('Choose a star rating first.'), findsOneWidget);
-      expect(server.calls, isEmpty);
+      expect(server.calls.where((c) => c.method != 'GET'), isEmpty);
     });
 
     testWidgets('sends the stars and the comment, then closes', (tester) async {
@@ -104,6 +107,31 @@ void main() {
       await tester.tap(find.widgetWithText(FilledButton, 'Submit review'));
       await tester.pumpAndSettle();
       expect(server.to('POST', '/orders/o1/review').single.data, {'rating': 1});
+    });
+
+    testWidgets('a buyer whose order used a logistics partner can rate it too, optionally', (tester) async {
+      final server = _Server(const {}, const [], const {}, {'logistics': {'used': true, 'mine': null, 'canRate': true}});
+      await open(tester, Dio()..interceptors.add(server));
+      expect(find.text('Rate the logistics partner that delivered it (optional)'), findsOneWidget);
+      await tester.tap(find.byTooltip('5 stars'));
+      await tester.tap(find.byTooltip('Logistics: 3 stars'));
+      await tester.pump();
+      await tester.tap(find.widgetWithText(FilledButton, 'Submit review'));
+      await tester.pumpAndSettle();
+      expect(server.to('POST', '/orders/o1/review').single.data, {'rating': 5, 'logisticsRating': 3});
+    });
+
+    testWidgets('no logistics row when none was used, and the carrier rating can be skipped', (tester) async {
+      final server = _Server(const {}, const [], const {}, {'logistics': {'used': false, 'mine': null, 'canRate': false}});
+      await open(tester, Dio()..interceptors.add(server));
+      expect(find.byTooltip('Logistics: 3 stars'), findsNothing);
+      final withCarrier = _Server(const {}, const [], const {}, {'logistics': {'used': true, 'mine': null, 'canRate': true}});
+      await tester.pumpWidget(const SizedBox());
+      await open(tester, Dio()..interceptors.add(withCarrier));
+      await tester.tap(find.byTooltip('2 stars'));
+      await tester.tap(find.widgetWithText(FilledButton, 'Submit review'));
+      await tester.pumpAndSettle();
+      expect(withCarrier.to('POST', '/orders/o1/review').single.data, {'rating': 2});
     });
 
     testWidgets('a refused review keeps the screen and what was entered', (tester) async {

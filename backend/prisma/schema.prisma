@@ -847,9 +847,11 @@ model Review {
   revieweeId String
   rating     Int // 1..5
   comment    String?
+  // PARTY: the buyer and provider rating each other. LOGISTICS: the buyer rating the logistics partner (FR-LOG-07).
+  kind       String   @default("PARTY")
   createdAt  DateTime @default(now())
 
-  @@unique([orderId, reviewerId])
+  @@unique([orderId, reviewerId, kind])
   @@index([revieweeId, createdAt])
 }
 
