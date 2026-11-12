@@ -181,8 +181,11 @@ jobs:
         working-directory: mobile
     steps:
       - uses: actions/checkout@v4
+      # Pinned to the Flutter version the app is built and tested with. "stable" moves on without warning and the newer
+      # releases need Gradle 9 and deprecate material.dart; upgrading is a deliberate migration, not a surprise in CI.
       - uses: subosito/flutter-action@v2
         with:
+          flutter-version: "3.47.9"
           channel: stable
           cache: true
       - run: flutter pub get
@@ -212,6 +215,7 @@ jobs:
           java-version: "17"
       - uses: subosito/flutter-action@v2
         with:
+          flutter-version: "3.47.9"
           channel: stable
           cache: true
       - run: flutter pub get
