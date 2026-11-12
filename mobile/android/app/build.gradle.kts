@@ -26,6 +26,9 @@ android {
     }
 
     defaultConfig {
+        // One app for every role: buyers, agents, suppliers and logistics partners. The account's role chooses the screens.
+        applicationId = "africa.sinolink.app"
+        resValue("string", "app_name", "SinoLink")
         minSdk = flutter.minSdkVersion
         targetSdk = flutter.targetSdkVersion
         // Both come from pubspec.yaml: version: 1.2.3+45 means name 1.2.3, code 45.
@@ -33,25 +36,9 @@ android {
         versionName = flutter.versionName
     }
 
-    // Needed for the per-flavour app name (resValue below); recent Android Gradle Plugin versions turn it off by default.
+    // Needed for the app name (resValue above); recent Android Gradle Plugin versions turn it off by default.
     buildFeatures {
         resValues = true
-    }
-
-    // One codebase, two apps (SDD: Buyer and Partner flavours). Each is a separate listing with its own id, so a
-    // person cannot end up with the wrong app's screens. The app also refuses sign-in for the other side's accounts.
-    flavorDimensions += "role"
-    productFlavors {
-        create("buyer") {
-            dimension = "role"
-            applicationId = "africa.sinolink.buyer"
-            resValue("string", "app_name", "SinoLink")
-        }
-        create("partner") {
-            dimension = "role"
-            applicationId = "africa.sinolink.partner"
-            resValue("string", "app_name", "SinoLink Partner")
-        }
     }
 
     signingConfigs {

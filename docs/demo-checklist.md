@@ -13,15 +13,15 @@ Nothing here has been run end to end against the live server yet, so do a **dry 
 | On Render, set `DEMO_PAYMENTS` to `true` on `sinolink-api`, let it redeploy | No real payment gateway exists yet. In demo mode the payment is confirmed at once and no money moves. Set it back to `false` afterwards |
 | Open `https://sinolink-api.onrender.com/api/v1/health` a few minutes before | The free plan sleeps when idle; the first request can take a minute |
 | Charge the phone and keep it plugged in | |
-| Install both apps: **SinoLink** (buyer) and **SinoLink Partner** (logistics) | They sit side by side |
+| Install the one **SinoLink** app on the phone | Buyers and logistics partners use the same app; the role they register with decides the screens. For two roles on one phone, sign out and in again |
 
 ## Accounts
 
 | Role | App | Notes |
 |---|---|---|
 | Buyer (individual or business) | SinoLink | Real email, you read the code from it |
-| Logistics provider | SinoLink Partner | Real email |
-| **[support]** Supplier | SinoLink Partner | Already approved before the demo |
+| Logistics provider | SinoLink | Real email |
+| **[support]** Supplier | SinoLink | Already approved before the demo |
 | **[support]** Administrator | Admin site | Approves accounts and marks payouts paid |
 
 ## Set up the day before
@@ -33,12 +33,12 @@ Nothing here has been run end to end against the live server yet, so do a **dry 
 4. Settings: pick a **preferred currency** (new requests start in it). Optionally start **Verification** for the "Verified
    buyer" mark providers see.
 
-**Logistics partner (SinoLink Partner)**
+**Logistics partner (same SinoLink app)**
 1. Welcome screen: show the English / 中文 switch. Create account, choose *Logistics provider*, enter the code.
 2. Complete the profile: business name, a **contact person**, **service lanes** (for example China → Uganda, matching
    the buyer's country), **transport modes** (Sea, Air), **typical transit times**, a photo.
 3. Submit **Verification** (upload what the checklist asks for).
-4. Check: signing the buyer's account in here is refused with "This is a buyer account. Please sign in with the SinoLink buyer app."
+4. Check: after signing in, the logistics partner lands on **Requests, Jobs and Me**, and the buyer on **Home, Requests, Orders, Messages and Profile**. Same app, different screens by role.
 
 **[support]** An administrator approves the logistics partner (and the supplier). A supplier account that is *Available*
 exists. Only approved partners can quote.
@@ -66,7 +66,7 @@ accepted.
 | # | Do this | What the audience sees |
 |---|---|---|
 | 1 | **[support]** After payment the supplier asks for a carrier on the paid order | |
-| 2 | Partner app, **Requests** tab: the shipment request appears. Open it: lane, mode, packages, weight, ready date. Notice there is **no buyer name or address** yet | A partner learns who and where only after being chosen |
+| 2 | **Requests** tab: the shipment request appears. Open it: lane, mode, packages, weight, ready date. Notice there is **no buyer name or address** yet | A partner learns who and where only after being chosen |
 | 3 | **Quote**: amount in the **order's currency**, transit days, a note. Show **withdraw** | The quote is sent |
 | 4 | **[support]** The supplier accepts this quote | The freight is reserved from the supplier's share, so the buyer's total does not change |
 | 5 | **Jobs** tab: the assigned shipment now shows the delivery address. Post **tracking updates** (picked up, in transit, arrived) with a place and a note, and a waybill photo | The buyer sees each step on the order |

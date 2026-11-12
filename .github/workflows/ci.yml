@@ -220,18 +220,14 @@ jobs:
           cache: true
       - run: flutter pub get
       - run: flutter gen-l10n
-      - name: Build both flavours, debug and release
+      - name: Build the app, debug and release
         run: |
-          for flavor in buyer partner; do
-            flutter build apk --debug --flavor "$flavor"
-            flutter build apk --release --flavor "$flavor" --dart-define=API_BASE_URL=https://api.example.com/api/v1 --obfuscate --split-debug-info="build/symbols/$flavor"
-          done
+          flutter build apk --debug
+          flutter build apk --release --dart-define=API_BASE_URL=https://api.example.com/api/v1 --obfuscate --split-debug-info=build/symbols
       - name: Inspect the built apps
         run: |
-          for flavor in buyer partner; do
-            ../ops/check-apk.sh "build/app/outputs/flutter-apk/app-$flavor-release.apk" release
-            ../ops/check-apk.sh "build/app/outputs/flutter-apk/app-$flavor-debug.apk" debug
-          done
+          ../ops/check-apk.sh build/app/outputs/flutter-apk/app-release.apk release
+          ../ops/check-apk.sh build/app/outputs/flutter-apk/app-debug.apk debug
 
   secrets-scan:
     runs-on: ubuntu-latest

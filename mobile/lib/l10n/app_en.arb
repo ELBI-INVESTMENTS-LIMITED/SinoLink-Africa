@@ -7,8 +7,6 @@
   "password": "Password",
   "signInFailed": "Sign-in failed. Check your details and try again.",
   "signInLocked": "Too many attempts. For your safety sign-in is paused for a while. You can also reset your password.",
-  "wrongAppBuyer": "This is a buyer account. Please sign in with the SinoLink buyer app.",
-  "wrongAppPartner": "This is a partner account. Please sign in with the SinoLink Partner app.",
   "tabRequests": "Requests",
   "tabOrders": "Orders",
   "tabMessages": "Messages",

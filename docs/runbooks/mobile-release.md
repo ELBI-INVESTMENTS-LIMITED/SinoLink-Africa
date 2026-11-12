@@ -1,11 +1,11 @@
 # Mobile release (Android)
 
-One codebase, two apps: **SinoLink** (buyers, flavour `buyer`, id `africa.sinolink.buyer`) and **SinoLink Partner**
-(providers, flavour `partner`, id `africa.sinolink.partner`). Each has its own store listing. An account signs in only
-to its own app: the other app signs it straight back out and says where to go (`lib/core/auth/flavor.dart`).
+One app, **SinoLink** (id `africa.sinolink.app`), for everyone. The account's role (buyer, agent, supplier or logistics
+partner) chooses the screens after sign-in (`lib/features/shell/role_shell.dart`); there is no separate buyer or
+partner install.
 
-> **Status.** The Android project, flavours, hardened manifest and signing configuration are in place. Debug and
-> release **APKs of both flavours have been built** and their manifests inspected (see the MASVS checklist). A signed
+> **Status.** The Android project, hardened manifest and signing configuration are in place. Debug and
+> release **APKs have been built** and their manifests inspected (see the MASVS checklist). A signed
 > `.aab` has not been produced yet because no upload key exists; do that on the first release candidate.
 
 ## Build requirements
@@ -42,17 +42,15 @@ flutter pub get && flutter gen-l10n
 flutter test && flutter analyze
 
 # The version in pubspec.yaml (name+code) must go up for every upload: 1.2.0+15 is name 1.2.0, code 15.
-flutter build appbundle --release --flavor buyer   --dart-define=API_BASE_URL=https://api.sinolink.example/api/v1 \
-  --obfuscate --split-debug-info=build/symbols/buyer
-flutter build appbundle --release --flavor partner --dart-define=API_BASE_URL=https://api.sinolink.example/api/v1 \
-  --obfuscate --split-debug-info=build/symbols/partner
+flutter build appbundle --release --dart-define=API_BASE_URL=https://api.sinolink.example/api/v1 \
+  --obfuscate --split-debug-info=build/symbols
 ```
 
 - `API_BASE_URL` **must be https**. A release build refuses to start with anything else (`requireSecureBaseUrl`).
-- Keep `build/symbols/<flavour>` for every release (upload them to Play or your crash tool): without them stack traces
+- Keep `build/symbols` for every release (upload them to Play or your crash tool): without them stack traces
   from an obfuscated build cannot be read.
-- Output: `build/app/outputs/bundle/<flavour>Release/app-<flavour>-release.aab`.
-- Staging builds use the staging URL and the same flavours; keep a clear version-name suffix (for example `-rc1`).
+- Output: `build/app/outputs/bundle/release/app-release.aab`.
+- Staging builds use the staging URL and the same app; keep a clear version-name suffix (for example `-rc1`).
 
 ## Before every release (10 minutes)
 
@@ -61,7 +59,7 @@ Run the checks at the end of `docs/security/masvs-l1-checklist.md` on the **sign
 - `allowBackup` is false, cleartext is off, only the INTERNET permission is requested, nothing is debuggable.
 - A release build pointed at `http://` fails at start-up.
 - The KYC screen and an order screen show blank in the recent-apps view and screenshots.
-- A buyer account cannot sign in to the Partner app, and a provider cannot sign in to the buyer app.
+- A buyer, a logistics partner and a supplier each sign in to the same app and land on their own screens.
 - Sign in, request, quotation, payment screen and chat work against staging.
 
 ## Rolling out
@@ -78,6 +76,6 @@ Run the checks at the end of `docs/security/masvs-l1-checklist.md` on the **sign
 - Push notifications to a phone that is not running the app: the owner decided against Firebase and to keep everything in
   Postgres, so there is no push provider. Users get the in-app notification list (refreshed while the app is open) and
   email. Real background alerts would need a push provider and are an open decision.
-- Fonts and icons per flavour (both use the default launcher icon for now).
+- Fonts. The launcher icon is the emblem from the logo.
 - A signed bundle and the on-device checks (screenshot blocking, picking files on a low-end phone without the removed storage permissions).
 - iOS: out of scope for Phase 1.

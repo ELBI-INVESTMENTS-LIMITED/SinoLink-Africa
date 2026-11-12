@@ -25,10 +25,10 @@ class SinoLinkApp extends ConsumerWidget {
             : RoleShell(key: ValueKey(auth.role), role: auth.role!);
 
     // A provider who chose Chinese gets it everywhere; everyone else follows the device.
-    // Signed in, a provider's saved preference decides. Before that, the language chosen on the welcome screen (partner app).
+    // Signed in, a provider's saved preference decides. Before that, the language chosen on the welcome screen.
     final signedInZh = ref.watch(profileProvider).valueOrNull?['locale'] == 'zh' && (auth.role?.allowsChinese ?? false);
     final chosen = ref.watch(uiLocaleProvider);
-    final locale = auth.role != null ? (signedInZh ? const Locale('zh') : null) : (ref.watch(appFlavorProvider) == 'partner' ? chosen : null);
+    final locale = auth.role != null ? (signedInZh ? const Locale('zh') : null) : chosen;
 
     return MaterialApp(
       debugShowCheckedModeBanner: false,
