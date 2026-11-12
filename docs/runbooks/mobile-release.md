@@ -75,8 +75,9 @@ Run the checks at the end of `docs/security/masvs-l1-checklist.md` on the **sign
 
 ## Not done yet
 
-- Push notifications (Firebase): add `google-services.json` per flavour and the Firebase plugin; the API side
-  (device tokens, delivery worker) is ready. Until then Partner users rely on the in-app notification list and email.
+- Push notifications to a phone that is not running the app: the owner decided against Firebase and to keep everything in
+  Postgres, so there is no push provider. Users get the in-app notification list (refreshed while the app is open) and
+  email. Real background alerts would need a push provider and are an open decision.
 - Fonts and icons per flavour (both use the default launcher icon for now).
 - A signed bundle and the on-device checks (screenshot blocking, picking files on a low-end phone without the removed storage permissions).
 - iOS: out of scope for Phase 1.

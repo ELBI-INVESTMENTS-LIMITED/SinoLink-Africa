@@ -64,8 +64,6 @@ services:
         value: "false"
       - key: BREVO_API_KEY
         sync: false
-      - key: FIREBASE_SERVICE_ACCOUNT_JSON
-        sync: false
       - key: SMTP_HOST
         value: smtp.gmail.com
       - key: SMTP_PORT
