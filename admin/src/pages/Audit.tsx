@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { useInfiniteQuery, useMutation } from '@tanstack/react-query'
 import { api } from '../lib/api'
+import { Chip, Hero, PageHead, Stat } from '../components/ui'
 
 interface Entry { seq: string; ts: string; actorId: string | null; actorRole: string | null; action: string; entityType: string; entityId: string | null; correlationId: string | null }
 interface Page { items: Entry[]; next_cursor: string | null }
@@ -25,24 +26,32 @@ export default function Audit() {
   const verify = useMutation({ mutationFn: () => api<{ ok: boolean; brokenAt: string | null }>('/admin/audit/verify') })
   const rows = list.data?.pages.flatMap((p) => p.items) ?? []
 
+  const system = rows.filter((r) => !r.actorRole).length
+  const tone = (action: string) => (/(REFUND|RELEASE|PAID|FROZEN|SUSPEND|DEACTIVATE|REJECT|EXPIRED)/.test(action) ? 'red' : /(APPROVE|CREATED|COMPLETED)/.test(action) ? 'green' : 'blue') as 'red' | 'green' | 'blue'
+
   return (
     <>
-      <div className="head">
-        <h2>Audit trail</h2>
-        <button className="btn ghost" disabled={verify.isPending} onClick={() => verify.mutate()}>Verify integrity</button>
-      </div>
+      <PageHead
+        title="Audit trail"
+        lede="Every decision, payout and change, recorded with who did it. Entries are chained so tampering shows up."
+        actions={<button className="btn accent" disabled={verify.isPending} onClick={() => verify.mutate()}>Verify integrity</button>}
+      />
       {verify.data && (
-        <p className={verify.data.ok ? 'ok' : 'error'} role="status">
-          {verify.data.ok ? 'Hash chain intact.' : `Chain broken at record ${verify.data.brokenAt}.`}
-        </p>
+        <Hero icon={verify.data.ok ? 'check' : 'alert'} title={verify.data.ok ? 'Hash chain intact' : 'Chain broken'}>
+          {verify.data.ok ? 'Every record matches the one before it.' : `The chain breaks at record ${verify.data.brokenAt}.`}
+        </Hero>
       )}
       {verify.error && <p className="error" role="alert">{verify.error.message}</p>}
+      <div className="stats">
+        <Stat label="Entries shown" value={list.isLoading ? '—' : rows.length} hint="Newest first" icon="history" tone="blue" />
+        <Stat label="By the system" value={list.isLoading ? '—' : system} hint="No signed-in person" icon="sliders" tone="violet" />
+      </div>
       <form className="filters" onSubmit={(e) => { e.preventDefault(); setApplied({ action: action.trim(), entityType: entityType.trim() }) }} role="search">
         <input aria-label="Action" placeholder="Action, e.g. USER_STATUS_CHANGED" value={action} onChange={(e) => setAction(e.target.value)} />
         <input aria-label="Entity type" placeholder="Entity, e.g. User" value={entityType} onChange={(e) => setEntityType(e.target.value)} />
         <button className="btn">Filter</button>
       </form>
-      <section className="card">
+      <section className="card table-card">
         {list.error && <p className="error" role="alert">{list.error.message}</p>}
         <table>
           <thead><tr><th>Time</th><th>Actor</th><th>Action</th><th>Entity</th></tr></thead>
@@ -51,7 +60,7 @@ export default function Audit() {
               <tr key={r.seq}>
                 <td>{new Date(r.ts).toLocaleString()}</td>
                 <td>{r.actorRole?.replace(/_/g, ' ').toLowerCase() ?? 'system'}</td>
-                <td><code>{r.action}</code></td>
+                <td><Chip tone={tone(r.action)}>{r.action}</Chip></td>
                 <td>{r.entityType}{r.entityId ? ` · ${r.entityId.slice(0, 8)}` : ''}</td>
               </tr>
             ))}

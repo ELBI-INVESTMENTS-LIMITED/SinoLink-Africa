@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { api } from '../lib/api'
 import { useMoney } from '../lib/money'
+import { Chip, Hero, PageHead, Stat } from '../components/ui'
 
 interface Payout {
   id: string; orderId: string; providerId: string; providerName: string | null; kind?: string; amountMinor: string; currency: string
@@ -27,14 +28,28 @@ export default function Payments() {
     onSuccess: () => { setPaying(null); setReference(''); qc.invalidateQueries({ queryKey: ['payouts'] }) },
   })
 
+  const items = data?.items ?? []
+  // Totals per currency: payouts in different currencies are never added together.
+  const totals = new Map<string, bigint>()
+  for (const p of items) totals.set(p.currency, (totals.get(p.currency) ?? 0n) + BigInt(p.amountMinor))
+  const totalText = [...totals].map(([cur, minor]) => money(minor.toString(), cur)).join(' · ') || '—'
+  const logistics = items.filter((p) => p.kind === 'LOGISTICS').length
+
   return (
     <>
-      <h2>Payouts</h2>
-      <div className="actions">
-        <button className={status === 'PENDING' ? 'btn' : 'btn ghost'} onClick={() => setStatus('PENDING')}>Pending</button>
-        <button className={status === 'PAID' ? 'btn' : 'btn ghost'} onClick={() => setStatus('PAID')}>Paid</button>
+      <PageHead title="Payouts" lede="Providers and logistics partners owed money after an order completes or a dispute is settled for them." />
+      <Hero icon="wallet" title={status === 'PENDING' ? 'Waiting to be paid out' : 'Paid out'} aside={<span className="big">{totalText}</span>}>
+        {status === 'PENDING' ? 'Pay each one by bank or mobile money, then record the reference here.' : 'Each payout shows the reference it was paid with.'}
+      </Hero>
+      <div className="stats">
+        <Stat label="Payouts in this list" value={isLoading ? '—' : items.length} icon="wallet" tone="blue" />
+        <Stat label="To logistics partners" value={isLoading ? '—' : logistics} hint="Freight, paid separately" icon="box" tone="orange" />
       </div>
-      <section className="card">
+      <div className="tabs-row">
+        <button className={status === 'PENDING' ? 'chip-btn on' : 'chip-btn'} onClick={() => setStatus('PENDING')}>Pending</button>
+        <button className={status === 'PAID' ? 'chip-btn on' : 'chip-btn'} onClick={() => setStatus('PAID')}>Paid</button>
+      </div>
+      <section className="card table-card">
         {error && <p className="error" role="alert">{error.message}</p>}
         {paid.error && <p className="error" role="alert">{paid.error.message}</p>}
         <table>
@@ -42,7 +57,7 @@ export default function Payments() {
           <tbody>
             {data?.items.map((p) => (
               <tr key={p.id}>
-                <td>{p.providerName ?? p.providerId.slice(0, 8)}{p.kind === 'LOGISTICS' ? ' (logistics partner)' : ''}</td>
+                <td>{p.providerName ?? p.providerId.slice(0, 8)}{p.kind === 'LOGISTICS' ? <>{' '}<Chip tone="orange">(logistics partner)</Chip></> : ''}</td>
                 <td>{money(p.amountMinor, p.currency)}</td>
                 <td>{p.createdAt.slice(0, 10)}</td>
                 <td>
