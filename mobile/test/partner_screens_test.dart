@@ -413,8 +413,9 @@ void main() {
       final server = _Server();
       await tester.pumpWidget(_app(const SettingsScreen(role: Role.supplier), data(Dio()..interceptors.add(server))));
       await tester.pumpAndSettle();
-      expect(find.text('简体中文'), findsOneWidget);
-      await tester.tap(find.text('简体中文'));
+      await tester.tap(find.widgetWithText(DropdownButtonFormField<String>, 'Language'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('简体中文').last);
       await tester.pumpAndSettle();
       expect(server.to('PUT', '/profile').single.data, {'displayName': 'Li Wei', 'businessName': 'Shenzhen Solar Co', 'countryCode': 'CN', 'city': 'Shenzhen', 'languages': ['English', 'Chinese'], 'locale': 'zh'});
     });
@@ -450,7 +451,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('ID DOCUMENT *'), findsOneWidget);
       expect(find.text('Uploaded'), findsOneWidget);
-      expect(find.text('To do'), findsOneWidget);
+      expect(find.text('To do'), findsNothing);
       expect(find.byType(Banner12), findsOneWidget);
     });
   });

@@ -288,11 +288,7 @@ class _ListingFormScreenState extends ConsumerState<ListingFormScreen> {
             validator: (v) => (int.tryParse((v ?? '').trim()) ?? 0) < 1 ? l.required : null,
           ),
           const SizedBox(height: 8),
-          Text(l.listingAvailability, style: Theme.of(context).textTheme.labelLarge),
-          const SizedBox(height: 8),
-          Wrap(spacing: 8, children: [
-            for (final a in _availabilities) Pill(label: availabilityLabel(l, a), selected: _availability == a, onTap: locked ? () {} : () => setState(() => _availability = a)),
-          ]),
+          PickDropdown<String>(label: l.listingAvailability, value: _availability, enabled: !locked, items: [for (final a in _availabilities) (a, availabilityLabel(l, a))], onChanged: (v) => setState(() => _availability = v)),
           const SizedBox(height: 16),
           Eyebrow(l.listingTiers),
           for (final t in _tiers)

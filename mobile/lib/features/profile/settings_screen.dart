@@ -99,12 +99,12 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     return Scaffold(
       appBar: AppBar(title: Text(l.settings)),
       body: ListView(padding: const EdgeInsets.all(16), children: [
-        Eyebrow(l.language),
-        const SizedBox(height: 8),
-        Wrap(spacing: 8, runSpacing: 8, children: [
-          Pill(label: l.languageEnglish, selected: (widget.role?.allowsChinese ?? false) ? locale == 'en' : true, onTap: () => (widget.role?.allowsChinese ?? false) ? _setLocale('en') : null),
-          if (widget.role?.allowsChinese ?? false) Pill(label: l.languageChinese, selected: locale == 'zh', onTap: () => _setLocale('zh')),
-        ]),
+        PickDropdown<String>(
+          label: l.language,
+          value: (widget.role?.allowsChinese ?? false) && locale == 'zh' ? 'zh' : 'en',
+          items: [('en', l.languageEnglish), if (widget.role?.allowsChinese ?? false) ('zh', l.languageChinese)],
+          onChanged: _setLocale,
+        ),
         const SizedBox(height: 18),
         Eyebrow(l.preferredCurrency),
         const SizedBox(height: 8),

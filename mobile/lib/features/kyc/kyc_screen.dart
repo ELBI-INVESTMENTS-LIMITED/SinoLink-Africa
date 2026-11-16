@@ -154,15 +154,14 @@ class _DocTile extends StatelessWidget {
   Widget build(BuildContext context) {
     final l = AppLocalizations.of(context);
     final scan = doc?['scanStatus'] as String?;
-    final chip = doc == null ? StatusChip(l.todoChip, Tone.mute) : (scan == 'INFECTED' ? StatusChip(l.scanInfected, Tone.bad) : StatusChip(l.uploaded, Tone.ok));
+    final Widget? chip = doc == null ? null : (scan == 'INFECTED' ? StatusChip(l.scanInfected, Tone.bad) : StatusChip(l.uploaded, Tone.ok));
     return Padding(
       padding: const EdgeInsets.only(bottom: 12),
       child: PCard(
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           Row(children: [
             Expanded(child: Text(required ? '${docLabel(docType)} *' : docLabel(docType), style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 16))),
-            const SizedBox(width: 8),
-            Flexible(child: chip),
+            if (chip != null) ...[const SizedBox(width: 8), Flexible(child: chip)],
           ]),
           const SizedBox(height: 12),
           OutlinedButton(
