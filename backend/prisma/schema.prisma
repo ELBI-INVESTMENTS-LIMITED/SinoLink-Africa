@@ -411,6 +411,8 @@ model QuotationVersion {
   buyerTotalMinor BigInt
   leadTimeDays    Int
   validUntil      DateTime
+  expiryWarnedAt  DateTime?
+  expiredNotifiedAt DateTime?
   note            String?
   createdAt       DateTime  @default(now())
 

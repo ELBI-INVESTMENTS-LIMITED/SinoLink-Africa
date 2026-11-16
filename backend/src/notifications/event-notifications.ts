@@ -31,6 +31,20 @@ export const RULES: Record<string, Rule> = {
     category: 'QUOTES', recipients: buyer,
     copy: { BUYER: same('New quotation', 'A provider sent you a quotation. Compare it with the others.', '收到新报价', '有服务商向您发送了报价，可与其他报价对比。') },
   },
+  'quotation.expiring': {
+    category: 'QUOTES', recipients: both,
+    copy: {
+      BUYER: same('A quotation expires tomorrow', 'One of your quotations stops being valid within 24 hours. Decide before then, or ask for more time.', '报价明天到期', '您收到的一份报价将在24小时内失效，请尽快决定，或请对方延长有效期。'),
+      PROVIDER: same('Your quotation expires tomorrow', 'Your quotation stops being valid within 24 hours. Send a revised one if you want to keep the offer open.', '您的报价明天到期', '您的报价将在24小时内失效，如需保留报价请发送修订版。'),
+    },
+  },
+  'quotation.expired': {
+    category: 'QUOTES', recipients: both,
+    copy: {
+      BUYER: same('A quotation has expired', 'A quotation is no longer valid. Ask the provider for a new one.', '报价已过期', '一份报价已失效，请向服务商索取新报价。'),
+      PROVIDER: same('Your quotation has expired', 'Your quotation is no longer valid. Send a revised one if the buyer is still interested.', '您的报价已过期', '您的报价已失效，如买家仍有意向请发送修订版。'),
+    },
+  },
   'quotation.rejected': {
     category: 'QUOTES', recipients: provider,
     copy: { PROVIDER: same('Quotation declined', 'A buyer declined your quotation. Open it to read their comment.', '报价被拒绝', '买家拒绝了您的报价，打开查看对方的留言。') },

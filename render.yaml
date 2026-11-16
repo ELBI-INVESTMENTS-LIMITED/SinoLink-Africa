@@ -66,6 +66,11 @@ services:
         sync: false
       # "true" confirms payments at once while only the stub gateway exists, so a demo can show the whole order journey.
       # No money moves. Ignored once a real gateway is connected.
+      # Chat translation (FR-MSG-08): the address of a LibreTranslate-compatible translator. Empty means the feature is off.
+      - key: TRANSLATE_URL
+        sync: false
+      - key: TRANSLATE_API_KEY
+        sync: false
       - key: DEMO_PAYMENTS
         value: "false"
       - key: SMTP_HOST

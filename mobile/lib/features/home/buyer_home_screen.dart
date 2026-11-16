@@ -9,6 +9,7 @@ import '../notifications/notifications_repository.dart';
 import '../orders/order_detail_screen.dart';
 import '../orders/orders_repository.dart';
 import '../orders/orders_screen.dart';
+import 'landed_cost_screen.dart';
 
 export '../orders/orders_screen.dart' show orderTone;
 import '../profile/profile_repository.dart';
@@ -135,6 +136,12 @@ class BuyerHomeScreen extends ConsumerWidget {
               ),
               const Icon(Icons.arrow_forward, color: AppColors.navyDeep),
             ]),
+          ),
+          const SizedBox(height: 10),
+          OutlinedButton.icon(
+            onPressed: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => LandedCostScreen(currency: (ref.read(profileProvider).valueOrNull?['preferredCurrency'] as String?) ?? 'USD'))),
+            icon: const Icon(Icons.calculate_outlined),
+            label: Text(l.landedOpen),
           ),
           if (ref.watch(catalogueEnabledProvider).valueOrNull == true) ...[
             const SizedBox(height: 10),
