@@ -247,6 +247,16 @@ describe('OrdersService.cancel', () => {
   });
 });
 
+describe('OrdersService.cancelUnpaidDue', () => {
+  it('cancels an order left unpaid past the timeout and moves no money', async () => {
+    const old = new Date(Date.now() - 80 * 3_600_000);
+    const s = setup({ due: [base({ id: 'o1', status: 'AWAITING_PAYMENT', createdAt: old })] });
+    expect(await s.svc.cancelUnpaidDue()).toBe(1);
+    expect(s.prisma.order.findMany.mock.calls[0][0].where).toMatchObject({ status: 'AWAITING_PAYMENT' });
+    expect(s.ledger).toHaveLength(0);
+  });
+});
+
 describe('OrdersService.autoCompleteDue', () => {
   it('completes delivered orders past the window and skips ones that lose a race', async () => {
     const old = new Date(Date.now() - 8 * 86_400_000);
