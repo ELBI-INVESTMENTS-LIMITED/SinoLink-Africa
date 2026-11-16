@@ -4,6 +4,7 @@ import { IsIn, IsInt, IsOptional, IsString, IsUUID, Length, Max, Min } from 'cla
 import { JwtGuard, Roles } from '../auth/jwt.guard';
 import { Idempotent } from '../common/idempotency.interceptor';
 import { PageQuery } from '../common/pagination';
+import { TRANSLATION_TARGETS, TranslationService, TranslationTarget } from './translation.service';
 import { MAX_ATTACHMENT_BYTES, MAX_MESSAGE_CHARS, MessagingService } from './messaging.service';
 
 class OpenThreadDto {
@@ -21,6 +22,10 @@ class ReportDto {
   @IsOptional() @IsUUID() messageId?: string;
 }
 
+class TranslateDto {
+  @IsIn([...TRANSLATION_TARGETS]) target: TranslationTarget;
+}
+
 class AttachmentDto {
   @IsIn(['image/jpeg', 'image/png']) contentType: string;
   @IsInt() @Min(1) @Max(MAX_ATTACHMENT_BYTES) sizeBytes: number;
@@ -32,7 +37,7 @@ class AttachmentDto {
 @Roles('BUYER_INDIVIDUAL', 'BUYER_BUSINESS', 'AGENT', 'SUPPLIER')
 @Controller('threads')
 export class MessagingController {
-  constructor(private messaging: MessagingService) {}
+  constructor(private messaging: MessagingService, private translation: TranslationService) {}
 
   @Post()
   @HttpCode(200)
@@ -82,6 +87,13 @@ export class MessagingController {
   @HttpCode(200)
   report(@Req() req: any, @Param('id') id: string, @Body() dto: ReportDto) {
     return this.messaging.report(req.user.sub, id, dto.reason, dto.messageId);
+  }
+
+  // Machine translation of one message (FR-MSG-08); 503 TRANSLATION_UNAVAILABLE when no translator is configured.
+  @Post(':id/messages/:messageId/translate')
+  @HttpCode(200)
+  translate(@Req() req: any, @Param('id') id: string, @Param('messageId') messageId: string, @Body() dto: TranslateDto) {
+    return this.translation.translateMessage(req.user.sub, id, messageId, dto.target);
   }
 
   @Post(':id/read')

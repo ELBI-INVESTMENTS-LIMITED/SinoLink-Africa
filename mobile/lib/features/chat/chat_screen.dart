@@ -82,6 +82,19 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
     }
   }
 
+  // Machine translation of one message into the language the app is showing (FR-MSG-08); null when it is unavailable.
+  Future<String?> _translate(Json message) async {
+    final l = AppLocalizations.of(context);
+    final target = Localizations.localeOf(context).languageCode == 'zh' ? 'zh' : 'en';
+    try {
+      final r = await ref.read(dioProvider).post('/threads/${widget.threadId}/messages/${message['id']}/translate', data: {'target': target});
+      return r.data['text'] as String?;
+    } catch (_) {
+      if (mounted) _toast(l.translateFailed);
+      return null;
+    }
+  }
+
   // Reports the conversation, or one message when `message` is given (the server keeps a copy for the reviewer).
   Future<void> _report({Json? message}) async {
     final l = AppLocalizations.of(context);
@@ -207,7 +220,12 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
                       reverse: true,
                       padding: const EdgeInsets.all(12),
                       itemCount: _messages.length,
-                      itemBuilder: (_, i) => _Bubble(m: _messages[i], onReport: _messages[i]['mine'] == true ? null : () => _report(message: _messages[i])),
+                      itemBuilder: (_, i) => _Bubble(
+                        key: ValueKey(_messages[i]['id']),
+                        m: _messages[i],
+                        onReport: _messages[i]['mine'] == true ? null : () => _report(message: _messages[i]),
+                        onTranslate: _messages[i]['mine'] == true || ((_messages[i]['body'] as String?) ?? '').isEmpty ? null : () => _translate(_messages[i]),
+                      ),
                     ),
         ),
         Container(
@@ -245,19 +263,42 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
   }
 }
 
-class _Bubble extends StatelessWidget {
-  const _Bubble({required this.m, this.onReport});
+class _Bubble extends StatefulWidget {
+  const _Bubble({super.key, required this.m, this.onReport, this.onTranslate});
   final Json m;
 
   /// Long-press on the other person's message offers to report it.
   final VoidCallback? onReport;
 
+  /// Translates the other person's message; null for your own messages and for pictures without text.
+  final Future<String?> Function()? onTranslate;
+
+  @override
+  State<_Bubble> createState() => _BubbleState();
+}
+
+class _BubbleState extends State<_Bubble> {
+  String? _translated;
+  bool _busy = false;
+
+  Future<void> _translate() async {
+    setState(() => _busy = true);
+    final text = await widget.onTranslate!();
+    if (!mounted) return;
+    setState(() {
+      _translated = text;
+      _busy = false;
+    });
+  }
+
   @override
   Widget build(BuildContext context) {
+    final l = AppLocalizations.of(context);
+    final m = widget.m;
     final mine = m['mine'] == true;
     final url = m['attachmentUrl'] as String?;
     final body = m['body'] as String;
-    return GestureDetector(onLongPress: onReport, child: Align(
+    return GestureDetector(onLongPress: widget.onReport, child: Align(
       alignment: mine ? Alignment.centerRight : Alignment.centerLeft,
       child: Container(
         margin: const EdgeInsets.symmetric(vertical: 3),
@@ -272,6 +313,30 @@ class _Bubble extends StatelessWidget {
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           if (url != null) ClipRRect(borderRadius: BorderRadius.circular(8), child: Image.network(url, width: 200, fit: BoxFit.cover)),
           if (body.isNotEmpty) Padding(padding: EdgeInsets.only(top: url != null ? 6 : 0), child: Text(body, style: TextStyle(fontSize: 15, height: 1.4, color: mine ? Colors.white : AppColors.text))),
+          if (_translated != null)
+            Container(
+              margin: const EdgeInsets.only(top: 8),
+              padding: const EdgeInsets.all(10),
+              decoration: BoxDecoration(color: AppColors.infoTint, borderRadius: BorderRadius.circular(10)),
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Text(l.translatedHeader, style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: AppColors.info)),
+                const SizedBox(height: 2),
+                Text(_translated!, style: const TextStyle(fontSize: 15, height: 1.4, color: AppColors.text)),
+              ]),
+            )
+          else if (widget.onTranslate != null)
+            Align(
+              alignment: Alignment.centerLeft,
+              child: InkWell(
+                onTap: _busy ? null : _translate,
+                child: Padding(
+                  padding: const EdgeInsets.only(top: 6),
+                  child: _busy
+                      ? const SizedBox(height: 16, width: 16, child: CircularProgressIndicator(strokeWidth: 2))
+                      : Text(l.translateMessage, style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: AppColors.info)),
+                ),
+              ),
+            ),
         ]),
       ),
     ));

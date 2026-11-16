@@ -98,3 +98,5 @@ Not built or not verified, so that nobody assumes otherwise:
 - Admin UI tests and mobile widget/device tests; automated test of WebSocket delivery.
 - Penetration test, and ZAP scans against staging with provider and administrator tokens. A first authenticated ZAP scan of a local API found nothing above Low (`docs/security/dast.md`).
 - The AI assistant. The catalogue is built but off by default; see its row in Part 2 for how to switch it on.
+
+| Quotation expiry reminders (SRS 8.5): buyer and provider told 24 hours before a quotation expires and when it has | `quotations/quotation-reminders.service.ts`, migration `20261116010000_quotation_reminders`, `notifications/event-notifications.ts` | unit `quotations/quotation-reminders.service.spec.ts` |
