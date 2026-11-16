@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/money.dart';
+import '../../core/theme/app_theme.dart';
 import '../../l10n/app_localizations.dart';
 import '../profile/profile_repository.dart';
 import 'requests_repository.dart';
@@ -74,7 +75,11 @@ class QuoteComparisonScreen extends ConsumerWidget {
     Widget text(String s, {TextStyle? style, int lines = 1}) => Text(s, style: style, maxLines: lines, overflow: TextOverflow.ellipsis);
     Widget tag(String s) => Padding(
           padding: const EdgeInsets.only(top: 2),
-          child: Text(s, style: TextStyle(color: scheme.primary, fontSize: 12, fontWeight: FontWeight.w600)),
+          child: Container(
+            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+            decoration: BoxDecoration(color: AppColors.orangeTint, borderRadius: BorderRadius.circular(8)),
+            child: Text(s, style: const TextStyle(color: AppColors.orangeText, fontSize: 12, fontWeight: FontWeight.w700)),
+          ),
         );
 
     final rows = <_Row>[
@@ -89,7 +94,7 @@ class QuoteComparisonScreen extends ConsumerWidget {
       _Row(72, (l) => l.total, (c, q) {
         final low = marks.lowestTotal.contains(q['id']) && list.length > 1;
         return Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisAlignment: MainAxisAlignment.center, children: [
-          text(money(q, 'buyerTotalMinor', buyer: true), style: Theme.of(c).textTheme.titleMedium),
+          text(money(q, 'buyerTotalMinor', buyer: true), style: monoStyle(size: 17, weight: FontWeight.w700, color: low ? AppColors.primary : AppColors.text)),
           if (low) tag(l.lowestPrice),
         ]);
       }),

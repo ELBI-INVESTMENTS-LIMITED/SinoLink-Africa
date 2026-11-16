@@ -54,23 +54,31 @@ class OrderTimeline extends StatelessWidget {
     final l = AppLocalizations.of(context);
     final steps = timelineSteps(status, history);
     return PCard(
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+      padding: const EdgeInsets.fromLTRB(16, 14, 16, 8),
       child: Column(children: [
-        for (final s in steps)
-          Padding(
-            padding: const EdgeInsets.symmetric(vertical: 7),
-            child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              _Marker(s.state, bad: s.status == 'DISPUTED'),
+        for (var i = 0; i < steps.length; i++)
+          IntrinsicHeight(
+            child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+              Column(children: [
+                _Marker(steps[i].state, bad: steps[i].status == 'DISPUTED'),
+                if (i < steps.length - 1)
+                  Expanded(child: Container(width: 3, margin: const EdgeInsets.symmetric(vertical: 2), color: steps[i].state == TimelineState.done ? AppColors.primary : AppColors.border)),
+              ]),
               const SizedBox(width: 14),
               Expanded(
-                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                  Text(orderStatusLabel(l, s.status), style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600)),
-                  if (s.at != null || (s.note?.isNotEmpty ?? false))
-                    Text(
-                      [if (s.at != null) _stamp(s.at!), if (s.note?.isNotEmpty ?? false) s.note!].join(' · '),
-                      style: const TextStyle(fontSize: 14, color: AppColors.muted),
-                    ),
-                ]),
+                child: Container(
+                  margin: const EdgeInsets.only(bottom: 10),
+                  padding: steps[i].state == TimelineState.current ? const EdgeInsets.all(10) : const EdgeInsets.symmetric(vertical: 2),
+                  decoration: steps[i].state == TimelineState.current ? BoxDecoration(color: steps[i].status == 'DISPUTED' ? AppColors.errorTint : AppColors.orangeTint, borderRadius: BorderRadius.circular(12)) : null,
+                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    Text(orderStatusLabel(l, steps[i].status), style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600, color: steps[i].state == TimelineState.next ? AppColors.muted : AppColors.text)),
+                    if (steps[i].at != null || (steps[i].note?.isNotEmpty ?? false))
+                      Text(
+                        [if (steps[i].at != null) _stamp(steps[i].at!), if (steps[i].note?.isNotEmpty ?? false) steps[i].note!].join(' · '),
+                        style: const TextStyle(fontSize: 14, color: AppColors.muted),
+                      ),
+                  ]),
+                ),
               ),
             ]),
           ),
@@ -97,7 +105,7 @@ class _Marker extends StatelessWidget {
         TimelineState.current => Container(
             width: 24,
             height: 24,
-            decoration: BoxDecoration(color: bad ? AppColors.errorTint : AppColors.infoTint, shape: BoxShape.circle, border: Border.all(color: bad ? AppColors.error : AppColors.info, width: 3)),
+            decoration: BoxDecoration(color: bad ? AppColors.errorTint : Colors.white, shape: BoxShape.circle, border: Border.all(color: bad ? AppColors.error : AppColors.orange, width: 4)),
           ),
         TimelineState.next => Container(width: 24, height: 24, decoration: BoxDecoration(shape: BoxShape.circle, border: Border.all(color: const Color(0xFFA9B6B0), width: 2))),
       };

@@ -69,6 +69,43 @@ class PCard extends StatelessWidget {
   }
 }
 
+/// Deep navy panel for the figures and promises that matter most (escrow, totals, payouts).
+class NavyCard extends StatelessWidget {
+  const NavyCard({super.key, required this.child, this.padding = const EdgeInsets.all(18), this.onTap});
+  final Widget child;
+  final EdgeInsets padding;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) => Container(
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(18),
+          gradient: const LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight, colors: [AppColors.navy, AppColors.navyDeep]),
+        ),
+        child: Material(
+          type: MaterialType.transparency,
+          child: InkWell(borderRadius: BorderRadius.circular(18), onTap: onTap, child: Padding(padding: padding, child: child)),
+        ),
+      );
+}
+
+/// A rounded coloured tile holding one icon, used to give lists and grids a colour of their own.
+class IconTile extends StatelessWidget {
+  const IconTile(this.icon, {super.key, this.bg = AppColors.tint, this.fg = AppColors.primary, this.size = 44});
+  final IconData icon;
+  final Color bg;
+  final Color fg;
+  final double size;
+
+  @override
+  Widget build(BuildContext context) => Container(
+        width: size,
+        height: size,
+        decoration: BoxDecoration(color: bg, borderRadius: BorderRadius.circular(size * 0.3)),
+        child: Icon(icon, color: fg, size: size * 0.5),
+      );
+}
+
 enum Tone { ok, info, warn, bad, mute }
 
 /// Status as colour, dot and label together, never colour alone.
