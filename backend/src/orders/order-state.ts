@@ -37,6 +37,7 @@ const ALLOWED: Partial<Record<OrderAction, OrderActor[]>> = {
 export const actorMay = (actor: OrderActor, action: OrderAction) => ALLOWED[action]?.includes(actor) ?? false;
 
 export const DEFAULT_AUTO_COMPLETE_DAYS = 7;
+export const DEFAULT_UNPAID_TIMEOUT_HOURS = 72;
 
 // A delivered order the buyer has not confirmed completes by itself after the window (FR-ORD auto-complete).
 export function dueForAutoComplete(deliveredAt: Date, now: Date, days = DEFAULT_AUTO_COMPLETE_DAYS): boolean {

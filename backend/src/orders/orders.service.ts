@@ -14,7 +14,7 @@ import { displayRating } from '../reviews/reputation';
 import { ScannerAdapter, StorageAdapter } from '../storage/storage.module';
 import { buildReceipt, renderReceipt } from './receipt';
 import { buyerSummary, providerSummary } from './order-summary';
-import { actorMay, canTransition, DEFAULT_AUTO_COMPLETE_DAYS, dueForAutoComplete, nextOrderStatus, OrderAction, OrderActor, OrderStatus } from './order-state';
+import { actorMay, canTransition, DEFAULT_AUTO_COMPLETE_DAYS, DEFAULT_UNPAID_TIMEOUT_HOURS, dueForAutoComplete, nextOrderStatus, OrderAction, OrderActor, OrderStatus } from './order-state';
 import { transitionOrder } from './order-transition';
 import { canAdvance, ShipmentMode, TrackingStatus, validDates } from './shipment-state';
 
@@ -338,6 +338,28 @@ export class OrdersService {
     const pb = payBack as { ref: string; amount: bigint } | null;
     if (pb) await this.payments.payBack(pb.ref, pb.amount);
     return out;
+  }
+
+  // Unpaid-order timeout (SRS 8.5): an order the buyer never paid is cancelled after the configured hours. Nothing is held
+  // in escrow for it, so no money moves; both sides are told through the usual cancellation event.
+  async cancelUnpaidDue(now = new Date()): Promise<number> {
+    const { hours } = await this.config.get<{ hours: number }>('order.unpaidTimeoutHours', { hours: DEFAULT_UNPAID_TIMEOUT_HOURS });
+    const cutoff = new Date(now.getTime() - hours * 3_600_000);
+    const due = await this.prisma.order.findMany({ where: { status: 'AWAITING_PAYMENT', createdAt: { lte: cutoff } }, take: 100 });
+    let n = 0;
+    for (const o of due) {
+      try {
+        await this.prisma.$transaction(async (tx) => {
+          const status = await transitionOrder(tx, o, 'CANCEL', null, {}, 'unpaid after ' + hours + ' hours');
+          await this.audit.record({ actorId: null, action: 'ORDER_CANCELLED', entityType: 'Order', entityId: o.id, after: { status, reason: 'unpaid timeout' } }, tx);
+          await this.outbox.enqueue('order.cancelled', { orderId: o.id, buyerId: o.buyerId, providerId: o.providerId, status }, tx);
+        });
+        n++;
+      } catch (e) {
+        if (!(e instanceof AppError)) throw e; // paid or cancelled in the meantime: leave it
+      }
+    }
+    return n;
   }
 
   // Auto-complete job (FR-ORD): delivered orders the buyer never confirmed complete after the window.

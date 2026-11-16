@@ -13,7 +13,10 @@ export class OrderJobs implements OnModuleInit, OnModuleDestroy {
 
   onModuleInit() {
     if (process.env.NODE_ENV === 'test' || process.env.OUTBOX_RELAY === 'off') return;
-    this.timer = setInterval(() => void this.orders.autoCompleteDue().catch((e) => this.log.error(e)), INTERVAL_MS);
+    this.timer = setInterval(() => {
+      void this.orders.autoCompleteDue().catch((e) => this.log.error(e));
+      void this.orders.cancelUnpaidDue().catch((e) => this.log.error(e));
+    }, INTERVAL_MS);
   }
 
   onModuleDestroy() {
