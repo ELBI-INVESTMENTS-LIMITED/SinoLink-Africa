@@ -94,7 +94,7 @@ class StatusChip extends StatelessWidget {
       child: Row(mainAxisSize: MainAxisSize.min, children: [
         Container(width: 8, height: 8, decoration: BoxDecoration(color: dot, shape: BoxShape.circle)),
         const SizedBox(width: 7),
-        Flexible(child: Text(label, style: TextStyle(color: fg, fontSize: 13, fontWeight: FontWeight.w600, fontFamily: 'InstrumentSans'), overflow: TextOverflow.ellipsis)),
+        Flexible(child: Text(label, style: TextStyle(color: fg, fontSize: 13, fontWeight: FontWeight.w600, fontFamily: 'Inter'), overflow: TextOverflow.ellipsis)),
       ]),
     );
   }
@@ -112,7 +112,7 @@ class Banner12 extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
       decoration: BoxDecoration(color: bg, borderRadius: BorderRadius.circular(12)),
-      child: Text(text, style: TextStyle(color: fg, fontSize: 14, fontWeight: FontWeight.w600, fontFamily: 'InstrumentSans')),
+      child: Text(text, style: TextStyle(color: fg, fontSize: 14, fontWeight: FontWeight.w600, fontFamily: 'Inter')),
     );
   }
 }
@@ -207,7 +207,7 @@ class Pill extends StatelessWidget {
                 child: Row(mainAxisSize: MainAxisSize.min, children: [
                   if (selected) ...[const Icon(Icons.check, size: 18, color: AppColors.primaryDark), const SizedBox(width: 6)],
                   // Flexible: a long label (or a large text size) wraps inside the pill instead of overflowing it.
-                  Flexible(child: Padding(padding: const EdgeInsets.symmetric(vertical: 10), child: Text(label, style: TextStyle(fontSize: 15, fontWeight: selected ? FontWeight.w600 : FontWeight.w500, color: selected ? AppColors.primaryDark : AppColors.text, fontFamily: 'InstrumentSans')))),
+                  Flexible(child: Padding(padding: const EdgeInsets.symmetric(vertical: 10), child: Text(label, style: TextStyle(fontSize: 15, fontWeight: selected ? FontWeight.w600 : FontWeight.w500, color: selected ? AppColors.primaryDark : AppColors.text, fontFamily: 'Inter')))),
                 ]),
               ),
             ),

@@ -27,8 +27,8 @@ class AppColors {
   static const onDarkMuted = Color(0xFFBFD9D0);
 }
 
-const _display = 'BricolageGrotesque';
-const _text = 'InstrumentSans';
+const _display = 'Inter';
+const _text = 'Inter';
 const monoFamily = 'JetBrainsMono';
 
 /// Headings use the display face, which is a variable font: the weight is set explicitly on both the style and the axis.
