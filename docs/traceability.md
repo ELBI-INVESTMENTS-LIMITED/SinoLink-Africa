@@ -35,7 +35,7 @@ Test names: `unit` = Jest in `backend/src/**/*.spec.ts`, `e2e` = `backend/test/e
 | FR-KYC-04 | Reviewer decision with mandatory reason | `admin/kyc-admin.service.ts` | unit `admin.service.spec.ts` |
 | FR-KYC-05 | Providers act only once approved | `kyc/kyc-approved.guard.ts` | e2e `01` (unverified supplier hidden, quotation needs approval) |
 | FR-KYC-07 | Every document view is audited | `admin/kyc-admin.service.ts` | unit `admin.service.spec.ts` |
-| FR-KYC-08 | Approval lapses on document expiry | `kyc/kyc-state.ts` (state rule only) | unit `kyc-state.spec.ts`; the expiry job itself is **not built** |
+| FR-KYC-08 | Approval lapses on document expiry | `kyc/kyc-state.ts`, `kyc/kyc-expiry.service.ts` (checked every 6 hours: notice 30 days before, approval lapses on the date), migration `20261116000000_kyc_expiry_warning` | unit `kyc-state.spec.ts`, `kyc/kyc-expiry.service.spec.ts` |
 | FR-KYC-09 | Lighter verification for buyers | referenced only | **not built** |
 | BRL-02 | No provider activity before approval | `kyc/kyc-approved.guard.ts`, `requests/routing.service.ts` | e2e `01`; unit `requests.service.spec.ts` (routing) |
 | BRL-04 | The server decides permissions, the client only chooses screens | `mobile/lib/core/auth/role.dart`, server guards | unit `rbac-matrix.spec.ts`; mobile `role_test.dart` |

@@ -168,6 +168,7 @@ model KycDocument {
   checksum   String
   scanStatus String    @default("PENDING") // PENDING | CLEAN | INFECTED
   expiryDate DateTime?
+  expiryWarnedAt DateTime?
   uploadedAt DateTime  @default(now())
 
   @@index([caseId])

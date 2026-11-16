@@ -143,6 +143,20 @@ export const RULES: Record<string, Rule> = {
       BUYER: same('More information needed', 'We need a few more documents to finish verifying you. Open Verification in your account.', '需要补充资料', '我们需要您补充一些文件才能完成认证，请在账户中打开“认证”。'),
     },
   },
+  'kyc.expiring': {
+    category: 'ACCOUNT', recipients: kycAudience,
+    copy: {
+      USER: same('A document expires soon', 'One of your verification documents runs out within 30 days. Open Verification and send a new one to stay approved.', '文件即将到期', '您的一份认证文件将在30天内到期，请打开“认证”上传新文件以保持认证状态。'),
+      BUYER: same('A document expires soon', 'One of your verification documents runs out within 30 days. Open Verification to send a new one and keep your verified mark.', '文件即将到期', '您的一份认证文件将在30天内到期，请打开“认证”上传新文件以保留认证标记。'),
+    },
+  },
+  'kyc.expired': {
+    category: 'ACCOUNT', recipients: kycAudience,
+    copy: {
+      USER: same('Verification expired', 'A document has expired, so your approval has lapsed. Open Verification and send a new document.', '认证已过期', '有文件已过期，您的认证已失效，请打开“认证”上传新文件。'),
+      BUYER: same('Verification expired', 'A document has expired, so your verified mark is off. Open Verification to send a new one.', '认证已过期', '有文件已过期，您的认证标记已取消，请打开“认证”上传新文件。'),
+    },
+  },
   'listing.approved': {
     category: 'ACCOUNT', recipients: user,
     copy: { USER: same('Listing published', 'Buyers can now find your listing in the catalogue.', '商品已上架', '买家现在可以在目录中找到您的商品了。') },
