@@ -100,7 +100,7 @@ export default function Topbar({ title }: { title: string }) {
   const { role } = useAuth()
   return (
     <header className="topbar">
-      <p className="crumb">Console <span aria-hidden="true">/</span> <strong>{title}</strong></p>
+      <p className="crumb"><strong>{title}</strong></p>
       <div className="topbar-actions">
         <Notifications />
         {role === 'ADMIN_SUPER' ? (

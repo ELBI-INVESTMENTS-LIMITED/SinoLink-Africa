@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react'
 
-// Small shared pieces for the console: line icons, a statistic card, a navy highlight panel and a coloured chip.
+// Small shared pieces for the admin site: line icons, a statistic card, a navy highlight panel and a coloured chip.
 // Colours come from the approved admin screens (navy, orange, tinted blues) and live in index.css.
 
 const PATHS: Record<string, ReactNode> = {

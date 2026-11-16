@@ -186,7 +186,7 @@ summary { cursor: pointer; color: var(--primary); }
 .link:hover { color: var(--primary-dark); }
 .ok-note { background: var(--primary-tint); color: var(--primary-dark); border-radius: 8px; padding: 10px 12px; font-size: 14px; margin: 0 0 16px; }
 
-/* ---- Console top bar ---- */
+/* ---- Top bar ---- */
 .content { display: flex; flex-direction: column; min-width: 0; }
 .topbar {
   position: sticky; top: 0; z-index: 20; display: flex; align-items: center; justify-content: space-between; gap: 16px;
@@ -237,8 +237,8 @@ summary { cursor: pointer; color: var(--primary); }
 .stack { display: grid; gap: 12px; margin-top: 16px; }
 blockquote { margin: 8px 0; padding: 8px 12px; border-left: 3px solid var(--amber); background: var(--surface); color: var(--text-2); }
 
-/* ---- Console look: navy, orange and tinted panels (approved admin screens) ---- */
-.sidebar .vault { margin: -12px 4px 14px; font-size: 11px; font-weight: 700; letter-spacing: 1.4px; text-transform: uppercase; color: var(--orange-text); }
+/* ---- Admin look: navy, orange and tinted panels (approved admin screens) ---- */
+.sidebar .vault { margin: 0; font-size: 11px; font-weight: 700; letter-spacing: 1.4px; text-transform: uppercase; color: var(--orange-text); }
 .sidebar a { display: flex; align-items: center; gap: 10px; font-weight: 500; }
 .sidebar a.active { background: var(--primary); color: #fff; box-shadow: none; }
 .sidebar a:hover:not(.active) { background: var(--primary-tint); }
