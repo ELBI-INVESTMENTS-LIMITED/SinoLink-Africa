@@ -117,6 +117,12 @@ class _KycScreenState extends ConsumerState<KycScreen> {
   }
 }
 
+/// "business_registration" as "Business registration": checklist names come from the server as codes.
+String docLabel(String code) {
+  final t = code.replaceAll('_', ' ').trim();
+  return t.isEmpty ? code : t[0].toUpperCase() + t.substring(1);
+}
+
 /// How the verification status reads at a glance: approved is good, waiting is neutral news, anything the provider must act on stands out.
 Tone statusTone(String s) => switch (s) {
       'APPROVED' => Tone.ok,
@@ -154,7 +160,7 @@ class _DocTile extends StatelessWidget {
       child: PCard(
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           Row(children: [
-            Expanded(child: Text(required ? '$docType *' : docType, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 16))),
+            Expanded(child: Text(required ? '${docLabel(docType)} *' : docLabel(docType), style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 16))),
             const SizedBox(width: 8),
             Flexible(child: chip),
           ]),

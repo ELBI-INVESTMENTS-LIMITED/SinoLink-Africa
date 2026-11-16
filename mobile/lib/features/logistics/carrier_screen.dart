@@ -127,11 +127,7 @@ class _CarrierScreenState extends ConsumerState<CarrierScreen> {
                     ),
                     const SizedBox(height: 12),
                   ],
-                  Text(l.shipmentTransport, style: Theme.of(context).textTheme.labelMedium),
-                  const SizedBox(height: 6),
-                  Wrap(spacing: 8, children: [
-                    for (final m in const ['AIR', 'SEA', 'ROAD']) Pill(label: shipmentModeLabel(l, m), selected: _mode == m, onTap: () => setState(() => _mode = _mode == m ? null : m)),
-                  ]),
+                  PickDropdown<String>(label: l.shipmentTransport, value: _mode, items: [for (final m in const ['AIR', 'SEA', 'ROAD']) (m, shipmentModeLabel(l, m))], onChanged: (v) => setState(() => _mode = v)),
                   TextFormField(controller: _packages, keyboardType: TextInputType.number, decoration: InputDecoration(labelText: l.shipmentPackages)),
                   TextFormField(controller: _weight, keyboardType: const TextInputType.numberWithOptions(decimal: true), decoration: InputDecoration(labelText: l.shipmentWeight)),
                   TextFormField(controller: _volume, keyboardType: const TextInputType.numberWithOptions(decimal: true), decoration: InputDecoration(labelText: l.shipmentVolume)),

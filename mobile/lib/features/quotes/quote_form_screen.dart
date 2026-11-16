@@ -132,11 +132,7 @@ class _QuoteFormScreenState extends ConsumerState<QuoteFormScreen> {
           const SizedBox(height: 4),
           Text(l.quoteBuilderIntro, style: const TextStyle(fontSize: 14, color: AppColors.muted, height: 1.4)),
           const SizedBox(height: 16),
-          Text(l.currency, style: Theme.of(context).textTheme.labelMedium),
-          const SizedBox(height: 8),
-          Wrap(spacing: 8, runSpacing: 8, children: [
-            for (final c in currencies) Pill(label: '${c['code']}', selected: _currency == c['code'], onTap: () => setState(() => _currency = c['code'] as String)),
-          ]),
+          PickDropdown<String>(label: l.currency, value: _currency, items: [for (final c in currencies) (c['code'] as String, currencyLabel(c))], onChanged: (v) => setState(() => _currency = v)),
           const SizedBox(height: 14),
           LabeledField(label: l.itemsCost, controller: _item, keyboardType: const TextInputType.numberWithOptions(decimal: true), validator: (v) => amount(v) ?? (parseMajor(v!, exp) == '0' ? l.required : null)),
           const SizedBox(height: 14),

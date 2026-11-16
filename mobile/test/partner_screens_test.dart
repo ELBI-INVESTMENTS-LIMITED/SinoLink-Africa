@@ -448,7 +448,7 @@ void main() {
             ]),
       ]));
       await tester.pumpAndSettle();
-      expect(find.text('ID_DOCUMENT *'), findsOneWidget);
+      expect(find.text('ID DOCUMENT *'), findsOneWidget);
       expect(find.text('Uploaded'), findsOneWidget);
       expect(find.text('To do'), findsOneWidget);
       expect(find.byType(Banner12), findsOneWidget);

@@ -252,3 +252,69 @@ class Pill extends StatelessWidget {
         ),
       );
 }
+
+/// One choice from a list, shown as a dropdown (currencies, transport mode).
+class PickDropdown<T> extends StatelessWidget {
+  const PickDropdown({super.key, required this.label, required this.value, required this.items, required this.onChanged, this.enabled = true});
+  final String label;
+  final T? value;
+  final List<(T, String)> items;
+  final ValueChanged<T>? onChanged;
+  final bool enabled;
+
+  @override
+  Widget build(BuildContext context) => DropdownButtonFormField<T>(
+        key: ValueKey('${label}_$value'),
+        initialValue: items.any((i) => i.$1 == value) ? value : null,
+        isExpanded: true,
+        decoration: InputDecoration(labelText: label),
+        items: [for (final (v, text) in items) DropdownMenuItem<T>(value: v, child: Text(text, overflow: TextOverflow.ellipsis))],
+        onChanged: enabled && onChanged != null ? (v) => v == null ? null : onChanged!(v) : null,
+      );
+}
+
+/// Several choices from a list: tapping the field opens a checklist, and the field shows what is chosen.
+class PickMulti<T> extends StatelessWidget {
+  const PickMulti({super.key, required this.label, required this.values, required this.items, required this.onChanged, required this.doneLabel});
+  final String label;
+  final Set<T> values;
+  final List<(T, String)> items;
+  final ValueChanged<Set<T>> onChanged;
+  final String doneLabel;
+
+  @override
+  Widget build(BuildContext context) {
+    final chosen = [for (final (v, text) in items) if (values.contains(v)) text];
+    return InkWell(
+      borderRadius: BorderRadius.circular(12),
+      onTap: () async {
+        final picked = Set<T>.of(values);
+        final done = await showDialog<bool>(
+          context: context,
+          builder: (d) => StatefulBuilder(
+            builder: (d, setD) => AlertDialog(
+              title: Text(label),
+              content: Column(mainAxisSize: MainAxisSize.min, children: [
+                for (final (v, text) in items)
+                  CheckboxListTile(
+                    value: picked.contains(v),
+                    title: Text(text),
+                    onChanged: (on) => setD(() => on == true ? picked.add(v) : picked.remove(v)),
+                  ),
+              ]),
+              actions: [FilledButton(onPressed: () => Navigator.pop(d, true), child: Text(doneLabel))],
+            ),
+          ),
+        );
+        if (done == true) onChanged(picked);
+      },
+      child: InputDecorator(
+        decoration: InputDecoration(labelText: label, suffixIcon: const Icon(Icons.arrow_drop_down)),
+        child: Text(chosen.isEmpty ? ' ' : chosen.join(', ')),
+      ),
+    );
+  }
+}
+
+/// "USD - US dollar" when the currency has a name, otherwise just the code.
+String currencyLabel(Map<String, dynamic> c) => c['name'] is String && (c['name'] as String).isNotEmpty ? '${c['code']} - ${c['name']}' : '${c['code']}';

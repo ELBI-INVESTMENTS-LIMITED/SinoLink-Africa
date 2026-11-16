@@ -291,8 +291,10 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('China'), findsOneWidget);
       expect(find.text('Kenya'), findsOneWidget);
-      await tester.tap(find.text('Sea'));
-      await tester.pump();
+      await tester.tap(find.widgetWithText(DropdownButtonFormField<String>, 'Transport'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Sea').last);
+      await tester.pumpAndSettle();
       await tester.enterText(find.widgetWithText(TextFormField, 'Packages'), '3');
       await tester.tap(find.widgetWithText(FilledButton, 'Post request'));
       await tester.pumpAndSettle();
@@ -352,9 +354,13 @@ void main() {
       await tester.pumpWidget(_app(const ProfileScreen(role: Role.logistics), [..._base(Dio()..interceptors.add(server)), profileProvider.overrideWith((ref) async => _profile())]));
       await tester.pumpAndSettle();
       expect(find.text('China → Kenya'), findsOneWidget);
-      await tester.ensureVisible(find.text('Air'));
+      await tester.ensureVisible(find.text('How you move goods'));
+      await tester.tap(find.text('How you move goods'));
+      await tester.pumpAndSettle();
       await tester.tap(find.text('Air'));
       await tester.pump();
+      await tester.tap(find.widgetWithText(FilledButton, 'Confirm'));
+      await tester.pumpAndSettle();
       await tester.ensureVisible(find.widgetWithText(FilledButton, 'Save'));
       await tester.tap(find.widgetWithText(FilledButton, 'Save'));
       await tester.pumpAndSettle();

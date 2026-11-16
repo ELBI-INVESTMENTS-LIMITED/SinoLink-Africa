@@ -278,11 +278,7 @@ class _ListingFormScreenState extends ConsumerState<ListingFormScreen> {
               Pill(label: c['nameEn'] as String, selected: _categoryId == c['id'], onTap: locked ? () {} : () => setState(() => _categoryId = _categoryId == c['id'] ? null : c['id'] as String)),
           ]),
           const SizedBox(height: 16),
-          Text(l.listingCurrency, style: Theme.of(context).textTheme.labelLarge),
-          const SizedBox(height: 8),
-          Wrap(spacing: 8, children: [
-            for (final c in currencies) Pill(label: '${c['code']}', selected: _currency == c['code'], onTap: locked ? () {} : () => setState(() => _currency = c['code'] as String)),
-          ]),
+          PickDropdown<String>(label: l.listingCurrency, value: _currency, enabled: !locked, items: [for (final c in currencies) (c['code'] as String, currencyLabel(c))], onChanged: (v) => setState(() => _currency = v)),
           const SizedBox(height: 8),
           TextFormField(
             controller: _moq,

@@ -382,14 +382,15 @@ class _RequestWizardScreenState extends ConsumerState<RequestWizardScreen> {
           const SizedBox(height: 8),
           LabeledField(label: l.quantity, controller: _qty, keyboardType: TextInputType.number, validator: (v) => (int.tryParse((v ?? '').trim()) ?? 0) < 1 ? l.required : null),
           const SizedBox(height: 14),
-          Text(l.currency, style: Theme.of(context).textTheme.labelMedium),
-          const SizedBox(height: 8),
-          Wrap(spacing: 8, runSpacing: 8, children: [
-            for (final c in currencies) Pill(label: '${c['code']}', selected: _currency == c['code'], onTap: () => setState(() {
-                  _currency = c['code'] as String;
-                  _choiceMissing = false;
-                })),
-          ]),
+          PickDropdown<String>(
+            label: l.currency,
+            value: _currency,
+            items: [for (final c in currencies) (c['code'] as String, currencyLabel(c))],
+            onChanged: (v) => setState(() {
+              _currency = v;
+              _choiceMissing = false;
+            }),
+          ),
           if (_choiceMissing && _currency == null) _error(l.chooseCurrency),
           const SizedBox(height: 14),
           LabeledField(label: l.targetBudget, controller: _budget, keyboardType: const TextInputType.numberWithOptions(decimal: true)),
