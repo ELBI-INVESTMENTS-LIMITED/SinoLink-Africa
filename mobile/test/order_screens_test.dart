@@ -201,6 +201,18 @@ void main() {
       expect(server.to('POST', '/orders/o1/pay').single.data, {'addressId': 'a2', 'method': 'MTN_MOMO', 'phone': '+256700000000'});
     });
 
+    testWidgets('a bank card or bank transfer needs no phone number and is finished on the hosted page', (tester) async {
+      final server = _Server();
+      await _showOrder(tester, _order('AWAITING_PAYMENT'), dio: Dio()..interceptors.add(server), addresses: [home]);
+      await tester.tap(find.text('Bank card'));
+      await tester.pump();
+      expect(find.widgetWithText(TextField, 'Mobile Money number'), findsNothing);
+      expect(find.textContaining('secure payment page'), findsOneWidget);
+      await tester.tap(find.widgetWithText(FilledButton, 'Pay now · KES 12,875.00'));
+      await tester.pumpAndSettle();
+      expect(server.to('POST', '/orders/o1/pay').single.data, {'addressId': 'a1', 'method': 'CARD'});
+    });
+
     testWidgets('paying uses the default address when none was chosen', (tester) async {
       final server = _Server();
       await _showOrder(tester, _order('AWAITING_PAYMENT'), dio: Dio()..interceptors.add(server), addresses: [office, home]);

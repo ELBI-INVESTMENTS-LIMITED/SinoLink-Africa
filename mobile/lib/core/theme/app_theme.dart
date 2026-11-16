@@ -25,6 +25,17 @@ class AppColors {
   static const infoTint = Color(0xFFE3EEF9);
   static const infoText = Color(0xFF123F6E);
   static const onDarkMuted = Color(0xFFBFD9D0);
+  // Navy and orange from the approved screens: hero cards, money, and the one big action.
+  static const navy = Color(0xFF0F294A);
+  static const navyDeep = Color(0xFF00142F);
+  static const onNavyMuted = Color(0xFFB0C8F1);
+  static const orange = Color(0xFFFE932C);
+  static const orangeText = Color(0xFF904D00);
+  static const orangeTint = Color(0xFFFFE8D1);
+  static const violetTint = Color(0xFFEDE7FB);
+  static const violet = Color(0xFF5B3FB5);
+  static const roseTint = Color(0xFFFCE4EC);
+  static const rose = Color(0xFFC2185B);
 }
 
 const _display = 'Inter';

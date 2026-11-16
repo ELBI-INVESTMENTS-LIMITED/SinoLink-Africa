@@ -72,15 +72,15 @@ class BuyerHomeScreen extends ConsumerWidget {
     return Column(children: [
       Container(
         width: double.infinity,
-        color: AppColors.dark,
-        padding: EdgeInsets.fromLTRB(20, MediaQuery.paddingOf(context).top + 18, 12, 24),
+        color: Colors.white,
+        padding: EdgeInsets.fromLTRB(20, MediaQuery.paddingOf(context).top + 14, 12, 16),
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           Row(children: [
             Expanded(
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                if (name.isNotEmpty) Text(l.homeGreeting(name), style: const TextStyle(fontSize: 14, color: AppColors.onDarkMuted)),
+                if (name.isNotEmpty) Text(l.homeGreeting(name), style: const TextStyle(fontSize: 15, color: AppColors.muted)),
                 const SizedBox(height: 2),
-                Text(l.homeQuestion, style: displayStyle(26, color: Colors.white)),
+                Text(l.homeQuestion, style: displayStyle(24)),
               ]),
             ),
             IconButton(
@@ -88,29 +88,58 @@ class BuyerHomeScreen extends ConsumerWidget {
               onPressed: onOpenNotifications,
               icon: Badge(
                 isLabelVisible: unread > 0,
-                backgroundColor: AppColors.amber,
+                backgroundColor: AppColors.orange,
                 textColor: AppColors.text,
                 label: Text(unread > 99 ? '99+' : '$unread'),
-                child: const Icon(Icons.notifications_outlined, color: Colors.white, size: 26),
+                child: const Icon(Icons.notifications_outlined, color: AppColors.navy, size: 28),
               ),
             ),
           ]),
-          const SizedBox(height: 18),
-          FilledButton.icon(
+          const SizedBox(height: 14),
+          NavyCard(
+            padding: const EdgeInsets.all(14),
+            child: Row(children: [
+              const IconTile(Icons.verified_user_outlined, bg: Color(0x33FFFFFF), fg: Colors.white, size: 42),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Text(l.homeEscrowTitle, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w700, fontSize: 16)),
+                  const SizedBox(height: 2),
+                  Text(l.homeEscrowBody, style: const TextStyle(color: AppColors.onNavyMuted, fontSize: 13.5, height: 1.35)),
+                ]),
+              ),
+            ]),
+          ),
+          const SizedBox(height: 12),
+          FilledButton(
             onPressed: () async {
               final submitted = await Navigator.of(context).push<bool>(MaterialPageRoute(builder: (_) => const RequestWizardScreen()));
               ref.invalidate(myRequestsProvider);
               if (submitted == true) onRequestSubmitted();
             },
-            style: FilledButton.styleFrom(backgroundColor: AppColors.amber, foregroundColor: AppColors.text, textStyle: const TextStyle(fontSize: 17, fontWeight: FontWeight.w600)),
-            icon: const Icon(Icons.add, size: 22),
-            label: Text(l.newRequest),
+            style: FilledButton.styleFrom(
+              backgroundColor: AppColors.orange,
+              foregroundColor: AppColors.navyDeep,
+              minimumSize: const Size.fromHeight(70),
+              padding: const EdgeInsets.all(14),
+              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
+            ),
+            child: Row(children: [
+              const IconTile(Icons.add, bg: Colors.white, fg: AppColors.orangeText, size: 42),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
+                  Text(l.newRequest, style: const TextStyle(color: AppColors.navyDeep, fontWeight: FontWeight.w800, fontSize: 18)),
+                  Text(l.homeNewRequestHint, style: const TextStyle(color: AppColors.orangeText, fontSize: 13.5, fontWeight: FontWeight.w500)),
+                ]),
+              ),
+              const Icon(Icons.arrow_forward, color: AppColors.navyDeep),
+            ]),
           ),
           if (ref.watch(catalogueEnabledProvider).valueOrNull == true) ...[
             const SizedBox(height: 10),
             OutlinedButton.icon(
               onPressed: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const CatalogueScreen())),
-              style: OutlinedButton.styleFrom(foregroundColor: Colors.white, side: const BorderSide(color: Colors.white54)),
               icon: const Icon(Icons.storefront_outlined),
               label: Text(l.browseCatalogue),
             ),
@@ -126,9 +155,9 @@ class BuyerHomeScreen extends ConsumerWidget {
               Padding(padding: const EdgeInsets.only(top: 24), child: Center(child: Text(l.tryAgainLater, style: const TextStyle(color: AppColors.muted))))
             else ...[
               Row(children: [
-                Expanded(child: _Stat(label: l.activeOrders, value: summary.activeOrders)),
+                Expanded(child: _Stat(label: l.activeOrders, value: summary.activeOrders, icon: Icons.local_shipping_outlined, bg: AppColors.infoTint, fg: AppColors.info)),
                 const SizedBox(width: 12),
-                Expanded(child: _Stat(label: l.quotationsWaiting, value: summary.quotationsWaiting)),
+                Expanded(child: _Stat(label: l.quotationsWaiting, value: summary.quotationsWaiting, icon: Icons.request_quote_outlined, bg: AppColors.orangeTint, fg: AppColors.orangeText)),
               ]),
               const SizedBox(height: 14),
               Eyebrow(l.needsAttention),
@@ -159,16 +188,26 @@ class BuyerHomeScreen extends ConsumerWidget {
 }
 
 class _Stat extends StatelessWidget {
-  const _Stat({required this.label, required this.value});
+  const _Stat({required this.label, required this.value, required this.icon, required this.bg, required this.fg});
   final String label;
   final int value;
+  final IconData icon;
+  final Color bg;
+  final Color fg;
 
   @override
-  Widget build(BuildContext context) => PCard(
-        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Text(label, style: const TextStyle(fontSize: 14, color: AppColors.muted)),
-          const SizedBox(height: 2),
-          Text('$value', style: displayStyle(32)),
+  Widget build(BuildContext context) => Container(
+        padding: const EdgeInsets.all(14),
+        decoration: BoxDecoration(color: bg, borderRadius: BorderRadius.circular(16)),
+        child: Row(children: [
+          Expanded(
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text(label, style: TextStyle(fontSize: 13.5, color: fg, fontWeight: FontWeight.w600)),
+              const SizedBox(height: 2),
+              Text('$value', style: displayStyle(30, color: AppColors.text)),
+            ]),
+          ),
+          Icon(icon, color: fg, size: 28),
         ]),
       );
 }
@@ -182,8 +221,8 @@ class _AttentionCard extends ConsumerWidget {
     final l = AppLocalizations.of(context);
     final count = ((request['_count'] as Map)['quotations'] as num).toInt();
     return PCard(
-      borderColor: AppColors.amber,
-      borderWidth: 1.5,
+      borderColor: AppColors.orange,
+      borderWidth: 2,
       onTap: () async {
         await Navigator.of(context).push(MaterialPageRoute(builder: (_) => RequestDetailScreen(id: request['id'] as String)));
         ref.invalidate(myRequestsProvider);

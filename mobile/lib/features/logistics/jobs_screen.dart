@@ -42,6 +42,8 @@ class JobsScreen extends ConsumerWidget {
                       ref.invalidate(jobsProvider);
                     },
                     child: Row(crossAxisAlignment: CrossAxisAlignment.start, mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
+                      const IconTile(Icons.local_shipping_outlined, bg: AppColors.orangeTint, fg: AppColors.orangeText),
+                      const SizedBox(width: 12),
                       Expanded(
                         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                           Text(laneLabel(countries, j['originCountry'] as String, j['destinationCountry'] as String), style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w700)),
@@ -109,11 +111,17 @@ class _JobScreenState extends ConsumerState<JobScreen> {
             return RefreshIndicator(
               onRefresh: () async => ref.refresh(jobProvider(widget.orderId).future),
               child: ListView(padding: const EdgeInsets.all(16), physics: const AlwaysScrollableScrollPhysics(), children: [
-                PCard(
-                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                    Text(laneLabel(countries, j['originCountry'] as String, j['destinationCountry'] as String), style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w700)),
-                    const SizedBox(height: 4),
-                    Text([if (mode != null) mode, cargoSummary(l, j)].where((s) => s.isNotEmpty).join(' · '), style: const TextStyle(color: AppColors.muted)),
+                NavyCard(
+                  child: Row(children: [
+                    const IconTile(Icons.local_shipping_outlined, bg: AppColors.orange, fg: AppColors.navyDeep, size: 48),
+                    const SizedBox(width: 14),
+                    Expanded(
+                      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                        Text(laneLabel(countries, j['originCountry'] as String, j['destinationCountry'] as String), style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w700, color: Colors.white)),
+                        const SizedBox(height: 4),
+                        Text([if (mode != null) mode, cargoSummary(l, j)].where((s) => s.isNotEmpty).join(' · '), style: const TextStyle(color: AppColors.onNavyMuted)),
+                      ]),
+                    ),
                   ]),
                 ),
                 if (addr != null) ...[
