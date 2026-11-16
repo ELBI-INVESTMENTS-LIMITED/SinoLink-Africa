@@ -43,10 +43,15 @@ class _WelcomeScreenState extends ConsumerState<WelcomeScreen> {
               Expanded(child: Align(alignment: Alignment.centerLeft, child: Image.asset('assets/images/logo.png', height: 96, semanticLabel: l.appName))),
               // English or Simplified Chinese before sign-in (design BA-01, PA-01). After sign-in the account's own role decides:
               // Chinese stays a provider option (NFR-USA-01).
-              Wrap(spacing: 6, children: [
-                  Pill(label: l.languageEnglish, selected: Localizations.localeOf(context).languageCode != 'zh', onTap: () => ref.read(uiLocaleProvider.notifier).choose(const Locale('en'))),
-                  Pill(label: l.languageChinese, selected: Localizations.localeOf(context).languageCode == 'zh', onTap: () => ref.read(uiLocaleProvider.notifier).choose(const Locale('zh'))),
-                ]),
+              SizedBox(
+                width: 150,
+                child: PickDropdown<String>(
+                  label: l.language,
+                  value: Localizations.localeOf(context).languageCode == 'zh' ? 'zh' : 'en',
+                  items: [('en', l.languageEnglish), ('zh', l.languageChinese)],
+                  onChanged: (v) => ref.read(uiLocaleProvider.notifier).choose(Locale(v)),
+                ),
+              ),
             ]),
             Expanded(
               child: PageView(

@@ -341,26 +341,15 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                     ],
                     if (widget.role.allowsChinese) ...[
                       const SizedBox(height: 16),
-                      Text(l.language, style: Theme.of(context).textTheme.labelLarge),
-                      const SizedBox(height: 8),
-                      SegmentedButton<String>(
-                        segments: const [ButtonSegment(value: 'en', label: Text('English')), ButtonSegment(value: 'zh', label: Text('中文'))],
-                        selected: {_locale},
-                        onSelectionChanged: (s) => setState(() => _locale = s.first),
-                      ),
+                      PickDropdown<String>(label: l.language, value: _locale, items: [('en', l.languageEnglish), ('zh', l.languageChinese)], onChanged: (v) => setState(() => _locale = v)),
                     ],
                     if (widget.role.isProvider) ...[
                       const SizedBox(height: 16),
-                      Text(l.availability, style: Theme.of(context).textTheme.labelLarge),
-                      const SizedBox(height: 8),
-                      SegmentedButton<String>(
-                        segments: [
-                          ButtonSegment(value: 'AVAILABLE', label: Text(l.availabilityAvailable)),
-                          ButtonSegment(value: 'BUSY', label: Text(l.availabilityBusy)),
-                          ButtonSegment(value: 'AWAY', label: Text(l.availabilityAway)),
-                        ],
-                        selected: {_availability},
-                        onSelectionChanged: (s) => setState(() => _availability = s.first),
+                      PickDropdown<String>(
+                        label: l.availability,
+                        value: _availability,
+                        items: [('AVAILABLE', l.availabilityAvailable), ('BUSY', l.availabilityBusy), ('AWAY', l.availabilityAway)],
+                        onChanged: (v) => setState(() => _availability = v),
                       ),
                     ],
                     if (widget.role.isBuyer && !widget.onboarding) ...[
