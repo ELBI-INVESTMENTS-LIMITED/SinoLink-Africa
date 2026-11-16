@@ -87,9 +87,9 @@ void main() {
   group('theme and fonts', () {
     test('headings use the display face and body text the text face', () {
       final t = buildTheme().textTheme;
-      expect(t.headlineMedium!.fontFamily, 'BricolageGrotesque');
-      expect(t.titleLarge!.fontFamily, 'BricolageGrotesque');
-      expect(t.bodyLarge!.fontFamily, 'InstrumentSans');
+      expect(t.headlineMedium!.fontFamily, 'Inter');
+      expect(t.titleLarge!.fontFamily, 'Inter');
+      expect(t.bodyLarge!.fontFamily, 'Inter');
       expect(t.bodyLarge!.fontSize, 16, reason: 'the minimum for reading on a phone');
     });
     test('the design colours are the ones in the system', () {
@@ -100,7 +100,7 @@ void main() {
     });
     test('the fonts are declared and shipped with their licences', () {
       final pubspec = File('pubspec.yaml').readAsStringSync();
-      for (final f in ['BricolageGrotesque', 'InstrumentSans', 'JetBrainsMono']) {
+      for (final f in ['Inter', 'Inter', 'JetBrainsMono']) {
         expect(pubspec, contains('assets/fonts/$f.ttf'));
         expect(File('assets/fonts/$f.ttf').existsSync(), isTrue, reason: f);
         expect(File('assets/fonts/OFL-$f.txt').existsSync(), isTrue, reason: '$f licence');
