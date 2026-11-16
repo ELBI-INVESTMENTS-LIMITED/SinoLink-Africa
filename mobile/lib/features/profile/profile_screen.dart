@@ -328,12 +328,13 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                         ActionChip(avatar: const Icon(Icons.add, size: 18), label: Text(l.logiAddLane), onPressed: () => _addLane(countries.value ?? <Json>[])),
                       ]),
                       const SizedBox(height: 16),
-                      Text(l.logiModes, style: Theme.of(context).textTheme.labelLarge),
-                      const SizedBox(height: 8),
-                      Wrap(spacing: 8, children: [
-                        for (final m in const ['AIR', 'SEA', 'ROAD'])
-                          Pill(label: shipmentModeLabel(l, m), selected: _modes.contains(m), onTap: () => setState(() => _modes.contains(m) ? _modes.remove(m) : _modes.add(m))),
-                      ]),
+                      PickMulti<String>(
+                        label: l.logiModes,
+                        values: _modes.toSet(),
+                        items: [for (final m in const ['AIR', 'SEA', 'ROAD']) (m, shipmentModeLabel(l, m))],
+                        doneLabel: l.confirm,
+                        onChanged: (v) => setState(() => _modes..clear()..addAll(v)),
+                      ),
                       const SizedBox(height: 12),
                       TextFormField(controller: _contact, maxLength: 120, decoration: InputDecoration(labelText: l.logiContact)),
                       TextFormField(controller: _transit, maxLength: 300, decoration: InputDecoration(labelText: l.logiTransitTimes)),

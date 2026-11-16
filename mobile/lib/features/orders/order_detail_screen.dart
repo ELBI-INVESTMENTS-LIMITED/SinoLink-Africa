@@ -222,11 +222,7 @@ class _OrderDetailScreenState extends ConsumerState<OrderDetailScreen> {
               TextField(controller: carrier, decoration: InputDecoration(labelText: l.carrier)),
               TextField(controller: tracking, decoration: InputDecoration(labelText: l.trackingNumber)),
               const SizedBox(height: 12),
-              Text(l.shipmentTransport, style: Theme.of(d).textTheme.labelMedium),
-              const SizedBox(height: 6),
-              Wrap(spacing: 8, children: [
-                for (final m in const ['AIR', 'SEA', 'ROAD']) Pill(label: shipmentModeLabel(l, m), selected: mode == m, onTap: () => setD(() => mode = mode == m ? null : m)),
-              ]),
+              PickDropdown<String>(label: l.shipmentTransport, value: mode, items: [for (final m in const ['AIR', 'SEA', 'ROAD']) (m, shipmentModeLabel(l, m))], onChanged: (v) => setD(() => mode = v)),
               TextField(controller: packages, keyboardType: TextInputType.number, decoration: InputDecoration(labelText: l.shipmentPackages)),
               TextField(controller: weight, keyboardType: const TextInputType.numberWithOptions(decimal: true), decoration: InputDecoration(labelText: l.shipmentWeight)),
               TextField(controller: volume, keyboardType: const TextInputType.numberWithOptions(decimal: true), decoration: InputDecoration(labelText: l.shipmentVolume)),

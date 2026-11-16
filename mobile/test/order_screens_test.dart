@@ -286,8 +286,10 @@ void main() {
       await tester.pumpAndSettle();
       await tester.enterText(find.widgetWithText(TextField, 'Carrier (optional)'), 'SF Express');
       await tester.enterText(find.widgetWithText(TextField, 'Tracking number'), 'SF123456');
-      await tester.tap(find.text('Air'));
-      await tester.pump();
+      await tester.tap(find.widgetWithText(DropdownButtonFormField<String>, 'Transport'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Air').last);
+      await tester.pumpAndSettle();
       await tester.enterText(find.widgetWithText(TextField, 'Packages'), '3');
       await tester.enterText(find.widgetWithText(TextField, 'Weight (kg)'), '12,5');
       await tester.tap(find.widgetWithText(FilledButton, 'Submit'));

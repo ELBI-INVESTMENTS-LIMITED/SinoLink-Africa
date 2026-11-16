@@ -203,8 +203,10 @@ void main() {
       await _next(tester);
       expect(find.text('Step 2 of 4'), findsOneWidget, reason: 'no currency yet');
       expect(find.text('Choose a currency.'), findsOneWidget);
-      await tester.tap(find.text('KES'));
-      await tester.pump();
+      await tester.tap(find.widgetWithText(DropdownButtonFormField<String>, 'Currency'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.textContaining('KES').last);
+      await tester.pumpAndSettle();
       await _next(tester);
       expect(find.text('Step 3 of 4'), findsOneWidget);
       await _next(tester);
@@ -219,8 +221,10 @@ void main() {
       await _next(tester);
       final fields = find.byType(TextFormField);
       await tester.enterText(fields.at(0), '500');
-      await tester.tap(find.text('KES'));
-      await tester.pump();
+      await tester.tap(find.widgetWithText(DropdownButtonFormField<String>, 'Currency'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.textContaining('KES').last);
+      await tester.pumpAndSettle();
       await tester.enterText(fields.at(1), '900000');
       await tester.enterText(fields.at(3), '1700');
       await tester.tap(find.text('FOB'));
@@ -331,8 +335,10 @@ void main() {
       await _next(tester);
       final fields = find.byType(TextFormField);
       await tester.enterText(fields.at(0), '5');
-      await tester.tap(find.text('KES'));
-      await tester.pump();
+      await tester.tap(find.widgetWithText(DropdownButtonFormField<String>, 'Currency'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.textContaining('KES').last);
+      await tester.pumpAndSettle();
       await tester.enterText(fields.at(1), 'abc');
       await _next(tester);
       await tester.tap(find.text('Kenya'));

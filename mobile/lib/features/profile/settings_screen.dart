@@ -108,10 +108,12 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
         const SizedBox(height: 18),
         Eyebrow(l.preferredCurrency),
         const SizedBox(height: 8),
-        Wrap(spacing: 8, runSpacing: 8, children: [
-          for (final c in ref.watch(currenciesProvider).valueOrNull ?? const <Json>[])
-            Pill(label: c['code'] as String, selected: ref.watch(profileProvider).valueOrNull?['preferredCurrency'] == c['code'], onTap: () => _setCurrency(c['code'] as String)),
-        ]),
+        PickDropdown<String>(
+          label: l.preferredCurrency,
+          value: ref.watch(profileProvider).valueOrNull?['preferredCurrency'] as String?,
+          items: [for (final c in ref.watch(currenciesProvider).valueOrNull ?? const <Json>[]) (c['code'] as String, currencyLabel(c))],
+          onChanged: _setCurrency,
+        ),
         const SizedBox(height: 4),
         Text(l.preferredCurrencyHint, style: const TextStyle(fontSize: 13, color: AppColors.muted)),
         const SizedBox(height: 18),
