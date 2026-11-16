@@ -31,7 +31,6 @@ export default function Shell() {
     <div className="shell">
       <nav className="sidebar" aria-label="Main">
         <h1><img src="/logo.png" alt="SinoLink Africa" /></h1>
-        <p className="vault">Admin console</p>
         {NAV.filter((n) => !n.roles || n.roles.includes(role)).map((n) => {
           const count = n.badge ? metrics.data?.kpis[n.badge] ?? 0 : 0
           return (
@@ -44,7 +43,7 @@ export default function Shell() {
         })}
       </nav>
       <div className="content">
-        <Topbar title={NAV.find((n) => (n.end ? pathname === n.to : pathname.startsWith(n.to)))?.label ?? (pathname === '/settings' ? 'Account settings' : 'Console')} />
+        <Topbar title={NAV.find((n) => (n.end ? pathname === n.to : pathname.startsWith(n.to)))?.label ?? (pathname === '/settings' ? 'Account settings' : 'Admin')} />
         <main className="main"><Outlet /></main>
       </div>
     </div>

@@ -180,7 +180,7 @@ export default function Login() {
           ) : view === 'signin' ? (
             <form className="auth-form" onSubmit={submitPassword}>
               <h1>Welcome back</h1>
-              <p className="lede">Sign in to the administration console.</p>
+              <p className="lede">Sign in to the administration site.</p>
               {notice && <p className="ok-note" role="status">{notice}</p>}
               <div className="field">
                 <label htmlFor="id">Email</label>
