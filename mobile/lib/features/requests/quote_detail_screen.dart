@@ -95,16 +95,23 @@ class _QuoteDetailScreenState extends ConsumerState<QuoteDetailScreen> {
             const SizedBox(height: 12),
             PCard(
               child: Column(children: [
-                _Line(l.itemsCost, money('itemMinor')),
-                _Line(l.shippingCost, money('shippingMinor')),
-                _Line(l.otherCost, money('otherMinor')),
-                _Line(l.platformFee, money('feeMinor')),
-                const Divider(height: 24),
-                _Line(sameCurrency ? l.estimatedTotal : '${l.estimatedTotal} (${q['currency']})', money('totalMinor'), bold: true),
+                _Line(l.itemsCost, money('itemMinor'), icon: Icons.inventory_2_outlined, bg: AppColors.infoTint, fg: AppColors.info),
+                _Line(l.shippingCost, money('shippingMinor'), icon: Icons.local_shipping_outlined, bg: AppColors.orangeTint, fg: AppColors.orangeText),
+                _Line(l.otherCost, money('otherMinor'), icon: Icons.receipt_long_outlined, bg: AppColors.violetTint, fg: AppColors.violet),
+                _Line(l.platformFee, money('feeMinor'), icon: Icons.verified_user_outlined, bg: AppColors.tint, fg: AppColors.primary),
+              ]),
+            ),
+            const SizedBox(height: 12),
+            NavyCard(
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Text(sameCurrency ? l.estimatedTotal : '${l.estimatedTotal} (${q['currency']})', style: const TextStyle(color: AppColors.onNavyMuted, fontWeight: FontWeight.w600)),
+                const SizedBox(height: 4),
+                Text(money('totalMinor'), style: monoStyle(size: 28, color: Colors.white, weight: FontWeight.w700)),
                 if (!sameCurrency) ...[
-                  const SizedBox(height: 4),
-                  _Line(l.indicativeRate, money('buyerTotalMinor', buyer: true), muted: true),
-                  _Line(l.rate, '${q['fxRate']}', muted: true),
+                  const SizedBox(height: 8),
+                  Text(l.indicativeRate, style: const TextStyle(color: AppColors.onNavyMuted, fontSize: 13)),
+                  Text(money('buyerTotalMinor', buyer: true), style: monoStyle(size: 16, color: AppColors.orange, weight: FontWeight.w700)),
+                  Text('${q['fxRate']}', style: monoStyle(size: 13, color: AppColors.onNavyMuted)),
                 ],
               ]),
             ),
@@ -151,22 +158,21 @@ class _QuoteDetailScreenState extends ConsumerState<QuoteDetailScreen> {
 }
 
 class _Line extends StatelessWidget {
-  const _Line(this.label, this.value, {this.bold = false, this.muted = false});
+  const _Line(this.label, this.value, {this.icon, this.bg = AppColors.tint, this.fg = AppColors.primary});
   final String label;
   final String value;
-  final bool bold;
-  final bool muted;
+  final IconData? icon;
+  final Color bg;
+  final Color fg;
 
   @override
-  Widget build(BuildContext context) {
-    final color = muted ? AppColors.muted : AppColors.text;
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 4),
-      child: Row(crossAxisAlignment: CrossAxisAlignment.start, mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
-        Expanded(child: Text(label, style: TextStyle(fontSize: bold ? 17 : (muted ? 14 : 16), fontWeight: bold ? FontWeight.w700 : FontWeight.w400, color: color))),
-        const SizedBox(width: 12),
-        Text(value, style: monoStyle(size: bold ? 16 : 14, color: color, weight: bold ? FontWeight.w700 : FontWeight.w500)),
-      ]),
-    );
-  }
+  Widget build(BuildContext context) => Padding(
+        padding: const EdgeInsets.symmetric(vertical: 6),
+        child: Row(crossAxisAlignment: CrossAxisAlignment.center, children: [
+          if (icon != null) ...[IconTile(icon!, bg: bg, fg: fg, size: 36), const SizedBox(width: 12)],
+          Expanded(child: Text(label, style: const TextStyle(fontSize: 16, color: AppColors.text))),
+          const SizedBox(width: 12),
+          Text(value, style: monoStyle(size: 15, weight: FontWeight.w600)),
+        ]),
+      );
 }

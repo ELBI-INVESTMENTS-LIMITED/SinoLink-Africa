@@ -25,11 +25,13 @@ class EarningsScreen extends ConsumerWidget {
       return map.isEmpty ? '-' : [for (final e in map.entries) money('${e.value}', e.key as String)].join(' · ');
     }
 
-    Widget total(String label, Object? value) => Expanded(
-          child: PCard(
+    Widget total(String label, Object? value, {required IconData icon, required Color bg, required Color fg}) => Expanded(
+          child: Container(
+            padding: const EdgeInsets.all(14),
+            decoration: BoxDecoration(color: bg, borderRadius: BorderRadius.circular(16)),
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text(label, style: const TextStyle(color: AppColors.muted)),
-              const SizedBox(height: 6),
+              Row(children: [Icon(icon, color: fg, size: 20), const SizedBox(width: 6), Expanded(child: Text(label, style: TextStyle(color: fg, fontWeight: FontWeight.w600)))]),
+              const SizedBox(height: 8),
               Text(totals(value), style: monoStyle(size: 16, weight: FontWeight.w700)),
             ]),
           ),
@@ -45,14 +47,28 @@ class EarningsScreen extends ConsumerWidget {
           return RefreshIndicator(
             onRefresh: () async => ref.invalidate(partnerEarningsProvider),
             child: ListView(padding: const EdgeInsets.all(16), physics: const AlwaysScrollableScrollPhysics(), children: [
-              Row(children: [total(l.earningsPending, e['pending']), const SizedBox(width: 12), total(l.earningsPaid, e['paid'])]),
-              const SizedBox(height: 8),
-              Text(l.earningsHint, style: const TextStyle(fontSize: 13, color: AppColors.muted)),
+              NavyCard(
+                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Row(children: [
+                    const Icon(Icons.hourglass_top, color: AppColors.orange, size: 18),
+                    const SizedBox(width: 8),
+                    Text(l.earningsPending, style: const TextStyle(color: AppColors.onNavyMuted, fontWeight: FontWeight.w600)),
+                  ]),
+                  const SizedBox(height: 6),
+                  Text(totals(e['pending']), style: monoStyle(size: 30, color: Colors.white, weight: FontWeight.w700)),
+                  const SizedBox(height: 8),
+                  Text(l.earningsHint, style: const TextStyle(fontSize: 13, color: AppColors.onNavyMuted, height: 1.35)),
+                ]),
+              ),
+              const SizedBox(height: 12),
+              Row(children: [total(l.earningsPaid, e['paid'], icon: Icons.check_circle_outline, bg: AppColors.tint, fg: AppColors.primaryDark)]),
               const SizedBox(height: 12),
               if (items.isEmpty) Padding(padding: const EdgeInsets.all(24), child: Text(l.earningsEmpty, textAlign: TextAlign.center, style: const TextStyle(color: AppColors.muted))),
               for (final i in items) ...[
                 PCard(
                   child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    IconTile(i['status'] == 'PAID' ? Icons.account_balance_outlined : Icons.local_shipping_outlined, bg: i['status'] == 'PAID' ? AppColors.tint : AppColors.orangeTint, fg: i['status'] == 'PAID' ? AppColors.primary : AppColors.orangeText),
+                    const SizedBox(width: 12),
                     Expanded(
                       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                         Text(l.earningsOrder(i['orderRef'] as String), style: const TextStyle(fontWeight: FontWeight.w700)),

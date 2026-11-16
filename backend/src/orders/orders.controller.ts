@@ -11,7 +11,7 @@ import { SHIPMENT_MODES, ShipmentMode, TRACKING_STATUSES, TrackingStatus } from 
 
 class PayDto {
   @IsUUID() addressId: string;
-  @IsOptional() @IsIn(['MTN_MOMO', 'AIRTEL_MONEY', 'MPESA']) method?: string;
+  @IsOptional() @IsIn(['MTN_MOMO', 'AIRTEL_MONEY', 'MPESA', 'CARD', 'BANK_TRANSFER']) method?: string;
   @IsOptional() @Matches(/^\+\d{8,15}$/, { message: 'Enter the Mobile Money number with its country code, like +256700000000.' }) phone?: string;
 }
 

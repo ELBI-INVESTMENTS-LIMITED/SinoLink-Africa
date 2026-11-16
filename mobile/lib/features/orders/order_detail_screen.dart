@@ -38,7 +38,7 @@ class _OrderDetailScreenState extends ConsumerState<OrderDetailScreen> {
   bool _busy = false;
   String? _addressId;
   String? _code;
-  String? _method; // how the buyer pays (design BA-11): MTN_MOMO | AIRTEL_MONEY | MPESA
+  String? _method; // how the buyer pays (design BA-11): MTN_MOMO | AIRTEL_MONEY | MPESA | CARD | BANK_TRANSFER
   final _momoNumber = TextEditingController();
 
   @override
@@ -48,6 +48,7 @@ class _OrderDetailScreenState extends ConsumerState<OrderDetailScreen> {
   }
 
   /// A Mobile Money number with its country code, like +256700000000.
+  bool get _isMobileMoney => _method == 'MTN_MOMO' || _method == 'AIRTEL_MONEY' || _method == 'MPESA';
   bool get _momoValid => RegExp(r'^\+\d{8,15}$').hasMatch(_momoNumber.text.trim());
 
   void _toast(String m) => ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(m)));
@@ -135,7 +136,7 @@ class _OrderDetailScreenState extends ConsumerState<OrderDetailScreen> {
 
   Future<void> _pay() async {
     final l = AppLocalizations.of(context);
-    final r = await _run((dio) => dio.post('/orders/${widget.id}/pay', data: {'addressId': _addressId, 'method': _method, 'phone': _momoNumber.text.trim()}, options: idempotent()));
+    final r = await _run((dio) => dio.post('/orders/${widget.id}/pay', data: {'addressId': _addressId, 'method': _method, if (_isMobileMoney) 'phone': _momoNumber.text.trim()}, options: idempotent()));
     if (r == null) return;
     // Demonstration mode confirms the payment at once; otherwise the gateway's page finishes it.
     if (r.data['demo'] == true) {
@@ -344,15 +345,36 @@ class _OrderDetailScreenState extends ConsumerState<OrderDetailScreen> {
           final addressList = addresses.valueOrNull ?? const <Json>[];
           final chosenAddress = _addressId ?? (addressList.isEmpty ? null : addressList.firstWhere((a) => a['isDefault'] == true, orElse: () => addressList.first)['id'] as String);
 
-          Widget escrow(String title, String body) => Container(
-                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-                decoration: BoxDecoration(color: AppColors.tint, borderRadius: BorderRadius.circular(12)),
+          Widget escrow(String title, String body) => NavyCard(
+                padding: const EdgeInsets.all(14),
                 child: Row(children: [
-                  const Icon(Icons.verified_user_outlined, color: AppColors.primaryDark),
+                  const IconTile(Icons.verified_user_outlined, bg: Color(0x33FFFFFF), fg: Colors.white, size: 42),
                   const SizedBox(width: 12),
-                  Expanded(child: Text.rich(TextSpan(style: const TextStyle(fontSize: 14, height: 1.4, color: AppColors.primaryDark), children: [TextSpan(text: '$title ', style: const TextStyle(fontWeight: FontWeight.w700)), TextSpan(text: body)]))),
+                  Expanded(child: Text.rich(TextSpan(style: const TextStyle(fontSize: 14, height: 1.4, color: AppColors.onNavyMuted), children: [TextSpan(text: '$title ', style: const TextStyle(fontWeight: FontWeight.w700, color: Colors.white)), TextSpan(text: body)]))),
                 ]),
               );
+
+          // One payment method as a card with its own colour; the whole card is the tap target.
+          Widget methodCard(String code, String label, IconData icon, Color bg, Color fg) {
+            final on = _method == code;
+            return Material(
+              color: on ? AppColors.tint : Colors.white,
+              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14), side: BorderSide(color: on ? AppColors.primary : AppColors.border, width: on ? 2 : 1)),
+              child: InkWell(
+                borderRadius: BorderRadius.circular(14),
+                onTap: () => setState(() => _method = code),
+                child: Padding(
+                  padding: const EdgeInsets.all(12),
+                  child: Row(children: [
+                    IconTile(icon, bg: bg, fg: fg, size: 40),
+                    const SizedBox(width: 12),
+                    Expanded(child: Text(label, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600))),
+                    Icon(on ? Icons.radio_button_checked : Icons.radio_button_off, color: on ? AppColors.primary : AppColors.field),
+                  ]),
+                ),
+              ),
+            );
+          }
 
           return RefreshIndicator(
             onRefresh: () async => _refresh(),
@@ -367,13 +389,20 @@ class _OrderDetailScreenState extends ConsumerState<OrderDetailScreen> {
               // ---- Buyer: checkout (design BA-11) ----
               if (buyer && status == 'AWAITING_PAYMENT') ...[
                 PCard(
-                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                    Text(o['title'] as String? ?? '', style: Theme.of(context).textTheme.titleMedium),
-                    const Divider(height: 24),
-                    Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
-                      Text(l.toPay, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 17)),
-                      Text(total, style: monoStyle(size: 17, weight: FontWeight.w700)),
-                    ]),
+                  child: Row(children: [
+                    const IconTile(Icons.inventory_2_outlined, bg: AppColors.infoTint, fg: AppColors.info),
+                    const SizedBox(width: 12),
+                    Expanded(child: Text(o['title'] as String? ?? '', style: Theme.of(context).textTheme.titleMedium)),
+                  ]),
+                ),
+                const SizedBox(height: 12),
+                Container(
+                  padding: const EdgeInsets.all(16),
+                  decoration: BoxDecoration(color: AppColors.orangeTint, borderRadius: BorderRadius.circular(16)),
+                  child: Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
+                    Text(l.toPay, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 17, color: AppColors.orangeText)),
+                    const SizedBox(width: 12),
+                    Flexible(child: FittedBox(fit: BoxFit.scaleDown, child: Text(total, style: monoStyle(size: 22, weight: FontWeight.w700, color: AppColors.navyDeep)))),
                   ]),
                 ),
                 const SizedBox(height: 12),
@@ -395,12 +424,18 @@ class _OrderDetailScreenState extends ConsumerState<OrderDetailScreen> {
                 const SizedBox(height: 16),
                 Text(l.payWith, style: Theme.of(context).textTheme.labelMedium),
                 const SizedBox(height: 8),
-                Wrap(spacing: 8, runSpacing: 8, children: [
-                  for (final (code, label) in [('MTN_MOMO', l.methodMtn), ('AIRTEL_MONEY', l.methodAirtel), ('MPESA', l.methodMpesa)])
-                    Pill(label: label, selected: _method == code, onTap: () => setState(() => _method = code)),
-                ]),
+                methodCard('MTN_MOMO', l.methodMtn, Icons.phone_android, const Color(0xFFFFF3C4), const Color(0xFF8A6A00)),
+                const SizedBox(height: 8),
+                methodCard('AIRTEL_MONEY', l.methodAirtel, Icons.phone_iphone, AppColors.roseTint, AppColors.rose),
+                const SizedBox(height: 8),
+                methodCard('MPESA', l.methodMpesa, Icons.smartphone, AppColors.tint, AppColors.primary),
+                const SizedBox(height: 8),
+                methodCard('CARD', l.methodCard, Icons.credit_card, AppColors.violetTint, AppColors.violet),
+                const SizedBox(height: 8),
+                methodCard('BANK_TRANSFER', l.methodBank, Icons.account_balance_outlined, AppColors.infoTint, AppColors.info),
                 const SizedBox(height: 12),
-                TextField(
+                if (_method != null && !_isMobileMoney) Text(l.methodHostedHint, style: const TextStyle(fontSize: 14, color: AppColors.muted, height: 1.4)),
+                if (_method == null || _isMobileMoney) TextField(
                   controller: _momoNumber,
                   keyboardType: TextInputType.phone,
                   onChanged: (_) => setState(() {}),
@@ -408,7 +443,7 @@ class _OrderDetailScreenState extends ConsumerState<OrderDetailScreen> {
                 ),
                 const SizedBox(height: 16),
                 FilledButton(
-                  onPressed: _busy || chosenAddress == null || _method == null || !_momoValid ? null : () {
+                  onPressed: _busy || chosenAddress == null || _method == null || (_isMobileMoney && !_momoValid) ? null : () {
                     _addressId = chosenAddress;
                     _pay();
                   },
