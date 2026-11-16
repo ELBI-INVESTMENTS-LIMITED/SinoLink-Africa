@@ -38,7 +38,7 @@ class _OrderDetailScreenState extends ConsumerState<OrderDetailScreen> {
   bool _busy = false;
   String? _addressId;
   String? _code;
-  String? _method; // how the buyer pays (design BA-11): MTN_MOMO | AIRTEL_MONEY | MPESA
+  String? _method; // how the buyer pays (design BA-11): MTN_MOMO | AIRTEL_MONEY | MPESA | CARD | BANK_TRANSFER
   final _momoNumber = TextEditingController();
 
   @override
@@ -48,6 +48,7 @@ class _OrderDetailScreenState extends ConsumerState<OrderDetailScreen> {
   }
 
   /// A Mobile Money number with its country code, like +256700000000.
+  bool get _isMobileMoney => _method == 'MTN_MOMO' || _method == 'AIRTEL_MONEY' || _method == 'MPESA';
   bool get _momoValid => RegExp(r'^\+\d{8,15}$').hasMatch(_momoNumber.text.trim());
 
   void _toast(String m) => ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(m)));
@@ -135,7 +136,7 @@ class _OrderDetailScreenState extends ConsumerState<OrderDetailScreen> {
 
   Future<void> _pay() async {
     final l = AppLocalizations.of(context);
-    final r = await _run((dio) => dio.post('/orders/${widget.id}/pay', data: {'addressId': _addressId, 'method': _method, 'phone': _momoNumber.text.trim()}, options: idempotent()));
+    final r = await _run((dio) => dio.post('/orders/${widget.id}/pay', data: {'addressId': _addressId, 'method': _method, if (_isMobileMoney) 'phone': _momoNumber.text.trim()}, options: idempotent()));
     if (r == null) return;
     // Demonstration mode confirms the payment at once; otherwise the gateway's page finishes it.
     if (r.data['demo'] == true) {
@@ -428,8 +429,13 @@ class _OrderDetailScreenState extends ConsumerState<OrderDetailScreen> {
                 methodCard('AIRTEL_MONEY', l.methodAirtel, Icons.phone_iphone, AppColors.roseTint, AppColors.rose),
                 const SizedBox(height: 8),
                 methodCard('MPESA', l.methodMpesa, Icons.smartphone, AppColors.tint, AppColors.primary),
+                const SizedBox(height: 8),
+                methodCard('CARD', l.methodCard, Icons.credit_card, AppColors.violetTint, AppColors.violet),
+                const SizedBox(height: 8),
+                methodCard('BANK_TRANSFER', l.methodBank, Icons.account_balance_outlined, AppColors.infoTint, AppColors.info),
                 const SizedBox(height: 12),
-                TextField(
+                if (_method != null && !_isMobileMoney) Text(l.methodHostedHint, style: const TextStyle(fontSize: 14, color: AppColors.muted, height: 1.4)),
+                if (_method == null || _isMobileMoney) TextField(
                   controller: _momoNumber,
                   keyboardType: TextInputType.phone,
                   onChanged: (_) => setState(() {}),
@@ -437,7 +443,7 @@ class _OrderDetailScreenState extends ConsumerState<OrderDetailScreen> {
                 ),
                 const SizedBox(height: 16),
                 FilledButton(
-                  onPressed: _busy || chosenAddress == null || _method == null || !_momoValid ? null : () {
+                  onPressed: _busy || chosenAddress == null || _method == null || (_isMobileMoney && !_momoValid) ? null : () {
                     _addressId = chosenAddress;
                     _pay();
                   },
