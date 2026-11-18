@@ -55,7 +55,7 @@ function setup(o: { order?: any; dispute?: any; rr?: any; claim?: number } = {})
     write: jest.fn<Fn>().mockResolvedValue(undefined),
   };
   const scanner: any = { scan: jest.fn<Fn>().mockResolvedValue('CLEAN') };
-  return { svc: new DisputesService(prisma, escrow, payments, audit, outbox, storage, scanner), prisma, ledger, payments, outbox, storage };
+  return { svc: new DisputesService(prisma, escrow, payments, audit, outbox, storage, scanner), prisma, ledger, payments, outbox, storage, audit };
 }
 
 describe('DisputesService.open', () => {
@@ -156,5 +156,35 @@ describe('DisputesService dual control', () => {
     const s = setup({ order: disputed, rr: rr(), claim: 0 });
     await expect(s.svc.approve('finance1', 'ADMIN_FINANCE', 'rr1')).rejects.toMatchObject({ code: 'ALREADY_EXECUTED' });
     expect(s.ledger).toHaveLength(0);
+  });
+});
+
+describe('DisputesService.threadMessages (FR-MSG-05)', () => {
+  function withThread() {
+    const s = setup();
+    s.prisma.thread = { findMany: jest.fn<Fn>().mockResolvedValue([{ id: 't1' }]) };
+    s.prisma.message = {
+      findMany: jest.fn<Fn>().mockResolvedValue([
+        { id: 'm1', senderId: 'b1', body: 'Where is my order?', flagged: false, attachmentKey: null, createdAt: new Date() },
+        { id: 'm2', senderId: 'p1', body: 'Call me on 0772123456', flagged: true, attachmentKey: 'messages/t1/a.jpg', createdAt: new Date() },
+      ]),
+    };
+    return s;
+  }
+  it('returns the conversation labelled by side, with flags, and writes the reason to the audit log', async () => {
+    const { svc, audit } = withThread();
+    const res = await svc.threadMessages('adm1', 'ADMIN_SUPPORT', 'd1', ' Buyer says the provider asked to pay outside ');
+    expect(res.items.map((m: any) => [m.from, m.flagged])).toEqual([['BUYER', false], ['PROVIDER', true]]);
+    expect(res.items[1].attachmentUrl).toBeTruthy();
+    expect(audit.record).toHaveBeenCalledWith(expect.objectContaining({
+      actorId: 'adm1', action: 'THREAD_VIEWED_BY_ADMIN', entityId: 'd1',
+      after: { reason: 'Buyer says the provider asked to pay outside', messages: 2 },
+    }));
+  });
+  it('refuses an unknown dispute without reading anything', async () => {
+    const s = withThread();
+    s.prisma.dispute.findUnique.mockResolvedValue(null);
+    await expect(s.svc.threadMessages('adm1', 'ADMIN_SUPPORT', 'nope', 'checking a claim')).rejects.toMatchObject({ code: 'NOT_FOUND' });
+    expect(s.prisma.message.findMany).not.toHaveBeenCalled();
   });
 });

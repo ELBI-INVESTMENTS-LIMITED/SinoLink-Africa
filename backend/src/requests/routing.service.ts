@@ -41,11 +41,22 @@ export class RoutingService implements OnModuleInit, OnModuleDestroy {
         role: { in: ['AGENT', 'SUPPLIER'] },
         profile: { is: { availability: { not: 'AWAY' } } },
       },
-      select: { id: true, profile: { select: { availability: true } } },
+      select: { id: true, profile: { select: { availability: true, categoryIds: true } } },
     });
-    // Available providers first, then a random shuffle within each group so work spreads fairly.
-    const rank = (p: (typeof candidates)[number]) => (p.profile?.availability === 'AVAILABLE' ? 0 : 1) + Math.random() * 0.9;
-    const chosen = candidates.sort((a, b) => rank(a) - rank(b)).slice(0, max);
+    // FR-REQ routing: a provider who named the categories they source only sees requests in those (or their parent
+    // groups); one who named none still gets everything, so a new provider is not starved.
+    const wanted = new Set<string>();
+    if (req.categoryId) {
+      wanted.add(req.categoryId);
+      const cat = await this.prisma.category.findUnique({ where: { id: req.categoryId }, select: { parentId: true } });
+      if (cat?.parentId) wanted.add(cat.parentId);
+    }
+    const matching = candidates.filter((p) => !wanted.size || !p.profile?.categoryIds?.length || p.profile.categoryIds.some((c) => wanted.has(c)));
+    const rep = new Map((await this.prisma.reputation.findMany({ where: { userId: { in: matching.map((p) => p.id) } }, select: { userId: true, score: true } })).map((r) => [r.userId, r.score]));
+    // Available providers first, then the better rated (score is the rating x100), with a small random nudge so work
+    // still spreads between providers with similar ratings.
+    const rank = (p: (typeof candidates)[number]) => (p.profile?.availability === 'AVAILABLE' ? 0 : 10) - (rep.get(p.id) ?? 0) / 100 + Math.random() * 0.9;
+    const chosen = matching.sort((a, b) => rank(a) - rank(b)).slice(0, max);
 
     // A request started from a listing always reaches that listing's supplier (FR-CAT-04), if they are approved and active.
     if (req.listingId) {

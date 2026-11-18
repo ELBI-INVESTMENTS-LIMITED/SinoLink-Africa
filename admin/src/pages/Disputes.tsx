@@ -13,6 +13,8 @@ interface Detail extends Row {
   approval: { id: string; outcome: string; executedAt: string | null } | null
 }
 
+interface ThreadMessage { id: string; from: 'BUYER' | 'PROVIDER'; body: string; flagged: boolean; createdAt: string; attachmentUrl: string | null }
+
 const label = (s: string) => s.replace(/_/g, ' ').toLowerCase()
 
 function Panel({ id }: { id: string }) {
@@ -30,6 +32,13 @@ function Panel({ id }: { id: string }) {
   const approve = useMutation({
     mutationFn: (rrId: string) => api(`/admin/release-requests/${rrId}/approve`, { method: 'POST' }),
     onSuccess: refresh,
+  })
+  // FR-MSG-05: the conversation opens only after the reader says why; the reason is written to the audit log.
+  const [why, setWhy] = useState('')
+  const [asking, setAsking] = useState(false)
+  const thread = useMutation({
+    mutationFn: () => api<{ items: ThreadMessage[] }>(`/admin/disputes/${id}/messages`, { method: 'POST', body: JSON.stringify({ reason: why }) }),
+    onSuccess: () => setAsking(false),
   })
   const canPropose = role === 'ADMIN_SUPER' || role === 'ADMIN_SUPPORT'
   const canApprove = role === 'ADMIN_SUPER' || role === 'ADMIN_FINANCE'
@@ -72,6 +81,42 @@ function Panel({ id }: { id: string }) {
               </div>
             ))}
           </section>
+
+          {canPropose && (
+            <section className="card">
+              <h3 style={{ marginTop: 0 }}>Conversation</h3>
+              {!thread.data && !asking && (
+                <>
+                  <p className="muted">Buyer and provider messages. Opening them is recorded in the audit trail with your reason.</p>
+                  <button className="btn" onClick={() => setAsking(true)}><Icon name="chat" size={16} /> View conversation</button>
+                </>
+              )}
+              {!thread.data && asking && (
+                <>
+                  <div className="field">
+                    <label htmlFor="why">Why do you need to read it?</label>
+                    <input id="why" value={why} onChange={(e) => setWhy(e.target.value)} maxLength={500} />
+                  </div>
+                  <div className="actions">
+                    <button className="btn accent" disabled={why.trim().length < 5 || thread.isPending} onClick={() => thread.mutate()}>Open and record</button>
+                    <button className="btn" onClick={() => setAsking(false)}>Cancel</button>
+                  </div>
+                </>
+              )}
+              {thread.error && <p className="error" role="alert">{thread.error.message}</p>}
+              {thread.data && (thread.data.items.length === 0 ? <p className="muted">No messages.</p> : thread.data.items.map((m) => (
+                <div key={m.id} className="docrow">
+                  <span className={m.from === 'BUYER' ? 'tile blue' : 'tile orange'} style={{ width: 38, height: 38 }}><Icon name="chat" size={20} /></span>
+                  <div className="grow">
+                    <strong>{m.from === 'BUYER' ? 'Buyer' : 'Provider'}</strong> {m.flagged && <Chip tone="red">may share contact details</Chip>}
+                    <small style={{ display: 'block', whiteSpace: 'pre-wrap' }}>{m.body || '(attachment only)'}</small>
+                    {m.attachmentUrl && <a href={m.attachmentUrl} target="_blank" rel="noreferrer">View attachment</a>}
+                  </div>
+                  <small className="muted">{m.createdAt.slice(0, 16).replace('T', ' ')}</small>
+                </div>
+              )))}
+            </section>
+          )}
 
           {open && !data.approval && canPropose && (
             <section className="card">

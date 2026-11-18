@@ -871,5 +871,8 @@
   "listingNone": "您还没有商品。",
   "listingLocked": "只有草稿或已隐藏的商品可以编辑。",
   "listingNeedPhoto": "请先至少添加一张图片。",
-  "listingFailed": "商品保存失败，请重试。"
+  "listingFailed": "商品保存失败，请重试。",
+  "profileCategories": "您经营的商品类别",
+  "chatContactFlag": "这看起来像联系方式。请在 SinoLink 内完成交易，以保障您的付款安全。",
+  "chatAttachTooBig": "文件过大，附件最大为 10 MB。"
 }

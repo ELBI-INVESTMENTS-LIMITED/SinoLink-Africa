@@ -14,6 +14,10 @@ class DecisionDto {
   @IsString() @Length(10, 2000) note: string;
 }
 
+class ThreadAccessDto {
+  @IsString() @Length(5, 500) reason: string;
+}
+
 // Dispute workspace (FR-DSP, FR-ADM). Support proposes an outcome; a different finance admin approves it (dual control).
 @ApiTags('admin')
 @ApiBearerAuth()
@@ -32,6 +36,14 @@ export class DisputesAdminController {
   @Roles('ADMIN_SUPER', 'ADMIN_SUPPORT', 'ADMIN_FINANCE')
   get(@Param('id') id: string) {
     return this.disputes.get(id);
+  }
+
+  // FR-MSG-05: reading the conversation needs a stated reason, which lands in the audit log.
+  @Post('disputes/:id/messages')
+  @Roles('ADMIN_SUPER', 'ADMIN_SUPPORT')
+  @HttpCode(200)
+  messages(@Req() req: any, @Param('id') id: string, @Body() dto: ThreadAccessDto) {
+    return this.disputes.threadMessages(req.user.sub, req.user.role, id, dto.reason, { ip: req.ip, correlationId: req.correlationId });
   }
 
   @Post('disputes/:id/decision')

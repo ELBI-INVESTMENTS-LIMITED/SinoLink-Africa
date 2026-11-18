@@ -3,7 +3,7 @@ import { MessagingService } from './messaging.service';
 
 type Fn = (...a: any[]) => Promise<any>;
 
-function setup(o: { thread?: any; routed?: any; blocked?: boolean } = {}) {
+function setup(o: { thread?: any; routed?: any; blocked?: boolean; liveOrders?: number } = {}) {
   const thread = o.thread === undefined ? { id: 't1', requestId: 'r1', buyerId: 'b1', providerId: 'p1' } : o.thread;
   const prisma: any = {
     sourcingRequest: { findUnique: jest.fn<Fn>().mockResolvedValue({ buyerId: 'b1' }) },
@@ -15,6 +15,7 @@ function setup(o: { thread?: any; routed?: any; blocked?: boolean } = {}) {
       upsert: jest.fn<Fn>().mockResolvedValue({}),
       deleteMany: jest.fn<Fn>().mockResolvedValue({ count: 1 }),
     },
+    order: { count: jest.fn<Fn>().mockResolvedValue(o.liveOrders ?? 0) },
     messageReport: { create: jest.fn<Fn>().mockResolvedValue({ id: 'rep1' }) },
     message: { findFirst: jest.fn<Fn>().mockResolvedValue({ body: 'pay me outside' }), create: jest.fn<Fn>().mockImplementation(async (a: any) => ({ id: 'm1', createdAt: new Date(), attachmentKey: null, ...a.data })) },
     threadRead: { upsert: jest.fn<Fn>().mockResolvedValue({}) },
@@ -53,6 +54,19 @@ describe('MessagingService.send', () => {
     expect(gateway.emitToUser).toHaveBeenCalledTimes(2);
     expect(gateway.emitToUser.mock.calls.find((c: any[]) => c[0] === 'p1')[2].message.mine).toBe(false);
   });
+  it('flags a message that shares contact details, tells only the sender, and still delivers it', async () => {
+    const { svc, prisma, gateway } = setup();
+    const m = await svc.send('b1', 't1', 'Call me on +256 772 123 456');
+    expect(prisma.message.create.mock.calls[0][0].data.flagged).toBe(true);
+    expect(m).toMatchObject({ flagged: true });
+    expect(gateway.emitToUser.mock.calls.find((c: any[]) => c[0] === 'p1')[2].message.flagged).toBeUndefined();
+  });
+  it('does not flag an ordinary message', async () => {
+    const { svc, prisma } = setup();
+    const m = await svc.send('b1', 't1', 'Can you do 500 pieces at 12.50 each?');
+    expect(prisma.message.create.mock.calls[0][0].data.flagged).toBe(false);
+    expect((m as any).flagged).toBeUndefined();
+  });
   it('rejects non-members, empty and oversized messages', async () => {
     await expect(setup().svc.send('x', 't1', 'hi')).rejects.toMatchObject({ code: 'NOT_FOUND' });
     await expect(setup().svc.send('b1', 't1', '   ')).rejects.toMatchObject({ code: 'VALIDATION_FAILED' });
@@ -81,6 +95,13 @@ describe('blocking and reporting (FR-MSG-06)', () => {
     expect(prisma.userBlock.upsert.mock.calls[0][0].create).toEqual({ blockerId: 'b1', blockedId: 'p1' });
     await svc.block('p1', 't1');
     expect(prisma.userBlock.upsert.mock.calls[1][0].create).toEqual({ blockerId: 'p1', blockedId: 'b1' });
+  });
+
+  it('will not block someone while an order with them is in progress', async () => {
+    const { svc, prisma } = setup({ liveOrders: 1 });
+    await expect(svc.block('b1', 't1')).rejects.toMatchObject({ code: 'BLOCK_NOT_ALLOWED' });
+    expect(prisma.userBlock.upsert).not.toHaveBeenCalled();
+    expect(prisma.order.count.mock.calls[0][0].where).toMatchObject({ buyerId: 'b1', providerId: 'p1' });
   });
 
   it('removes only the callers own block when unblocking', async () => {

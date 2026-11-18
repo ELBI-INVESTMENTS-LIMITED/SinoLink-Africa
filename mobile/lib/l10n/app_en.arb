@@ -890,5 +890,8 @@
   "listingNone": "You have no listings yet.",
   "listingLocked": "Only a draft or hidden listing can be edited.",
   "listingNeedPhoto": "Add at least one photograph first.",
-  "listingFailed": "Could not save the listing. Try again."
+  "listingFailed": "Could not save the listing. Try again.",
+  "profileCategories": "Product categories you source",
+  "chatContactFlag": "This looks like contact details. Keep the deal on SinoLink so your payment stays protected.",
+  "chatAttachTooBig": "That file is too large. Attachments can be up to 10 MB."
 }

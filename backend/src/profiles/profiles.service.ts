@@ -30,6 +30,8 @@ export interface ProfileInput {
   transportModes?: string[];
   contactPerson?: string;
   transitTimes?: string;
+  // Agents and suppliers only (FR-PRF-03).
+  categoryIds?: string[];
 }
 
 export interface AddressInput {
@@ -67,7 +69,12 @@ export class ProfilesService {
     if (!country) throw new AppError('VALIDATION_FAILED', 'Choose a supported country.', 400, [{ field: 'countryCode', issue: 'unsupported' }]);
     if (input.preferredCurrency && !(await this.prisma.currency.findFirst({ where: { code: input.preferredCurrency, active: true } })))
       throw new AppError('VALIDATION_FAILED', 'Choose a supported currency.', 400, [{ field: 'preferredCurrency', issue: 'unsupported' }]);
-    const { locale, serviceLanes, ...rest } = input;
+    const { locale, serviceLanes, categoryIds, ...rest } = input;
+    if (categoryIds !== undefined && !['AGENT', 'SUPPLIER'].includes(role))
+      throw new AppError('VALIDATION_FAILED', 'Categories are for agents and suppliers only.', 400, [{ field: 'categoryIds', issue: 'not_allowed' }]);
+    const cats = categoryIds === undefined ? undefined : [...new Set(categoryIds)];
+    if (cats?.length && (await this.prisma.category.count({ where: { id: { in: cats }, active: true } })) !== cats.length)
+      throw new AppError('VALIDATION_FAILED', 'Choose categories from the list.', 400, [{ field: 'categoryIds', issue: 'unsupported' }]);
     const hasLaneFields = serviceLanes !== undefined || input.transportModes !== undefined || input.contactPerson !== undefined || input.transitTimes !== undefined;
     if (hasLaneFields && role !== 'LOGISTICS')
       throw new AppError('VALIDATION_FAILED', 'Service lanes are for logistics partners only.', 400, [{ field: 'serviceLanes', issue: 'not_allowed' }]);
@@ -79,7 +86,7 @@ export class ProfilesService {
       const known = await this.prisma.country.count({ where: { code: { in: codes }, active: true } });
       if (known !== codes.length) throw new AppError('VALIDATION_FAILED', 'Every lane must use supported countries.', 400, [{ field: 'serviceLanes', issue: 'unsupported' }]);
     }
-    const data = { ...rest, languages: input.languages ?? [], ...(locale ? { locale } : {}), ...(lanes ? { serviceLanes: lanes } : {}) };
+    const data = { ...rest, languages: input.languages ?? [], ...(locale ? { locale } : {}), ...(lanes ? { serviceLanes: lanes } : {}), ...(cats ? { categoryIds: cats } : {}) };
     return this.withAvatar(await this.prisma.profile.upsert({ where: { userId }, create: { userId, ...data }, update: data }));
   }
 
@@ -168,9 +175,11 @@ export class ProfilesService {
     if (!u?.profile || !approved) throw new AppError('NOT_FOUND', 'Provider not found.', 404);
     const p = await this.withAvatar(u.profile);
     const rep = await this.prisma.reputation.findUnique({ where: { userId: id } });
+    const categories = p.categoryIds?.length ? await this.prisma.category.findMany({ where: { id: { in: p.categoryIds }, active: true }, select: { id: true, nameEn: true, nameZh: true } }) : [];
     return {
       id: u.id, role: u.role, displayName: p.displayName, businessName: p.businessName, countryCode: p.countryCode,
       city: p.city, bio: p.bio, languages: p.languages, availability: p.availability, avatarUrl: p.avatarUrl,
+      ...(u.role !== 'LOGISTICS' ? { categories } : {}),
       ...(u.role === 'LOGISTICS' ? { serviceLanes: p.serviceLanes, transportModes: p.transportModes, transitTimes: p.transitTimes } : {}),
       rating: displayRating(rep?.ratingCount ?? 0, rep?.score ?? 0), completedOrders: rep?.completed ?? 0,
     };

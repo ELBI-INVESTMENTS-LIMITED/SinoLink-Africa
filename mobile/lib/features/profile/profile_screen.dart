@@ -42,6 +42,8 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
   // Logistics partners (FR-PRF-05): lanes as "CN-KE", and the ways they move goods.
   final _lanes = <String>[];
   final _modes = <String>{};
+  // Agents and suppliers (FR-PRF-03): the product categories they source.
+  final _categories = <String>{};
   String? _country;
   String _availability = 'AVAILABLE';
   String _locale = 'en';
@@ -76,6 +78,9 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
     _modes
       ..clear()
       ..addAll([for (final x in (p['transportModes'] as List?) ?? const []) x as String]);
+    _categories
+      ..clear()
+      ..addAll([for (final x in (p['categoryIds'] as List?) ?? const []) x as String]);
     _country = p['countryCode'] as String?;
     _availability = p['availability'] as String? ?? 'AVAILABLE';
     _locale = p['locale'] as String? ?? 'en';
@@ -128,6 +133,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
         if (_opt(_bio) != null) 'bio': _opt(_bio),
         if (widget.role.isProvider) 'locale': _locale,
         'languages': _languages.toList(),
+        if (widget.role == Role.agent || widget.role == Role.supplier) 'categoryIds': _categories.toList(),
         if (widget.role == Role.logistics) ...{
           'serviceLanes': _lanes,
           'transportModes': _modes.toList(),
@@ -315,6 +321,20 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                         ),
                       ),
                     ),
+                    if (widget.role == Role.agent || widget.role == Role.supplier) ...[
+                      const SizedBox(height: 12),
+                      Builder(builder: (_) {
+                        final zh = Localizations.localeOf(context).languageCode == 'zh';
+                        final cats = ref.watch(categoriesProvider).valueOrNull ?? const <Json>[];
+                        return PickMulti<String>(
+                          label: l.profileCategories,
+                          values: _categories.toSet(),
+                          items: [for (final c in cats) (c['id'] as String, (zh ? c['nameZh'] : c['nameEn']) as String? ?? c['nameEn'] as String)],
+                          doneLabel: l.confirm,
+                          onChanged: (v) => setState(() => _categories..clear()..addAll(v)),
+                        );
+                      }),
+                    ],
                     if (widget.role == Role.logistics) ...[
                       const SizedBox(height: 16),
                       Text(l.logiLanes, style: Theme.of(context).textTheme.labelLarge),

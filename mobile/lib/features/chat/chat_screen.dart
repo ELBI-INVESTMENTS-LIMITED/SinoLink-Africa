@@ -170,8 +170,8 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
     final f = res?.files.single;
     if (f == null || f.bytes == null) return;
     final type = contentTypeFor(f.name);
-    if (type == null || f.size > 5 * 1024 * 1024) {
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(l.uploadFailed)));
+    if (type == null || f.size > 10 * 1024 * 1024) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(type == null ? l.uploadFailed : l.chatAttachTooBig)));
       return;
     }
     setState(() => _sending = true);
@@ -313,6 +313,11 @@ class _BubbleState extends State<_Bubble> {
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           if (url != null) ClipRRect(borderRadius: BorderRadius.circular(8), child: Image.network(url, width: 200, fit: BoxFit.cover)),
           if (body.isNotEmpty) Padding(padding: EdgeInsets.only(top: url != null ? 6 : 0), child: Text(body, style: TextStyle(fontSize: 15, height: 1.4, color: mine ? Colors.white : AppColors.text))),
+          if (mine && m['flagged'] == true)
+            Padding(
+              padding: const EdgeInsets.only(top: 6),
+              child: Text(l.chatContactFlag, style: const TextStyle(fontSize: 12, height: 1.3, color: Color(0xFFFFE2B8))),
+            ),
           if (_translated != null)
             Container(
               margin: const EdgeInsets.only(top: 8),

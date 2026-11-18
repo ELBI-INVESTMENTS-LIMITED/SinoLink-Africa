@@ -123,6 +123,25 @@ export class DisputesService {
     return { ...d, responses: await this.withPhotoUrls(d.responses), requestTitle: request?.title ?? null, threadIds: messages.map((m) => m.id), evidence: evidence.map((e) => ({ ...e, storageKey: undefined })), approval };
   }
 
+  // FR-MSG-05: an administrator reads the buyer and provider conversation only from inside a dispute, and must say why.
+  // Every read is written to the audit log with the reason. The thread is never changed.
+  async threadMessages(adminId: string, adminRole: string, disputeId: string, reason: string, ctx: { ip?: string | null; correlationId?: string | null } = {}) {
+    const d = await this.prisma.dispute.findUnique({ where: { id: disputeId }, include: { order: { select: { requestId: true, buyerId: true, providerId: true } } } });
+    if (!d) throw new AppError('NOT_FOUND', 'Dispute not found.', 404);
+    const threads = await this.prisma.thread.findMany({ where: { requestId: d.order.requestId, buyerId: d.order.buyerId, providerId: d.order.providerId }, select: { id: true } });
+    const rows = await this.prisma.message.findMany({ where: { threadId: { in: threads.map((t) => t.id) } }, orderBy: { createdAt: 'asc' }, take: 500 });
+    await this.audit.record({
+      actorId: adminId, actorRole: adminRole, action: 'THREAD_VIEWED_BY_ADMIN', entityType: 'Dispute', entityId: disputeId,
+      after: { reason: reason.trim(), messages: rows.length }, ip: ctx.ip ?? null, correlationId: ctx.correlationId ?? null,
+    });
+    return {
+      items: await Promise.all(rows.map(async (m) => ({
+        id: m.id, from: m.senderId === d.order.buyerId ? 'BUYER' : 'PROVIDER', body: m.body, flagged: m.flagged, createdAt: m.createdAt,
+        attachmentUrl: m.attachmentKey ? await this.storage.presignDownload(m.attachmentKey, 900) : null,
+      }))),
+    };
+  }
+
   // Step one of dual control: a support agent proposes the outcome. Nothing moves yet.
   async decide(adminId: string, adminRole: string, disputeId: string, outcome: DisputeOutcome, note: string) {
     return this.prisma.$transaction(async (tx) => {

@@ -118,7 +118,21 @@ class _KycScreenState extends ConsumerState<KycScreen> {
 }
 
 /// "business_registration" as "Business registration": checklist names come from the server as codes.
-String docLabel(String code) {
+const _docZh = {
+  'government_id': '政府身份证件（身份证或护照）',
+  'selfie_with_id': '手持证件自拍照',
+  'business_licence': '营业执照',
+  'payout_proof': '收款账户持有人证明',
+  'business_registration': '企业注册证明',
+  'transport_licence': '运输或货代许可证',
+  'director_id': '法定代表人身份证件',
+  'insurance_certificate': '保险证明',
+  'tax_certificate': '税务登记证明',
+  'national_id': '身份证件',
+};
+
+String docLabel(String code, [String lang = 'en']) {
+  if (lang == 'zh' && _docZh.containsKey(code)) return _docZh[code]!;
   final t = code.replaceAll('_', ' ').trim();
   return t.isEmpty ? code : t[0].toUpperCase() + t.substring(1);
 }
@@ -160,7 +174,7 @@ class _DocTile extends StatelessWidget {
       child: PCard(
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           Row(children: [
-            Expanded(child: Text(required ? '${docLabel(docType)} *' : docLabel(docType), style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 16))),
+            Expanded(child: Text(required ? '${docLabel(docType, Localizations.localeOf(context).languageCode)} *' : docLabel(docType, Localizations.localeOf(context).languageCode), style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 16))),
             if (chip != null) ...[const SizedBox(width: 8), Flexible(child: chip)],
           ]),
           const SizedBox(height: 12),
