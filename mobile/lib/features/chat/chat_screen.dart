@@ -1,7 +1,9 @@
+import 'dart:async';
 import 'package:dio/dio.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:url_launcher/url_launcher.dart';
 import '../../core/api/presigned_upload.dart';
 import '../../core/money.dart';
 import '../../core/theme/app_theme.dart';
@@ -30,6 +32,10 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
   // FR-MSG-06: who has blocked whom in this conversation.
   bool _blockedByMe = false;
   bool _blockedByThem = false;
+  // The other person is typing: shown under their name for a few seconds after each signal.
+  bool _peerTyping = false;
+  Timer? _typingTimer;
+  DateTime _lastTypingSent = DateTime.fromMillisecondsSinceEpoch(0);
 
   @override
   void initState() {
@@ -114,6 +120,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
 
   @override
   void dispose() {
+    _typingTimer?.cancel();
     _input.dispose();
     _scroll.dispose();
     super.dispose();
@@ -144,15 +151,22 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
     setState(() => _messages.insert(0, m));
   }
 
-  Future<void> _send({String? attachmentKey}) async {
+  void _onTyped(String _) {
+    final now = DateTime.now();
+    if (now.difference(_lastTypingSent) < const Duration(seconds: 2)) return;
+    _lastTypingSent = now;
+    sendTyping(widget.threadId);
+  }
+
+  Future<void> _send({List<String> attachmentKeys = const []}) async {
     final l = AppLocalizations.of(context);
     final text = _input.text.trim();
-    if (text.isEmpty && attachmentKey == null) return;
+    if (text.isEmpty && attachmentKeys.isEmpty) return;
     setState(() => _sending = true);
     try {
       final r = await ref.read(dioProvider).post(
             '/threads/${widget.threadId}/messages',
-            data: {'body': text, if (attachmentKey != null) 'attachmentKey': attachmentKey},
+            data: {'body': text, if (attachmentKeys.isNotEmpty) 'attachmentKeys': attachmentKeys},
             options: idempotent(),
           );
       _input.clear();
@@ -164,23 +178,29 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
     }
   }
 
+  // Up to five images or PDFs of at most 10 MB each go with one message (FR-MSG-02).
   Future<void> _attach() async {
     final l = AppLocalizations.of(context);
-    final res = await FilePicker.pickFiles(type: FileType.image, withData: true);
-    final f = res?.files.single;
-    if (f == null || f.bytes == null) return;
-    final type = contentTypeFor(f.name);
-    if (type == null || f.size > 10 * 1024 * 1024) {
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(type == null ? l.uploadFailed : l.chatAttachTooBig)));
-      return;
+    final res = await FilePicker.pickFiles(type: FileType.custom, allowedExtensions: const ['jpg', 'jpeg', 'png', 'pdf'], allowMultiple: true, withData: true);
+    final files = [for (final f in res?.files ?? const <PlatformFile>[]) if (f.bytes != null) f];
+    if (files.isEmpty) return;
+    if (files.length > 5) return _toast(l.chatTooManyFiles);
+    for (final f in files) {
+      if (contentTypeFor(f.name, allowPdf: true) == null) return _toast(l.uploadFailed);
+      if (f.size > 10 * 1024 * 1024) return _toast(l.chatAttachTooBig);
     }
     setState(() => _sending = true);
     try {
-      final r = await ref.read(dioProvider).post('/threads/${widget.threadId}/attachments/upload-url', data: {'contentType': type, 'sizeBytes': f.size});
-      await uploadPresigned(upload: Map<String, dynamic>.from(r.data['upload'] as Map), bytes: f.bytes!, filename: f.name, contentType: type);
-      await _send(attachmentKey: r.data['key'] as String);
+      final keys = <String>[];
+      for (final f in files) {
+        final type = contentTypeFor(f.name, allowPdf: true)!;
+        final r = await ref.read(dioProvider).post('/threads/${widget.threadId}/attachments/upload-url', data: {'contentType': type, 'sizeBytes': f.size});
+        await uploadPresigned(upload: Map<String, dynamic>.from(r.data['upload'] as Map), bytes: f.bytes!, filename: f.name, contentType: type);
+        keys.add(r.data['key'] as String);
+      }
+      await _send(attachmentKeys: keys);
     } catch (_) {
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(l.uploadFailed)));
+      if (mounted) _toast(l.uploadFailed);
     } finally {
       if (mounted) setState(() => _sending = false);
     }
@@ -192,13 +212,25 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
     ref.listen(chatEventsProvider, (_, next) {
       final e = next.valueOrNull;
       if (e == null || e['threadId'] != widget.threadId) return;
+      if (e['typing'] == true) {
+        setState(() => _peerTyping = true);
+        _typingTimer?.cancel();
+        _typingTimer = Timer(const Duration(seconds: 4), () {
+          if (mounted) setState(() => _peerTyping = false);
+        });
+        return;
+      }
+      _peerTyping = false;
       _add(Map<String, dynamic>.from(e['message'] as Map));
       _markRead();
     });
 
     return Scaffold(
       appBar: AppBar(
-        title: Text(widget.title),
+        title: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Text(widget.title),
+          if (_peerTyping) Text(l.chatTyping, style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w500, color: AppColors.muted)),
+        ]),
         actions: [
           PopupMenuButton<String>(
             onSelected: (v) => v == 'report' ? _report() : _toggleBlock(),
@@ -246,14 +278,15 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
                   controller: _input,
                   minLines: 1,
                   maxLines: 4,
-                  maxLength: 4000,
+                  maxLength: 2000,
+                  onChanged: _onTyped,
                   buildCounter: (_, {required currentLength, required isFocused, maxLength}) => null,
                   textInputAction: TextInputAction.newline,
                   decoration: InputDecoration(hintText: l.typeMessage),
                 ),
               ),
               const SizedBox(width: 8),
-              FilledButton(onPressed: _sending ? null : _send, style: FilledButton.styleFrom(minimumSize: const Size(64, 48)), child: Text(l.sendMessage)),
+              FilledButton(onPressed: _sending ? null : () => _send(), style: FilledButton.styleFrom(minimumSize: const Size(64, 48)), child: Text(l.sendMessage)),
             ]),
           ),
         ),
@@ -296,7 +329,8 @@ class _BubbleState extends State<_Bubble> {
     final l = AppLocalizations.of(context);
     final m = widget.m;
     final mine = m['mine'] == true;
-    final url = m['attachmentUrl'] as String?;
+    final files = [for (final a in (m['attachments'] as List?) ?? const []) Map<String, dynamic>.from(a as Map)];
+    final url = files.isEmpty ? m['attachmentUrl'] as String? : null; // older messages carry a single picture
     final body = m['body'] as String;
     return GestureDetector(onLongPress: widget.onReport, child: Align(
       alignment: mine ? Alignment.centerRight : Alignment.centerLeft,
@@ -312,7 +346,26 @@ class _BubbleState extends State<_Bubble> {
         ),
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           if (url != null) ClipRRect(borderRadius: BorderRadius.circular(8), child: Image.network(url, width: 200, fit: BoxFit.cover)),
-          if (body.isNotEmpty) Padding(padding: EdgeInsets.only(top: url != null ? 6 : 0), child: Text(body, style: TextStyle(fontSize: 15, height: 1.4, color: mine ? Colors.white : AppColors.text))),
+          for (final f in files)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 4),
+              child: f['kind'] == 'pdf'
+                  ? InkWell(
+                      onTap: () => launchUrl(Uri.parse(f['url'] as String), mode: LaunchMode.externalApplication),
+                      child: Container(
+                        width: 200,
+                        padding: const EdgeInsets.all(10),
+                        decoration: BoxDecoration(color: mine ? Colors.white24 : AppColors.infoTint, borderRadius: BorderRadius.circular(8)),
+                        child: Row(children: [
+                          Icon(Icons.picture_as_pdf_outlined, color: mine ? Colors.white : AppColors.info),
+                          const SizedBox(width: 8),
+                          Flexible(child: Text(l.chatPdf, style: TextStyle(fontWeight: FontWeight.w600, color: mine ? Colors.white : AppColors.text))),
+                        ]),
+                      ),
+                    )
+                  : ClipRRect(borderRadius: BorderRadius.circular(8), child: Image.network(f['url'] as String, width: 200, fit: BoxFit.cover)),
+            ),
+          if (body.isNotEmpty) Padding(padding: EdgeInsets.only(top: url != null || files.isNotEmpty ? 6 : 0), child: Text(body, style: TextStyle(fontSize: 15, height: 1.4, color: mine ? Colors.white : AppColors.text))),
           if (mine && m['flagged'] == true)
             Padding(
               padding: const EdgeInsets.only(top: 6),

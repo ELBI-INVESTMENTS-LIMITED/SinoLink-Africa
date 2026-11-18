@@ -165,8 +165,8 @@ describe('DisputesService.threadMessages (FR-MSG-05)', () => {
     s.prisma.thread = { findMany: jest.fn<Fn>().mockResolvedValue([{ id: 't1' }]) };
     s.prisma.message = {
       findMany: jest.fn<Fn>().mockResolvedValue([
-        { id: 'm1', senderId: 'b1', body: 'Where is my order?', flagged: false, attachmentKey: null, createdAt: new Date() },
-        { id: 'm2', senderId: 'p1', body: 'Call me on 0772123456', flagged: true, attachmentKey: 'messages/t1/a.jpg', createdAt: new Date() },
+        { id: 'm1', senderId: 'b1', body: 'Where is my order?', flagged: false, attachmentKey: null, attachmentKeys: [], createdAt: new Date() },
+        { id: 'm2', senderId: 'p1', body: 'Call me on 0772123456', flagged: true, attachmentKey: null, attachmentKeys: ['messages/t1/a.jpg', 'messages/t1/b.pdf'], createdAt: new Date() },
       ]),
     };
     return s;
@@ -175,7 +175,7 @@ describe('DisputesService.threadMessages (FR-MSG-05)', () => {
     const { svc, audit } = withThread();
     const res = await svc.threadMessages('adm1', 'ADMIN_SUPPORT', 'd1', ' Buyer says the provider asked to pay outside ');
     expect(res.items.map((m: any) => [m.from, m.flagged])).toEqual([['BUYER', false], ['PROVIDER', true]]);
-    expect(res.items[1].attachmentUrl).toBeTruthy();
+    expect(res.items[1].attachmentUrls).toHaveLength(2);
     expect(audit.record).toHaveBeenCalledWith(expect.objectContaining({
       actorId: 'adm1', action: 'THREAD_VIEWED_BY_ADMIN', entityId: 'd1',
       after: { reason: 'Buyer says the provider asked to pay outside', messages: 2 },

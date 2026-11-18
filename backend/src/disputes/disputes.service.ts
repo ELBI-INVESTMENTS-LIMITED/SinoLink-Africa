@@ -137,7 +137,7 @@ export class DisputesService {
     return {
       items: await Promise.all(rows.map(async (m) => ({
         id: m.id, from: m.senderId === d.order.buyerId ? 'BUYER' : 'PROVIDER', body: m.body, flagged: m.flagged, createdAt: m.createdAt,
-        attachmentUrl: m.attachmentKey ? await this.storage.presignDownload(m.attachmentKey, 900) : null,
+        attachmentUrls: await Promise.all((m.attachmentKeys.length ? m.attachmentKeys : m.attachmentKey ? [m.attachmentKey] : []).map((k) => this.storage.presignDownload(k, 900))),
       }))),
     };
   }

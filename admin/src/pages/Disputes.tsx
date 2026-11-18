@@ -13,7 +13,7 @@ interface Detail extends Row {
   approval: { id: string; outcome: string; executedAt: string | null } | null
 }
 
-interface ThreadMessage { id: string; from: 'BUYER' | 'PROVIDER'; body: string; flagged: boolean; createdAt: string; attachmentUrl: string | null }
+interface ThreadMessage { id: string; from: 'BUYER' | 'PROVIDER'; body: string; flagged: boolean; createdAt: string; attachmentUrls: string[] }
 
 const label = (s: string) => s.replace(/_/g, ' ').toLowerCase()
 
@@ -110,7 +110,7 @@ function Panel({ id }: { id: string }) {
                   <div className="grow">
                     <strong>{m.from === 'BUYER' ? 'Buyer' : 'Provider'}</strong> {m.flagged && <Chip tone="red">may share contact details</Chip>}
                     <small style={{ display: 'block', whiteSpace: 'pre-wrap' }}>{m.body || '(attachment only)'}</small>
-                    {m.attachmentUrl && <a href={m.attachmentUrl} target="_blank" rel="noreferrer">View attachment</a>}
+                    {m.attachmentUrls.map((u, i) => <a key={u} href={u} target="_blank" rel="noreferrer" style={{ marginRight: 12 }}>Attachment {i + 1}</a>)}
                   </div>
                   <small className="muted">{m.createdAt.slice(0, 16).replace('T', ' ')}</small>
                 </div>

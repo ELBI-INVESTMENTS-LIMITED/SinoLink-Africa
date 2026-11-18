@@ -129,6 +129,9 @@ const _docZh = {
   'insurance_certificate': '保险证明',
   'tax_certificate': '税务登记证明',
   'national_id': '身份证件',
+  'legal_representative_id': '法定代表人身份证件',
+  'premises_photos': '经营场所或工厂照片',
+  'company_bank_proof': '公司银行账户证明',
 };
 
 String docLabel(String code, [String lang = 'en']) {

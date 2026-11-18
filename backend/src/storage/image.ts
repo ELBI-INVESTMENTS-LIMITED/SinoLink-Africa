@@ -20,3 +20,11 @@ export async function intakeImage(storage: StorageAdapter, scanner: ScannerAdapt
   }
   await storage.write(key, clean, png ? 'image/png' : 'image/jpeg');
 }
+
+// A PDF is scanned and checked for the PDF signature, but never re-encoded; the caller only ever offers it as a download.
+export async function intakePdf(storage: StorageAdapter, scanner: ScannerAdapter, key: string) {
+  if (!(await storage.head(key))) throw new AppError('UPLOAD_MISSING', 'The file was not uploaded.', 409);
+  if ((await scanner.scan(key)) !== 'CLEAN') throw new AppError('UPLOAD_REJECTED', 'That file was rejected.', 422);
+  const bytes = await storage.read(key);
+  if (bytes.subarray(0, 5).toString('latin1') !== '%PDF-') throw new AppError('UPLOAD_REJECTED', 'That file is not a valid PDF.', 422);
+}

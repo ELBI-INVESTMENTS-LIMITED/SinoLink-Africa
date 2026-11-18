@@ -165,6 +165,17 @@ describe('RoutingService', () => {
     await svc.route('r1');
     expect(prisma.requestRecipient.createMany.mock.calls[0][0].data.map((d: any) => d.providerId)).toEqual(['p1']);
   });
+  it('skips a provider who ships only to other destinations, but keeps one who named none', async () => {
+    const { svc, prisma } = routing();
+    prisma.sourcingRequest.findUnique.mockResolvedValue({ id: 'r1', status: 'OPEN', destinationCountry: 'UG' });
+    prisma.user.findMany.mockResolvedValue([
+      { id: 'p1', profile: { availability: 'AVAILABLE', categoryIds: [], destinationCountries: ['KE'] } },
+      { id: 'p2', profile: { availability: 'AVAILABLE', categoryIds: [], destinationCountries: ['KE', 'UG'] } },
+      { id: 'p3', profile: { availability: 'AVAILABLE', categoryIds: [], destinationCountries: [] } },
+    ]);
+    await svc.route('r1');
+    expect(prisma.requestRecipient.createMany.mock.calls[0][0].data.map((d: any) => d.providerId).sort()).toEqual(['p2', 'p3']);
+  });
   it('prefers the better rated provider among those available', async () => {
     const { svc, prisma } = routing(1);
     prisma.reputation.findMany.mockResolvedValue([{ userId: 'p1', score: 300 }, { userId: 'p2', score: 480 }]);

@@ -15,7 +15,9 @@ class ThreadsScreen extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final l = AppLocalizations.of(context);
-    ref.listen(chatEventsProvider, (_, __) => ref.invalidate(threadsProvider));
+    ref.listen(chatEventsProvider, (_, next) {
+      if (next.valueOrNull?['typing'] != true) ref.invalidate(threadsProvider);
+    });
     final threads = ref.watch(threadsProvider);
     return threads.when(
       loading: () => const Center(child: CircularProgressIndicator()),

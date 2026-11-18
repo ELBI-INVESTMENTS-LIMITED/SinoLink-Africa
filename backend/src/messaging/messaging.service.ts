@@ -4,14 +4,15 @@ import { AppError } from '../common/app-error';
 import { decodeCursor, toPage } from '../common/pagination';
 import { OutboxService } from '../events/outbox.service';
 import { PrismaService } from '../prisma/prisma.module';
-import { intakeImage } from '../storage/image';
+import { intakeImage, intakePdf } from '../storage/image';
 import { ScannerAdapter, StorageAdapter } from '../storage/storage.module';
 import { ChatGateway } from './chat.gateway';
 import { leaksContactDetails } from './contact-leak';
 
-export const MAX_MESSAGE_CHARS = 4000;
+export const MAX_MESSAGE_CHARS = 2000; // FR-MSG-02
+export const MAX_ATTACHMENTS = 5;
 export const MAX_ATTACHMENT_BYTES = 10 * 1024 * 1024; // FR-MSG-02
-const ATTACH_EXT: Record<string, string> = { 'image/jpeg': 'jpg', 'image/png': 'png' };
+const ATTACH_EXT: Record<string, string> = { 'image/jpeg': 'jpg', 'image/png': 'png', 'application/pdf': 'pdf' };
 
 @Injectable()
 export class MessagingService {
@@ -88,25 +89,27 @@ export class MessagingService {
   async attachmentUpload(userId: string, threadId: string, contentType: string, sizeBytes: number) {
     await this.member(userId, threadId);
     const ext = ATTACH_EXT[contentType];
-    if (!ext) throw new AppError('VALIDATION_FAILED', 'Only JPG and PNG images can be attached.', 400, [{ field: 'contentType', issue: 'unsupported' }]);
+    if (!ext) throw new AppError('VALIDATION_FAILED', 'Only JPG, PNG and PDF files can be attached.', 400, [{ field: 'contentType', issue: 'unsupported' }]);
     if (sizeBytes < 1 || sizeBytes > MAX_ATTACHMENT_BYTES)
       throw new AppError('VALIDATION_FAILED', 'Attachments must be 10 MB or smaller.', 400, [{ field: 'sizeBytes', issue: 'too_large' }]);
     const key = `messages/${threadId}/${randomUUID()}.${ext}`;
     return { key, upload: await this.storage.presignUpload(key, contentType, MAX_ATTACHMENT_BYTES) };
   }
 
-  async send(userId: string, threadId: string, body: string, attachmentKey?: string) {
+  async send(userId: string, threadId: string, body: string, attachmentKeys: string[] = []) {
     const t = await this.member(userId, threadId);
     await this.assertNotBlocked(t.buyerId, t.providerId);
     const text = body.trim();
-    if (!text && !attachmentKey) throw new AppError('VALIDATION_FAILED', 'Write a message or attach an image.', 400, [{ field: 'body', issue: 'empty' }]);
+    if (!text && !attachmentKeys.length) throw new AppError('VALIDATION_FAILED', 'Write a message or attach a file.', 400, [{ field: 'body', issue: 'empty' }]);
     if (text.length > MAX_MESSAGE_CHARS) throw new AppError('VALIDATION_FAILED', 'That message is too long.', 400, [{ field: 'body', issue: 'too_long' }]);
-    if (attachmentKey) {
-      if (!attachmentKey.startsWith(`messages/${threadId}/`)) throw new AppError('VALIDATION_FAILED', 'Unknown upload.', 400, [{ field: 'attachmentKey', issue: 'invalid' }]);
-      await intakeImage(this.storage, this.scanner, attachmentKey, 1600);
+    if (attachmentKeys.length > MAX_ATTACHMENTS) throw new AppError('VALIDATION_FAILED', `You can attach up to ${MAX_ATTACHMENTS} files to a message.`, 400, [{ field: 'attachmentKeys', issue: 'too_many' }]);
+    for (const key of new Set(attachmentKeys)) {
+      if (!key.startsWith(`messages/${threadId}/`)) throw new AppError('VALIDATION_FAILED', 'Unknown upload.', 400, [{ field: 'attachmentKeys', issue: 'invalid' }]);
+      if (key.endsWith('.pdf')) await intakePdf(this.storage, this.scanner, key);
+      else await intakeImage(this.storage, this.scanner, key, 1600);
     }
     const msg = await this.prisma.$transaction(async (tx) => {
-      const m = await tx.message.create({ data: { threadId, senderId: userId, body: text, attachmentKey: attachmentKey ?? null, flagged: leaksContactDetails(text) } });
+      const m = await tx.message.create({ data: { threadId, senderId: userId, body: text, attachmentKeys: [...new Set(attachmentKeys)], flagged: leaksContactDetails(text) } });
       await tx.threadRead.upsert({ where: { threadId_userId: { threadId, userId } }, create: { threadId, userId }, update: { lastReadAt: m.createdAt } });
       const recipientId = t.buyerId === userId ? t.providerId : t.buyerId;
       await this.outbox.enqueue('message.sent', { threadId, messageId: m.id, senderId: userId, recipientId }, tx);
@@ -179,12 +182,15 @@ export class MessagingService {
     return t;
   }
 
-  private async view(m: { id: string; threadId: string; senderId: string; body: string; attachmentKey: string | null; createdAt: Date; flagged?: boolean }, viewerId: string) {
+  private async view(m: { id: string; threadId: string; senderId: string; body: string; attachmentKey: string | null; attachmentKeys?: string[]; createdAt: Date; flagged?: boolean }, viewerId: string) {
+    const keys = m.attachmentKeys?.length ? m.attachmentKeys : m.attachmentKey ? [m.attachmentKey] : [];
+    const attachments = await Promise.all(keys.map(async (k) => ({ url: await this.storage.presignDownload(k, 3600), kind: k.endsWith('.pdf') ? 'pdf' : 'image' })));
     return {
       id: m.id, threadId: m.threadId, body: m.body, createdAt: m.createdAt, mine: m.senderId === viewerId,
       // Only the sender is told, so they can think again; the other person sees nothing different.
       ...(m.senderId === viewerId && m.flagged ? { flagged: true } : {}),
-      attachmentUrl: m.attachmentKey ? await this.storage.presignDownload(m.attachmentKey, 3600) : null,
+      attachments,
+      attachmentUrl: attachments[0]?.url ?? null, // for older app versions
     };
   }
 }

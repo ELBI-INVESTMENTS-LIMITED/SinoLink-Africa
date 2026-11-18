@@ -44,6 +44,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
   final _modes = <String>{};
   // Agents and suppliers (FR-PRF-03): the product categories they source.
   final _categories = <String>{};
+  final _destinations = <String>{};
   String? _country;
   String _availability = 'AVAILABLE';
   String _locale = 'en';
@@ -81,6 +82,9 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
     _categories
       ..clear()
       ..addAll([for (final x in (p['categoryIds'] as List?) ?? const []) x as String]);
+    _destinations
+      ..clear()
+      ..addAll([for (final x in (p['destinationCountries'] as List?) ?? const []) x as String]);
     _country = p['countryCode'] as String?;
     _availability = p['availability'] as String? ?? 'AVAILABLE';
     _locale = p['locale'] as String? ?? 'en';
@@ -133,7 +137,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
         if (_opt(_bio) != null) 'bio': _opt(_bio),
         if (widget.role.isProvider) 'locale': _locale,
         'languages': _languages.toList(),
-        if (widget.role == Role.agent || widget.role == Role.supplier) 'categoryIds': _categories.toList(),
+        if (widget.role == Role.agent || widget.role == Role.supplier) ...{'categoryIds': _categories.toList(), 'destinationCountries': _destinations.toList()},
         if (widget.role == Role.logistics) ...{
           'serviceLanes': _lanes,
           'transportModes': _modes.toList(),
@@ -334,6 +338,14 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                           onChanged: (v) => setState(() => _categories..clear()..addAll(v)),
                         );
                       }),
+                      const SizedBox(height: 12),
+                      PickMulti<String>(
+                        label: l.profileDestinations,
+                        values: _destinations.toSet(),
+                        items: [for (final c in countries.value ?? const <Json>[]) if (c['code'] != 'CN') (c['code'] as String, c['name'] as String)],
+                        doneLabel: l.confirm,
+                        onChanged: (v) => setState(() => _destinations..clear()..addAll(v)),
+                      ),
                     ],
                     if (widget.role == Role.logistics) ...[
                       const SizedBox(height: 16),

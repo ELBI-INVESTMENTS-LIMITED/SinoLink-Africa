@@ -874,5 +874,9 @@
   "listingFailed": "商品保存失败，请重试。",
   "profileCategories": "您经营的商品类别",
   "chatContactFlag": "这看起来像联系方式。请在 SinoLink 内完成交易，以保障您的付款安全。",
-  "chatAttachTooBig": "文件过大，附件最大为 10 MB。"
+  "chatAttachTooBig": "文件过大，附件最大为 10 MB。",
+  "chatTooManyFiles": "每条消息最多可附 5 个文件。",
+  "chatTyping": "正在输入…",
+  "chatPdf": "PDF 文档",
+  "profileDestinations": "您发货的国家"
 }
