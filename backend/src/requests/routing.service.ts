@@ -41,7 +41,7 @@ export class RoutingService implements OnModuleInit, OnModuleDestroy {
         role: { in: ['AGENT', 'SUPPLIER'] },
         profile: { is: { availability: { not: 'AWAY' } } },
       },
-      select: { id: true, profile: { select: { availability: true, categoryIds: true } } },
+      select: { id: true, profile: { select: { availability: true, categoryIds: true, destinationCountries: true } } },
     });
     // FR-REQ routing: a provider who named the categories they source only sees requests in those (or their parent
     // groups); one who named none still gets everything, so a new provider is not starved.
@@ -51,7 +51,10 @@ export class RoutingService implements OnModuleInit, OnModuleDestroy {
       const cat = await this.prisma.category.findUnique({ where: { id: req.categoryId }, select: { parentId: true } });
       if (cat?.parentId) wanted.add(cat.parentId);
     }
-    const matching = candidates.filter((p) => !wanted.size || !p.profile?.categoryIds?.length || p.profile.categoryIds.some((c) => wanted.has(c)));
+    // FR-REQ routing: and one who named the countries they ship to is skipped for other destinations.
+    const matching = candidates
+      .filter((p) => !wanted.size || !p.profile?.categoryIds?.length || p.profile.categoryIds.some((c) => wanted.has(c)))
+      .filter((p) => !p.profile?.destinationCountries?.length || p.profile.destinationCountries.includes(req.destinationCountry));
     const rep = new Map((await this.prisma.reputation.findMany({ where: { userId: { in: matching.map((p) => p.id) } }, select: { userId: true, score: true } })).map((r) => [r.userId, r.score]));
     // Available providers first, then the better rated (score is the rating x100), with a small random nudge so work
     // still spreads between providers with similar ratings.

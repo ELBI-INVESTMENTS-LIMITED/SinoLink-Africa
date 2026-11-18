@@ -1,6 +1,6 @@
 import { Body, Controller, Delete, Get, HttpCode, Param, Post, Query, Req, UseGuards } from '@nestjs/common';
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
-import { IsIn, IsInt, IsOptional, IsString, IsUUID, Length, Max, Min } from 'class-validator';
+import { ArrayMaxSize, IsArray, IsIn, IsInt, IsOptional, IsString, IsUUID, Length, Max, Min } from 'class-validator';
 import { JwtGuard, Roles } from '../auth/jwt.guard';
 import { Idempotent } from '../common/idempotency.interceptor';
 import { PageQuery } from '../common/pagination';
@@ -14,7 +14,8 @@ class OpenThreadDto {
 
 class SendDto {
   @IsString() @Length(0, MAX_MESSAGE_CHARS) body: string;
-  @IsOptional() @IsString() attachmentKey?: string;
+  @IsOptional() @IsArray() @ArrayMaxSize(5) @IsString({ each: true }) attachmentKeys?: string[];
+  @IsOptional() @IsString() attachmentKey?: string; // older app versions send one
 }
 
 class ReportDto {
@@ -27,7 +28,7 @@ class TranslateDto {
 }
 
 class AttachmentDto {
-  @IsIn(['image/jpeg', 'image/png']) contentType: string;
+  @IsIn(['image/jpeg', 'image/png', 'application/pdf']) contentType: string;
   @IsInt() @Min(1) @Max(MAX_ATTACHMENT_BYTES) sizeBytes: number;
 }
 
@@ -58,7 +59,7 @@ export class MessagingController {
   @Post(':id/messages')
   @Idempotent()
   send(@Req() req: any, @Param('id') id: string, @Body() dto: SendDto) {
-    return this.messaging.send(req.user.sub, id, dto.body, dto.attachmentKey);
+    return this.messaging.send(req.user.sub, id, dto.body, dto.attachmentKeys ?? (dto.attachmentKey ? [dto.attachmentKey] : []));
   }
 
   @Post(':id/attachments/upload-url')

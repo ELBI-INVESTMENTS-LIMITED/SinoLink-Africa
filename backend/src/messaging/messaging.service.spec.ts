@@ -3,7 +3,7 @@ import { MessagingService } from './messaging.service';
 
 type Fn = (...a: any[]) => Promise<any>;
 
-function setup(o: { thread?: any; routed?: any; blocked?: boolean; liveOrders?: number } = {}) {
+function setup(o: { thread?: any; routed?: any; blocked?: boolean; liveOrders?: number; storage?: any } = {}) {
   const thread = o.thread === undefined ? { id: 't1', requestId: 'r1', buyerId: 'b1', providerId: 'p1' } : o.thread;
   const prisma: any = {
     sourcingRequest: { findUnique: jest.fn<Fn>().mockResolvedValue({ buyerId: 'b1' }) },
@@ -21,7 +21,7 @@ function setup(o: { thread?: any; routed?: any; blocked?: boolean; liveOrders?: 
     threadRead: { upsert: jest.fn<Fn>().mockResolvedValue({}) },
     $transaction: (fn: (t: unknown) => unknown) => fn(prisma),
   };
-  const storage: any = { presignUpload: jest.fn<Fn>().mockResolvedValue({}), presignDownload: jest.fn<Fn>().mockResolvedValue('u'), head: jest.fn<Fn>().mockResolvedValue(null) };
+  const storage: any = { presignUpload: jest.fn<Fn>().mockResolvedValue({}), presignDownload: jest.fn<Fn>().mockResolvedValue('u'), head: jest.fn<Fn>().mockResolvedValue(null), ...o.storage };
   const scanner: any = { scan: jest.fn<Fn>().mockResolvedValue('CLEAN') };
   const outbox: any = { enqueue: jest.fn<Fn>() };
   const gateway: any = { emitToUser: jest.fn() };
@@ -70,10 +70,38 @@ describe('MessagingService.send', () => {
   it('rejects non-members, empty and oversized messages', async () => {
     await expect(setup().svc.send('x', 't1', 'hi')).rejects.toMatchObject({ code: 'NOT_FOUND' });
     await expect(setup().svc.send('b1', 't1', '   ')).rejects.toMatchObject({ code: 'VALIDATION_FAILED' });
-    await expect(setup().svc.send('b1', 't1', 'a'.repeat(4001))).rejects.toMatchObject({ code: 'VALIDATION_FAILED' });
+    await expect(setup().svc.send('b1', 't1', 'a'.repeat(2001))).rejects.toMatchObject({ code: 'VALIDATION_FAILED' });
   });
   it('refuses attachment keys from another thread', async () => {
-    await expect(setup().svc.send('b1', 't1', 'hi', 'messages/other/x.png')).rejects.toMatchObject({ code: 'VALIDATION_FAILED' });
+    await expect(setup().svc.send('b1', 't1', 'hi', ['messages/other/x.png'])).rejects.toMatchObject({ code: 'VALIDATION_FAILED' });
+  });
+});
+
+describe('attachments (FR-MSG-02)', () => {
+  const pdf = (bytes = '%PDF-1.7 hello') => ({ head: jest.fn<Fn>().mockResolvedValue(true), read: jest.fn<Fn>().mockResolvedValue(Buffer.from(bytes)) });
+
+  it('accepts a PDF and says what kind of file it is', async () => {
+    const { svc, prisma } = setup({ storage: pdf() });
+    const m: any = await svc.send('b1', 't1', '', ['messages/t1/quote.pdf']);
+    expect(prisma.message.create.mock.calls[0][0].data.attachmentKeys).toEqual(['messages/t1/quote.pdf']);
+    expect(m.attachments).toEqual([{ url: 'u', kind: 'pdf' }]);
+  });
+  it('refuses a file that only claims to be a PDF', async () => {
+    await expect(setup({ storage: pdf('MZ not a pdf') }).svc.send('b1', 't1', '', ['messages/t1/fake.pdf'])).rejects.toMatchObject({ code: 'UPLOAD_REJECTED' });
+  });
+  it('refuses more than five attachments in one message', async () => {
+    const keys = Array.from({ length: 6 }, (_, i) => `messages/t1/${i}.pdf`);
+    await expect(setup({ storage: pdf() }).svc.send('b1', 't1', 'many', keys)).rejects.toMatchObject({ code: 'VALIDATION_FAILED' });
+  });
+  it('takes five', async () => {
+    const keys = Array.from({ length: 5 }, (_, i) => `messages/t1/${i}.pdf`);
+    const m: any = await setup({ storage: pdf() }).svc.send('b1', 't1', '', keys);
+    expect(m.attachments).toHaveLength(5);
+  });
+  it('offers a PDF upload slot but not other types', async () => {
+    const { svc } = setup();
+    expect((await svc.attachmentUpload('b1', 't1', 'application/pdf', 1000)).key).toMatch(/^messages\/t1\/.+\.pdf$/);
+    await expect(svc.attachmentUpload('b1', 't1', 'application/zip', 1000)).rejects.toMatchObject({ code: 'VALIDATION_FAILED' });
   });
 });
 

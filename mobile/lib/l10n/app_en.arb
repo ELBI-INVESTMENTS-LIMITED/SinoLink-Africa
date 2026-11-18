@@ -893,5 +893,9 @@
   "listingFailed": "Could not save the listing. Try again.",
   "profileCategories": "Product categories you source",
   "chatContactFlag": "This looks like contact details. Keep the deal on SinoLink so your payment stays protected.",
-  "chatAttachTooBig": "That file is too large. Attachments can be up to 10 MB."
+  "chatAttachTooBig": "That file is too large. Attachments can be up to 10 MB.",
+  "chatTooManyFiles": "You can attach up to 5 files to a message.",
+  "chatTyping": "typing…",
+  "chatPdf": "PDF document",
+  "profileDestinations": "Countries you ship to"
 }
