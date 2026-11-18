@@ -250,6 +250,8 @@ model Profile {
   transportModes String[]     @default([]) // AIR | SEA | ROAD
   contactPerson  String?
   transitTimes   String?
+  // Agents and suppliers (FR-PRF-03): the product categories they source. Empty means no preference, so requests still reach them.
+  categoryIds    String[]     @default([])
   createdAt      DateTime     @default(now())
   updatedAt      DateTime     @updatedAt
 
@@ -720,6 +722,7 @@ model Message {
   senderId      String
   body          String
   attachmentKey String?
+  flagged       Boolean  @default(false) // FR-MSG-07: looks like it shares contact details; delivery is never blocked
   createdAt     DateTime @default(now())
 
   @@index([threadId, createdAt])

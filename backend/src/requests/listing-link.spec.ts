@@ -38,6 +38,7 @@ describe('a request started from a listing (FR-CAT-04)', () => {
     function routing(o: { supplierApproved: boolean; alreadyChosen?: boolean }) {
       const prisma: any = {
         sourcingRequest: { findUnique: jest.fn<Fn>().mockResolvedValue({ id: 'r1', status: 'OPEN', listingId: 'l1' }) },
+        reputation: { findMany: jest.fn<Fn>().mockResolvedValue([]) },
         kycCase: { findMany: jest.fn<Fn>().mockResolvedValue(o.supplierApproved ? [{ userId: 'sup' }, { userId: 'p2' }] : [{ userId: 'p2' }]) },
         user: {
           findMany: jest.fn<Fn>().mockResolvedValue([...(o.alreadyChosen ? [{ id: 'sup', profile: { availability: 'AVAILABLE' } }] : []), { id: 'p2', profile: { availability: 'AVAILABLE' } }]),

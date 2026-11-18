@@ -7,9 +7,10 @@ import { PrismaService } from '../prisma/prisma.module';
 import { intakeImage } from '../storage/image';
 import { ScannerAdapter, StorageAdapter } from '../storage/storage.module';
 import { ChatGateway } from './chat.gateway';
+import { leaksContactDetails } from './contact-leak';
 
 export const MAX_MESSAGE_CHARS = 4000;
-export const MAX_ATTACHMENT_BYTES = 5 * 1024 * 1024;
+export const MAX_ATTACHMENT_BYTES = 10 * 1024 * 1024; // FR-MSG-02
 const ATTACH_EXT: Record<string, string> = { 'image/jpeg': 'jpg', 'image/png': 'png' };
 
 @Injectable()
@@ -89,7 +90,7 @@ export class MessagingService {
     const ext = ATTACH_EXT[contentType];
     if (!ext) throw new AppError('VALIDATION_FAILED', 'Only JPG and PNG images can be attached.', 400, [{ field: 'contentType', issue: 'unsupported' }]);
     if (sizeBytes < 1 || sizeBytes > MAX_ATTACHMENT_BYTES)
-      throw new AppError('VALIDATION_FAILED', 'Attachments must be 5 MB or smaller.', 400, [{ field: 'sizeBytes', issue: 'too_large' }]);
+      throw new AppError('VALIDATION_FAILED', 'Attachments must be 10 MB or smaller.', 400, [{ field: 'sizeBytes', issue: 'too_large' }]);
     const key = `messages/${threadId}/${randomUUID()}.${ext}`;
     return { key, upload: await this.storage.presignUpload(key, contentType, MAX_ATTACHMENT_BYTES) };
   }
@@ -105,7 +106,7 @@ export class MessagingService {
       await intakeImage(this.storage, this.scanner, attachmentKey, 1600);
     }
     const msg = await this.prisma.$transaction(async (tx) => {
-      const m = await tx.message.create({ data: { threadId, senderId: userId, body: text, attachmentKey: attachmentKey ?? null } });
+      const m = await tx.message.create({ data: { threadId, senderId: userId, body: text, attachmentKey: attachmentKey ?? null, flagged: leaksContactDetails(text) } });
       await tx.threadRead.upsert({ where: { threadId_userId: { threadId, userId } }, create: { threadId, userId }, update: { lastReadAt: m.createdAt } });
       const recipientId = t.buyerId === userId ? t.providerId : t.buyerId;
       await this.outbox.enqueue('message.sent', { threadId, messageId: m.id, senderId: userId, recipientId }, tx);
@@ -133,7 +134,12 @@ export class MessagingService {
 
   // Blocks the other person in a conversation. Safe to repeat.
   async block(userId: string, threadId: string) {
-    const other = this.otherParty(await this.member(userId, threadId), userId);
+    const t = await this.member(userId, threadId);
+    const other = this.otherParty(t, userId);
+    const live = await this.prisma.order.count({
+      where: { buyerId: t.buyerId, providerId: t.providerId, status: { notIn: ['COMPLETED', 'CANCELLED', 'REFUNDED'] } },
+    });
+    if (live > 0) throw new AppError('BLOCK_NOT_ALLOWED', 'You cannot block someone while an order with them is in progress. Report them instead.', 409);
     await this.prisma.userBlock.upsert({ where: { blockerId_blockedId: { blockerId: userId, blockedId: other } }, create: { blockerId: userId, blockedId: other }, update: {} });
     return { blocked: true };
   }
@@ -173,9 +179,11 @@ export class MessagingService {
     return t;
   }
 
-  private async view(m: { id: string; threadId: string; senderId: string; body: string; attachmentKey: string | null; createdAt: Date }, viewerId: string) {
+  private async view(m: { id: string; threadId: string; senderId: string; body: string; attachmentKey: string | null; createdAt: Date; flagged?: boolean }, viewerId: string) {
     return {
       id: m.id, threadId: m.threadId, body: m.body, createdAt: m.createdAt, mine: m.senderId === viewerId,
+      // Only the sender is told, so they can think again; the other person sees nothing different.
+      ...(m.senderId === viewerId && m.flagged ? { flagged: true } : {}),
       attachmentUrl: m.attachmentKey ? await this.storage.presignDownload(m.attachmentKey, 3600) : null,
     };
   }

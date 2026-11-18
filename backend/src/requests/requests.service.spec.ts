@@ -4,11 +4,12 @@ import { RoutingService } from './routing.service';
 
 type Fn = (...a: any[]) => Promise<any>;
 
-function setup(o: { request?: any; images?: number; due?: any[]; claim?: number } = {}) {
+function setup(o: { request?: any; images?: number; due?: any[]; claim?: number; reputation?: any[] } = {}) {
   const prisma: any = {
     currency: { findFirst: jest.fn<Fn>().mockResolvedValue({ code: 'USD' }) },
     country: { findFirst: jest.fn<Fn>().mockResolvedValue({ code: 'KE' }) },
-    category: { findFirst: jest.fn<Fn>().mockResolvedValue({ id: 'c' }) },
+    category: { findFirst: jest.fn<Fn>().mockResolvedValue({ id: 'c' }), findUnique: jest.fn<Fn>().mockResolvedValue({ parentId: null }) },
+    reputation: { findMany: jest.fn<Fn>().mockResolvedValue(o.reputation ?? []) },
     sourcingRequest: {
       findUnique: jest.fn<Fn>().mockResolvedValue(o.request ?? { id: 'r1', buyerId: 'b1', status: 'DRAFT' }),
       findUniqueOrThrow: jest.fn<Fn>().mockResolvedValue({ id: 'r1' }),
@@ -133,7 +134,7 @@ describe('RequestsService.publish and expiry', () => {
 
 describe('RoutingService', () => {
   function routing(maxProviders = 10) {
-    const s = setup({ request: { id: 'r1', buyerId: 'b1', status: 'OPEN' } });
+    const s = setup({ request: { id: 'r1', buyerId: 'b1', status: 'OPEN', categoryId: 'toys' } });
     s.config.get.mockResolvedValue({ max: maxProviders });
     const bus: any = { on: jest.fn() };
     return { svc: new RoutingService(s.prisma, bus, s.config, s.svc), prisma: s.prisma };
@@ -146,6 +147,30 @@ describe('RoutingService', () => {
     expect(data.skipDuplicates).toBe(true);
     expect(prisma.user.findMany.mock.calls[0][0].where).toMatchObject({ id: { in: ['p1', 'p2'] }, status: 'ACTIVE', role: { in: ['AGENT', 'SUPPLIER'] } });
     expect(data.data[0].providerId).not.toBe('p2'); // BUSY ranks behind AVAILABLE
+  });
+  it('skips a provider who sources other categories, but keeps one who named none', async () => {
+    const { svc, prisma } = routing();
+    prisma.user.findMany.mockResolvedValue([
+      { id: 'p1', profile: { availability: 'AVAILABLE', categoryIds: ['electronics'] } },
+      { id: 'p2', profile: { availability: 'AVAILABLE', categoryIds: ['toys'] } },
+      { id: 'p3', profile: { availability: 'AVAILABLE', categoryIds: [] } },
+    ]);
+    await svc.route('r1');
+    expect(prisma.requestRecipient.createMany.mock.calls[0][0].data.map((d: any) => d.providerId).sort()).toEqual(['p2', 'p3']);
+  });
+  it('also matches a provider who sources the parent group of the category', async () => {
+    const { svc, prisma } = routing();
+    prisma.category.findUnique.mockResolvedValue({ parentId: 'consumer' });
+    prisma.user.findMany.mockResolvedValue([{ id: 'p1', profile: { availability: 'AVAILABLE', categoryIds: ['consumer'] } }]);
+    await svc.route('r1');
+    expect(prisma.requestRecipient.createMany.mock.calls[0][0].data.map((d: any) => d.providerId)).toEqual(['p1']);
+  });
+  it('prefers the better rated provider among those available', async () => {
+    const { svc, prisma } = routing(1);
+    prisma.reputation.findMany.mockResolvedValue([{ userId: 'p1', score: 300 }, { userId: 'p2', score: 480 }]);
+    prisma.user.findMany.mockResolvedValue([{ id: 'p1', profile: { availability: 'AVAILABLE', categoryIds: [] } }, { id: 'p2', profile: { availability: 'AVAILABLE', categoryIds: [] } }]);
+    await svc.route('r1');
+    expect(prisma.requestRecipient.createMany.mock.calls[0][0].data[0].providerId).toBe('p2');
   });
   it('does nothing for requests that are not open', async () => {
     const { svc, prisma } = routing();

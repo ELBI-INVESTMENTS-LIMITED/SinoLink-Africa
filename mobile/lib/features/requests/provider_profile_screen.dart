@@ -91,6 +91,17 @@ class ProviderProfileScreen extends ConsumerWidget {
                 ),
                 if (place.isNotEmpty) Padding(padding: const EdgeInsets.only(top: 4), child: Text(place, style: const TextStyle(fontSize: 14, color: AppColors.muted))),
                 if (languages.isNotEmpty) Padding(padding: const EdgeInsets.only(top: 4), child: Text(languages, style: const TextStyle(fontSize: 14, color: AppColors.muted))),
+                if (((p['categories'] as List?) ?? const []).isNotEmpty)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 10),
+                    child: Wrap(spacing: 6, runSpacing: 6, children: [
+                      for (final c in (p['categories'] as List).cast<Map>())
+                        Chip(
+                          visualDensity: VisualDensity.compact,
+                          label: Text(((Localizations.localeOf(context).languageCode == 'zh' ? c['nameZh'] : c['nameEn']) ?? c['nameEn']).toString(), style: const TextStyle(fontSize: 12)),
+                        ),
+                    ]),
+                  ),
                 if ((p['bio'] as String?)?.trim().isNotEmpty == true) ...[const SizedBox(height: 12), Text(p['bio'] as String)],
               ]),
             ),

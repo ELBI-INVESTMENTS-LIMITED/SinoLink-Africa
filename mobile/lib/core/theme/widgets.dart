@@ -294,14 +294,16 @@ class PickMulti<T> extends StatelessWidget {
           builder: (d) => StatefulBuilder(
             builder: (d, setD) => AlertDialog(
               title: Text(label),
-              content: Column(mainAxisSize: MainAxisSize.min, children: [
-                for (final (v, text) in items)
-                  CheckboxListTile(
-                    value: picked.contains(v),
-                    title: Text(text),
-                    onChanged: (on) => setD(() => on == true ? picked.add(v) : picked.remove(v)),
-                  ),
-              ]),
+              content: SingleChildScrollView(
+                child: Column(mainAxisSize: MainAxisSize.min, children: [
+                  for (final (v, text) in items)
+                    CheckboxListTile(
+                      value: picked.contains(v),
+                      title: Text(text),
+                      onChanged: (on) => setD(() => on == true ? picked.add(v) : picked.remove(v)),
+                    ),
+                ]),
+              ),
               actions: [FilledButton(onPressed: () => Navigator.pop(d, true), child: Text(doneLabel))],
             ),
           ),
