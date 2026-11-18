@@ -71,6 +71,10 @@ services:
         sync: false
       - key: TRANSLATE_API_KEY
         sync: false
+      # Daily exchange rates (SRS 8.5): an HTTPS JSON feed with a `rates` object per one USD, for example
+      # https://open.er-api.com/v6/latest/USD. Empty means administrators enter rates by hand.
+      - key: FX_RATES_URL
+        sync: false
       - key: DEMO_PAYMENTS
         value: "false"
       - key: SMTP_HOST

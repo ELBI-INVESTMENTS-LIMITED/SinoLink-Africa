@@ -8,7 +8,7 @@ import { OutboxService } from '../events/outbox.service';
 import { transitionOrder } from '../orders/order-transition';
 import { PrismaService } from '../prisma/prisma.module';
 import { EscrowService } from './escrow.service';
-import { PaymentGateway, StubPaymentGateway } from './gateway';
+import { GatewayEvent, PaymentGateway, StubPaymentGateway } from './gateway';
 import { applyGatewayEvent, PaymentStatus } from './payment-state';
 
 @Injectable()
@@ -56,7 +56,11 @@ export class PaymentsService {
   // Signed, idempotent webhook handler (FR-PAY). Always answers 200 once the signature is good, so the gateway stops
   // retrying; anything odd is recorded for operations instead of rejected.
   async handleWebhook(raw: Buffer, signature: string | undefined) {
-    const event = this.gateway.parseWebhook(raw, signature);
+    return this.processEvent(this.gateway.parseWebhook(raw, signature));
+  }
+
+  // The same processing for a webhook and for the answer to an hourly status check; the event id keeps it single-shot.
+  async processEvent(event: GatewayEvent) {
     let refund: { gatewayRef: string; amount: bigint } | null = null;
 
     const result = await this.prisma.$transaction(async (tx) => {

@@ -18,6 +18,10 @@ export abstract class PaymentGateway {
   // Verifies the signature over the exact bytes received and returns the event, or throws a 401 AppError.
   abstract parseWebhook(raw: Buffer, signature: string | undefined): GatewayEvent;
   abstract refund(gatewayRef: string, amountMinor: bigint): Promise<{ refundRef: string }>;
+  // Asks the gateway what became of a payment whose webhook never arrived (the hourly status check).
+  abstract status(gatewayRef: string): Promise<{ state: 'SUCCEEDED' | 'FAILED' | 'PENDING' | 'UNKNOWN'; amountMinor?: bigint; currency?: string }>;
+  // The gateway's own record of what it settled on a day (UTC), or null when the provider offers none.
+  abstract settlements(day: Date): Promise<{ gatewayRef: string; amountMinor: bigint; currency: string }[] | null>;
 }
 
 @Injectable()
@@ -56,6 +60,15 @@ export class StubPaymentGateway extends PaymentGateway {
     if (!body?.id || !body?.gatewayRef || !['payment.succeeded', 'payment.failed'].includes(body.type) || !/^\d{1,18}$/.test(String(body.amountMinor)) || !body.currency)
       throw new AppError('VALIDATION_FAILED', 'Webhook body is malformed.', 400);
     return { id: String(body.id), type: body.type, gatewayRef: String(body.gatewayRef), amountMinor: BigInt(body.amountMinor), currency: String(body.currency) };
+  }
+
+  // The stub holds no payments of its own, so it can neither confirm nor list anything.
+  async status() {
+    return { state: 'UNKNOWN' as const };
+  }
+
+  async settlements() {
+    return null;
   }
 
   async refund(gatewayRef: string, amountMinor: bigint) {
