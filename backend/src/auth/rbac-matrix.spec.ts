@@ -9,6 +9,8 @@ import { DisputesAdminController } from '../disputes/disputes-admin.controller';
 import { MessagingController } from '../messaging/messaging.controller';
 import { ReportsController } from '../reports/reports.controller';
 import { PayoutsAdminController } from '../payments/payouts-admin.controller';
+import { OpsController } from '../ops/ops.controller';
+import { PrivacyController } from '../privacy/privacy.controller';
 import { OrdersController } from '../orders/orders.controller';
 import { InboxController, QuotationsController, RequestsController } from '../requests/requests.controller';
 import { ROLES_KEY } from './jwt.guard';
@@ -166,6 +168,20 @@ describe('role-by-endpoint matrix', () => {
       'POST /admin/disputes/:id/messages': ['ADMIN_SUPER', 'ADMIN_SUPPORT'],
       'POST /admin/disputes/:id/decision': ['ADMIN_SUPER', 'ADMIN_SUPPORT'],
       'POST /admin/release-requests/:id/approve': ['ADMIN_SUPER', 'ADMIN_FINANCE'],
+    });
+  });
+
+  it('operations exceptions are a finance duty', () => {
+    expect(matrix(OpsController)).toEqual({
+      'GET /admin/exceptions': ['ADMIN_SUPER', 'ADMIN_FINANCE'],
+      'POST /admin/exceptions/:id/resolve': ['ADMIN_SUPER', 'ADMIN_FINANCE'],
+    });
+  });
+
+  it('personal-data export and deletion are for the signed-in person, never an administrator', () => {
+    expect(matrix(PrivacyController)).toEqual({
+      'GET /privacy/export': ['BUYER_INDIVIDUAL', 'BUYER_BUSINESS', 'AGENT', 'SUPPLIER', 'LOGISTICS'],
+      'POST /privacy/delete-account': ['BUYER_INDIVIDUAL', 'BUYER_BUSINESS', 'AGENT', 'SUPPLIER', 'LOGISTICS'],
     });
   });
 

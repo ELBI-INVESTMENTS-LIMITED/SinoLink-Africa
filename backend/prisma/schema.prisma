@@ -944,3 +944,20 @@ model ListingImage {
 
   @@index([listingId])
 }
+
+// Things operations must look at and sign off: payments that do not agree with the gateway's settlement records
+// (FR-PAY-05) and a broken audit chain (SDD 5.1.3). One row per (kind, ref), so a nightly job never raises the same one twice.
+model OpsException {
+  id         String    @id @default(uuid())
+  kind       String // PAYMENT_UNKNOWN_AT_PLATFORM | PAYMENT_MISSING_AT_GATEWAY | PAYMENT_AMOUNT_MISMATCH | AUDIT_CHAIN_BROKEN
+  ref        String
+  detail     String
+  status     String    @default("OPEN") // OPEN | RESOLVED
+  resolvedBy String?
+  resolvedAt DateTime?
+  note       String?
+  createdAt  DateTime  @default(now())
+
+  @@unique([kind, ref])
+  @@index([status, createdAt])
+}

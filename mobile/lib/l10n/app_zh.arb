@@ -878,5 +878,14 @@
   "chatTooManyFiles": "每条消息最多可附 5 个文件。",
   "chatTyping": "正在输入…",
   "chatPdf": "PDF 文档",
-  "profileDestinations": "您发货的国家"
+  "profileDestinations": "您发货的国家",
+  "yourData": "您的数据",
+  "downloadMyData": "下载我的数据",
+  "downloadMyDataHint": "包含我们所保存的您的全部信息的文件。",
+  "dataDownloadFailed": "无法生成您的数据，请重试。",
+  "deleteMyAccount": "删除我的账户",
+  "deleteAccountWarn": "这将删除您的姓名、联系方式、地址和未完成的需求。订单和付款记录须依法保留。此操作无法撤销。",
+  "deleteAccountPassword": "请输入密码以确认",
+  "deleteAccountConfirm": "删除",
+  "deleteAccountFailed": "无法删除账户。请检查密码后重试。"
 }

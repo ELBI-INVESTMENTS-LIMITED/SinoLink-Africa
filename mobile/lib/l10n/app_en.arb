@@ -897,5 +897,14 @@
   "chatTooManyFiles": "You can attach up to 5 files to a message.",
   "chatTyping": "typing…",
   "chatPdf": "PDF document",
-  "profileDestinations": "Countries you ship to"
+  "profileDestinations": "Countries you ship to",
+  "yourData": "Your data",
+  "downloadMyData": "Download my data",
+  "downloadMyDataHint": "A file with everything we hold about you.",
+  "dataDownloadFailed": "Could not prepare your data. Try again.",
+  "deleteMyAccount": "Delete my account",
+  "deleteAccountWarn": "This removes your name, contact details, addresses and open requests. Orders and payments are kept as records we must retain. This cannot be undone.",
+  "deleteAccountPassword": "Enter your password to confirm",
+  "deleteAccountConfirm": "Delete",
+  "deleteAccountFailed": "Could not delete the account. Check your password and try again."
 }
