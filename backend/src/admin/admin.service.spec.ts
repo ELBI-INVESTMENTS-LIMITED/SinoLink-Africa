@@ -101,3 +101,16 @@ describe('AdminService templates (FR-NOT-06)', () => {
     await expect(svc.setTemplate(actor, { type: 'order.shipped', audience: 'BUYER', locale: 'en', title: ' ', body: 'b' })).rejects.toMatchObject({ code: 'VALIDATION_FAILED' });
   });
 });
+
+describe('AdminService.retentionReport (FR-ADM-09, FR-AUD-05)', () => {
+  it('defaults to seven years, counts what is past it, and says nothing is deleted automatically', async () => {
+    const c = (n: number) => jest.fn<(...a: any[]) => Promise<any>>().mockResolvedValue(n);
+    const prisma: any = { auditLog: { count: jest.fn<(...a: any[]) => Promise<any>>().mockResolvedValueOnce(100).mockResolvedValueOnce(4) }, order: { count: jest.fn<(...a: any[]) => Promise<any>>().mockResolvedValueOnce(50).mockResolvedValueOnce(2) }, ledgerEntry: { count: c(9) } };
+    const svc = new AdminService(prisma, { record: jest.fn() } as any, { get: jest.fn<(...a: any[]) => Promise<any>>().mockImplementation(async (_k: string, d: any) => d), invalidate: jest.fn() } as any, { enqueue: jest.fn() } as any);
+    const r = await svc.retentionReport();
+    expect(r.policy).toMatchObject({ auditYears: 7, transactionYears: 7, deletesAutomatically: false });
+    expect(r).toMatchObject({ audit: { total: 100, pastRetention: 4 }, orders: { total: 50, finishedPastRetention: 2 }, ledger: { pastRetention: 9 } });
+    const cutoff = prisma.auditLog.count.mock.calls[1][0].where.ts.lt as Date;
+    expect(new Date().getUTCFullYear() - cutoff.getUTCFullYear()).toBe(7);
+  });
+});

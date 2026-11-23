@@ -9,7 +9,7 @@ import { OutboxService } from '../events/outbox.service';
 import { PrismaService } from '../prisma/prisma.module';
 import { intakeImage } from '../storage/image';
 import { ScannerAdapter, StorageAdapter } from '../storage/storage.module';
-import { canEdit, isSafeLink, MAX_IMAGES, MAX_LINKS, nextStatus, RequestStatus } from './request-state';
+import { canEdit, isSafeLink, MAX_IMAGES, MAX_LINKS, nextStatus, requestStage, RequestStatus } from './request-state';
 
 export const MAX_REQUEST_IMAGE_BYTES = 5 * 1024 * 1024;
 const IMAGE_EXT: Record<string, string> = { 'image/jpeg': 'jpg', 'image/png': 'png' };
@@ -122,14 +122,31 @@ export class RequestsService {
       ...(after ? { cursor: { id: after }, skip: 1 } : {}),
       include: { _count: { select: { quotations: true } } },
     });
-    return toPage(rows, limit);
+    const page = toPage(rows, limit);
+    const stages = await this.stagesFor(page.items);
+    return { ...page, items: page.items.map((r) => ({ ...r, stage: stages.get(r.id) })) };
+  }
+
+  // FR-REQ-08: one query each for who has opened the requests and how their orders ended.
+  private async stagesFor(rows: { id: string; status: string; _count?: { quotations: number } }[]) {
+    const ids = rows.map((r) => r.id);
+    const [viewed, orders] = ids.length
+      ? await Promise.all([
+          this.prisma.requestRecipient.findMany({ where: { requestId: { in: ids }, viewedAt: { not: null } }, select: { requestId: true } }),
+          this.prisma.order.findMany({ where: { requestId: { in: ids } }, select: { requestId: true, status: true } }),
+        ])
+      : [[], []];
+    const seen = new Set(viewed.map((v) => v.requestId));
+    const finished = new Set(orders.filter((o) => ['COMPLETED', 'REFUNDED', 'CANCELLED'].includes(o.status)).map((o) => o.requestId));
+    return new Map(rows.map((r) => [r.id, requestStage(r.status as RequestStatus, { quotations: r._count?.quotations ?? 0, viewedByProvider: seen.has(r.id), orderFinished: finished.has(r.id) })]));
   }
 
   async get(buyerId: string, id: string) {
     await this.owned(buyerId, id);
     const r = await this.prisma.sourcingRequest.findUniqueOrThrow({ where: { id }, include: { links: true, images: true, _count: { select: { quotations: true } } } });
     const { images, ...rest } = r;
-    return { ...rest, images: await Promise.all(images.map(async (i) => ({ id: i.id, url: await this.storage.presignDownload(i.storageKey, 3600) }))) };
+    const stage = (await this.stagesFor([r])).get(id);
+    return { ...rest, stage, images: await Promise.all(images.map(async (i) => ({ id: i.id, url: await this.storage.presignDownload(i.storageKey, 3600) }))) };
   }
 
   async requestImageUpload(buyerId: string, id: string, contentType: string, sizeBytes: number) {

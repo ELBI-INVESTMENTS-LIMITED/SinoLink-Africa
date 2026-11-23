@@ -17,7 +17,11 @@ String requireSecureBaseUrl(String url, {required bool release}) {
 }
 
 /// Dio client that attaches the access token and transparently rotates the refresh token on 401.
-Dio buildDio(TokenStore store, {void Function()? onSessionExpired}) {
+/// True when the failure is the network, not the server: no answer at all (NFR-USA-02).
+bool isOffline(DioException e) =>
+    e.response == null && (e.type == DioExceptionType.connectionError || e.type == DioExceptionType.connectionTimeout || e.type == DioExceptionType.sendTimeout || e.type == DioExceptionType.receiveTimeout);
+
+Dio buildDio(TokenStore store, {void Function()? onSessionExpired, void Function(bool online)? onConnection}) {
   final baseUrl = requireSecureBaseUrl(apiBaseUrl, release: kReleaseMode);
   final dio = Dio(BaseOptions(
     baseUrl: baseUrl,
@@ -49,8 +53,17 @@ Dio buildDio(TokenStore store, {void Function()? onSessionExpired}) {
       if (t != null) o.headers['Authorization'] = 'Bearer ${t.access}';
       h.next(o);
     },
+    onResponse: (r, h) {
+      onConnection?.call(true);
+      h.next(r);
+    },
     onError: (e, h) async {
       final req = e.requestOptions;
+      if (isOffline(e)) {
+        onConnection?.call(false);
+      } else if (e.response != null) {
+        onConnection?.call(true);
+      }
       if (e.response?.statusCode == 401 && req.extra['retried'] != true && !req.path.startsWith('/auth/')) {
         refreshing ??= refresh().whenComplete(() => refreshing = null);
         if (await refreshing!) {

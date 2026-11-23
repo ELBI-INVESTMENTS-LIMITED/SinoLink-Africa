@@ -38,7 +38,7 @@ function setup(o: { request?: any; existing?: any; fx?: any; quotation?: any; ve
   };
   const audit: any = { record: jest.fn<Fn>() };
   const outbox: any = { enqueue: jest.fn<Fn>() };
-  const config: any = { get: jest.fn<Fn>().mockImplementation(async (k: string) => (k === 'fee.tiers' ? o.tiers ?? [] : o.fee ?? { bps: 300 })) };
+  const config: any = { get: jest.fn<Fn>().mockImplementation(async (k: string) => (k === 'fee.tiers' ? { tiers: o.tiers ?? [] } : o.fee ?? { bps: 300 })) };
   const storage: any = { presignUpload: jest.fn<Fn>().mockResolvedValue({ url: 'https://up' }), presignDownload: jest.fn<Fn>().mockResolvedValue('https://dl'), head: jest.fn<Fn>().mockResolvedValue(true), read: jest.fn<Fn>().mockResolvedValue(Buffer.from('%PDF-1.4')), write: jest.fn<Fn>() };
   const scanner: any = { scan: jest.fn<Fn>().mockResolvedValue('CLEAN') };
   return { svc: new QuotationsService(prisma, audit, outbox, config, storage, scanner), prisma, outbox, storage };

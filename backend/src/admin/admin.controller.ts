@@ -112,6 +112,12 @@ export class AdminController {
     return this.admin.listConfig();
   }
 
+  @Get('retention')
+  @Roles('ADMIN_SUPER', 'ADMIN_COMPLIANCE')
+  retention() {
+    return this.admin.retentionReport();
+  }
+
   @Get('notification-templates')
   @Roles('ADMIN_SUPER')
   templates() {

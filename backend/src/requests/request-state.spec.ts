@@ -1,3 +1,4 @@
+import { requestStage } from './request-state';
 import { acceptsQuotations, canEdit, isSafeLink, nextStatus } from './request-state';
 
 describe('request state machine', () => {
@@ -26,5 +27,21 @@ describe('request state machine', () => {
     expect(isSafeLink('https://item.taobao.com/x')).toBe(true);
     expect(isSafeLink('http://a.cn')).toBe(true);
     for (const bad of ['javascript:alert(1)', 'file:///etc/passwd', 'intent://x', 'not a url', '']) expect(isSafeLink(bad)).toBe(false);
+  });
+});
+
+describe('request stages (FR-REQ-08)', () => {
+  const f = (quotations: number, viewedByProvider: boolean, orderFinished = false) => ({ quotations, viewedByProvider, orderFinished });
+  it('follows a request from Submitted through Sourcing to Quotation received', () => {
+    expect(requestStage('DRAFT', f(0, false))).toBe('DRAFT');
+    expect(requestStage('OPEN', f(0, false))).toBe('SUBMITTED');
+    expect(requestStage('OPEN', f(0, true))).toBe('SOURCING');
+    expect(requestStage('OPEN', f(2, true))).toBe('QUOTATION_RECEIVED');
+  });
+  it('ends as Accepted, then Closed once the order has finished, or Expired or Cancelled', () => {
+    expect(requestStage('ACCEPTED', f(1, true))).toBe('ACCEPTED');
+    expect(requestStage('ACCEPTED', f(1, true, true))).toBe('CLOSED');
+    expect(requestStage('EXPIRED', f(0, true))).toBe('EXPIRED');
+    expect(requestStage('CANCELLED', f(0, false))).toBe('CANCELLED');
   });
 });

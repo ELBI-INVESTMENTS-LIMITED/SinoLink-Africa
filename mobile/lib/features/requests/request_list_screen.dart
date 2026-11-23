@@ -32,7 +32,7 @@ int quoteCount(Json r) => ((r['_count'] as Map?)?['quotations'] as num?)?.toInt(
 (String, Tone) requestChip(AppLocalizations l, Json r) {
   final status = r['status'] as String;
   return switch (status) {
-    'OPEN' => quoteCount(r) > 0 ? (l.quoteCountChip(quoteCount(r)), Tone.warn) : (l.sourcingChip, Tone.info),
+    'OPEN' => quoteCount(r) > 0 ? (l.quoteCountChip(quoteCount(r)), Tone.warn) : r['stage'] == 'SUBMITTED' ? (l.submittedChip, Tone.info) : (l.sourcingChip, Tone.info),
     'DRAFT' => (l.statusDraft, Tone.mute),
     'ACCEPTED' => (l.statusAccepted, Tone.ok),
     _ => (l.closedChip, Tone.mute),

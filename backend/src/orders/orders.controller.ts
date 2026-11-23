@@ -1,7 +1,7 @@
 import { Body, Controller, Get, HttpCode, Param, Post, Query, Req, Res, StreamableFile, UseGuards } from '@nestjs/common';
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 import type { Response } from 'express';
-import { IsDateString, IsIn, IsInt, IsNumber, IsOptional, IsString, IsUUID, Length, Matches, Max, Min } from 'class-validator';
+import { ArrayMaxSize, ArrayMinSize, IsArray, IsDateString, IsIn, IsInt, IsNumber, IsOptional, IsString, IsUUID, Length, Matches, Max, Min } from 'class-validator';
 import { JwtGuard, Roles } from '../auth/jwt.guard';
 import { Idempotent } from '../common/idempotency.interceptor';
 import { PageQuery } from '../common/pagination';
@@ -14,6 +14,10 @@ class PayDto {
   @IsUUID() addressId: string;
   @IsOptional() @IsIn(['MTN_MOMO', 'AIRTEL_MONEY', 'MPESA', 'CARD', 'BANK_TRANSFER']) method?: string;
   @IsOptional() @Matches(/^\+\d{8,15}$/, { message: 'Enter the Mobile Money number with its country code, like +256700000000.' }) phone?: string;
+}
+
+class GroupDto {
+  @IsArray() @ArrayMinSize(2) @ArrayMaxSize(10) @IsString({ each: true }) orderIds: string[];
 }
 
 class StageDto {
@@ -115,6 +119,21 @@ export class OrdersController {
   }
 
   // FR-ORD-02, FR-ORD-05: record that the goods were purchased, then inspected, with a note or photo as evidence.
+  @Post('group')
+  @Idempotent()
+  @Roles('BUYER_INDIVIDUAL', 'BUYER_BUSINESS')
+  @HttpCode(200)
+  group(@Req() req: any, @Body() dto: GroupDto) {
+    return this.orders.group(req.user.sub, dto.orderIds);
+  }
+
+  @Post(':id/ungroup')
+  @Roles('BUYER_INDIVIDUAL', 'BUYER_BUSINESS')
+  @HttpCode(200)
+  ungroup(@Req() req: any, @Param('id') id: string) {
+    return this.orders.ungroup(req.user.sub, id);
+  }
+
   @Post(':id/stage')
   @Idempotent()
   @Roles('AGENT', 'SUPPLIER')

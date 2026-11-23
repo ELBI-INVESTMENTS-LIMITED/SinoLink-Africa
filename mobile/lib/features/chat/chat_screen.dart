@@ -4,6 +4,7 @@ import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:url_launcher/url_launcher.dart';
+import '../../core/api/api_client.dart' show isOffline;
 import '../../core/api/presigned_upload.dart';
 import '../../core/money.dart';
 import '../../core/theme/app_theme.dart';
@@ -29,6 +30,9 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
   bool _loading = true;
   bool _failed = false;
   bool _sending = false;
+  // Messages that could not be sent because the phone was offline. They are kept and retried (NFR-USA-02).
+  final List<({String text, List<String> keys})> _unsent = [];
+  Timer? _retryTimer;
   // FR-MSG-06: who has blocked whom in this conversation.
   bool _blockedByMe = false;
   bool _blockedByThem = false;
@@ -121,6 +125,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
   @override
   void dispose() {
     _typingTimer?.cancel();
+    _retryTimer?.cancel();
     _input.dispose();
     _scroll.dispose();
     super.dispose();
@@ -171,10 +176,34 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
           );
       _input.clear();
       _add(Map<String, dynamic>.from(r.data as Map));
-    } on DioException {
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(l.messageFailed)));
+    } on DioException catch (e) {
+      if (isOffline(e)) {
+        // Keep what was written; it goes out by itself when the connection is back.
+        _input.clear();
+        if (mounted) setState(() => _unsent.add((text: text, keys: attachmentKeys)));
+        _retryTimer ??= Timer.periodic(const Duration(seconds: 8), (_) => _flushUnsent());
+      } else if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(l.messageFailed)));
+      }
     } finally {
       if (mounted) setState(() => _sending = false);
+    }
+  }
+
+  Future<void> _flushUnsent() async {
+    if (_unsent.isEmpty) {
+      _retryTimer?.cancel();
+      _retryTimer = null;
+      return;
+    }
+    final next = _unsent.first;
+    try {
+      final r = await ref.read(dioProvider).post('/threads/${widget.threadId}/messages', data: {'body': next.text, if (next.keys.isNotEmpty) 'attachmentKeys': next.keys}, options: idempotent());
+      _add(Map<String, dynamic>.from(r.data as Map));
+      if (mounted) setState(() => _unsent.remove(next));
+    } on DioException catch (e) {
+      // Still offline: try again later. Any other answer means the server refused it, so drop it rather than loop.
+      if (!isOffline(e) && mounted) setState(() => _unsent.remove(next));
     }
   }
 
@@ -269,6 +298,19 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
                       ),
                     ),
         ),
+        if (_unsent.isNotEmpty)
+          Material(
+            color: AppColors.orangeTint,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+              child: Row(children: [
+                const Icon(Icons.schedule_send_outlined, size: 18),
+                const SizedBox(width: 8),
+                Expanded(child: Text(l.chatWaitingToSend(_unsent.length), style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600))),
+                TextButton(onPressed: _flushUnsent, child: Text(l.retry)),
+              ]),
+            ),
+          ),
         Container(
           decoration: const BoxDecoration(color: Colors.white, border: Border(top: BorderSide(color: AppColors.border))),
           child: SafeArea(

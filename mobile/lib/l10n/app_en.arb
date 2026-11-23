@@ -945,5 +945,15 @@
   "reviewTheirReply": "Reply from the provider",
   "msgSent": "Sent",
   "msgDelivered": "Delivered",
-  "msgRead": "Read"
+  "msgRead": "Read",
+  "submittedChip": "Submitted",
+  "groupTitle": "Ship with other orders",
+  "groupHint": "Choose other orders with the same provider. They will be shipped together, on one tracking number.",
+  "groupConfirm": "Ship together",
+  "groupNoneAvailable": "You have no other unshipped orders with this provider.",
+  "groupShippedWith": "Shipping together with",
+  "groupRemove": "Remove from the group",
+  "offlineBanner": "You are offline. Showing what was loaded; changes will work again when you reconnect.",
+  "chatWaitingToSend": "{n, plural, =1{1 message is waiting to send} other{{n} messages are waiting to send}}",
+  "@chatWaitingToSend": {"placeholders":{"n":{"type":"int"}}}
 }

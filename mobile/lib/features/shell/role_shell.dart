@@ -1,6 +1,8 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../core/theme/app_theme.dart';
+import '../auth/auth_controller.dart' show onlineProvider;
 import '../../core/auth/role.dart';
 import '../../l10n/app_localizations.dart';
 import '../chat/threads_screen.dart';
@@ -136,7 +138,21 @@ class _RoleShellState extends ConsumerState<RoleShell> {
       appBar: ownHeader ? null : AppBar(title: Text(widget.role.isBuyer && _index == 1 ? l.myRequests : current.label(l)), actions: [
         _bell(l),
       ]),
-      body: _body(l, _index, tabs.length),
+      body: Column(children: [
+        if (!ref.watch(onlineProvider))
+          Material(
+            color: AppColors.errorTint,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+              child: Row(children: [
+                const Icon(Icons.cloud_off_outlined, size: 18, color: AppColors.error),
+                const SizedBox(width: 8),
+                Expanded(child: Text(l.offlineBanner, style: const TextStyle(fontSize: 14, color: AppColors.error, fontWeight: FontWeight.w600))),
+              ]),
+            ),
+          ),
+        Expanded(child: _body(l, _index, tabs.length)),
+      ]),
       bottomNavigationBar: NavigationBar(
         selectedIndex: _index,
         onDestinationSelected: (i) => setState(() => _index = i),

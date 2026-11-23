@@ -97,6 +97,8 @@ void main() {
         expect(requestChip(l, _req('1', 'a', 'OPEN', quotes: 3)), ('3 quotes', Tone.warn));
         expect(requestChip(l, _req('1', 'a', 'OPEN', quotes: 1)), ('1 quote', Tone.warn));
         expect(requestChip(l, _req('2', 'b', 'OPEN')), ('Sourcing', Tone.info));
+        expect(requestChip(l, {..._req('2', 'b', 'OPEN'), 'stage': 'SUBMITTED'}), ('Submitted', Tone.info));
+        expect(requestChip(l, {..._req('2', 'b', 'OPEN'), 'stage': 'SOURCING'}), ('Sourcing', Tone.info));
         expect(requestChip(l, _req('3', 'c', 'DRAFT')), ('Draft', Tone.mute));
         expect(requestChip(l, _req('4', 'd', 'ACCEPTED')), ('Accepted', Tone.ok));
         expect(requestChip(l, _req('5', 'e', 'EXPIRED')), ('Closed', Tone.mute));

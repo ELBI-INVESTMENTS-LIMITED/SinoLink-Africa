@@ -18,6 +18,7 @@ import { LogisticsModule } from './logistics/logistics.module';
 import { OrdersModule } from './orders/orders.module';
 import { PaymentsModule } from './payments/payments.module';
 import { OpsModule } from './ops/ops.module';
+import { AiModule } from './ai/ai.module';
 import { PrivacyModule } from './privacy/privacy.module';
 import { StorageModule } from './storage/storage.module';
 import { ConfigStoreModule } from './config/config-store.module';
@@ -56,6 +57,7 @@ import { NotificationCentreModule } from './notifications/notification-centre.mo
     LegalModule,
     AdminModule,
     OpsModule,
+    AiModule,
     PrivacyModule,
   ],
   providers: [{ provide: APP_INTERCEPTOR, useClass: IdempotencyInterceptor }],

@@ -926,5 +926,15 @@
   "reviewTheirReply": "服务商的回复",
   "msgSent": "已发送",
   "msgDelivered": "已送达",
-  "msgRead": "已读"
+  "msgRead": "已读",
+  "submittedChip": "已提交",
+  "groupTitle": "与其他订单合并发货",
+  "groupHint": "选择同一服务商的其他订单，它们将使用同一运单号一起发货。",
+  "groupConfirm": "合并发货",
+  "groupNoneAvailable": "您与该服务商没有其他未发货的订单。",
+  "groupShippedWith": "合并发货的订单",
+  "groupRemove": "移出合并发货",
+  "offlineBanner": "当前离线。显示的是已加载的内容，重新联网后即可继续操作。",
+  "chatWaitingToSend": "{n} 条消息等待发送",
+  "@chatWaitingToSend": {"placeholders":{"n":{"type":"int"}}}
 }

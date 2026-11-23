@@ -45,9 +45,19 @@ export default function Config() {
     save.mutate({ k: 'routing.maxProviders', v: { max: Number(num('providers')) } })
   }
 
+  const retention = useQuery({ queryKey: ['retention'], queryFn: () => api<{ policy: { auditYears: number; transactionYears: number; note: string }; audit: { total: number; pastRetention: number }; orders: { total: number; finishedPastRetention: number }; ledger: { pastRetention: number } }>('/admin/retention') })
+  const rt = retention.data
+
   return (
     <>
       <h2>Configuration</h2>
+      {rt && (
+        <section className="card" style={{ marginBottom: 16 }}>
+          <h3 style={{ marginTop: 0 }}>Record retention</h3>
+          <p>Audit records are kept for {rt.policy.auditYears} years and orders, payments and the ledger for {rt.policy.transactionYears}. Nothing is deleted automatically.</p>
+          <p className="muted">Past the period now: {rt.audit.pastRetention} of {rt.audit.total} audit records, {rt.orders.finishedPastRetention} of {rt.orders.total} finished orders, {rt.ledger.pastRetention} ledger entries. {rt.policy.note}</p>
+        </section>
+      )}
       <form className="card" onSubmit={saveRules} key={data ? 'loaded' : 'loading'} style={{ marginBottom: 16 }}>
         <h3>Marketplace rules</h3>
         <div className="field"><label htmlFor="fp">Platform fee (% of quotation subtotal)</label><input id="fp" name="feePct" type="number" step="0.01" min="0" max="100" required defaultValue={fee?.bps !== undefined ? fee.bps / 100 : 3} /></div>
