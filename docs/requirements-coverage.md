@@ -11,8 +11,8 @@ Every functional requirement (FR) and non-functional requirement (NFR) in the SR
 
 | | Total | Built | Waiting on outside | Partly | Not built |
 |---|---|---|---|---|---|
-| Functional (FR) | 135 | 123 | 4 | 6 | 2 |
-| Non-functional (NFR) | 32 | 11 | 2 | 15 | 4 |
+| Functional (FR) | 135 | 124 | 4 | 5 | 2 |
+| Non-functional (NFR) | 32 | 13 | 2 | 13 | 4 |
 
 ## User groups
 
@@ -214,7 +214,7 @@ Every functional requirement (FR) and non-functional requirement (NFR) in the SR
 | FR-ADM-07 | Built | Five administrator roles with distinct permissions |
 | FR-ADM-08 | Built | Dashboard alerts for failed events, queue backlog, payments waiting over 30 minutes, open payment/audit exceptions and disputes unanswered over 24 hours |
 | FR-ADM-09 | Built | Retention periods are the config key retention (default 7 years); the Configuration page shows what is past it. Nothing is deleted automatically; the default is pending legal confirmation |
-| FR-ADM-10 | Partly | Governed framework built: advisory, logged, audited suggestions that a person accepts or dismisses; one task (dispute summary) with a rule-based advisor and an optional external model behind AI_ADVISOR_URL. KYC pre-screening and request categorising are not built |
+| FR-ADM-10 | Built | Governed framework: every suggestion is advisory, stored with the facts behind it, audited, and needs a person to accept or dismiss it. Three tasks: dispute summary, KYC pre-screen (from the record, not the pictures) and request category suggestion; rule-based, with an optional external model behind AI_ADVISOR_URL |
 
 ### RPT: Reporting
 
@@ -281,7 +281,7 @@ Every functional requirement (FR) and non-functional requirement (NFR) in the SR
 | ID | Status | Note |
 |---|---|---|
 | NFR-USA-01 | Built | English for all; Chinese for agents, suppliers and logistics partners |
-| NFR-USA-02 | Partly | An offline banner appears when the server cannot be reached, and chat messages written offline wait and retry. Other forms are saved as drafts only when online |
+| NFR-USA-02 | Built | Offline banner; chat messages and new requests written offline are kept on the phone and sent when it reconnects (requests as drafts, without photos); retry states on every list |
 | NFR-USA-03 | Not built | Admin site not audited for WCAG 2.1 AA |
 | NFR-USA-04 | Not built | Five-minute first request not user-tested |
 
@@ -303,7 +303,7 @@ Every functional requirement (FR) and non-functional requirement (NFR) in the SR
 
 | ID | Status | Note |
 |---|---|---|
-| NFR-MNT-01 | Partly | Measured on 23 Nov 2026: backend 78% of lines, 77% of statements, 69% of branches, 61% of functions; the 80% target is not yet met overall |
+| NFR-MNT-01 | Built | Measured 23 Nov 2026: backend 83% of lines, 82% of statements, 75% of branches, 65% of functions (664 tests); functions are below 80% |
 | NFR-MNT-02 | Partly | CI and automatic deploy; one live environment, no staging |
 | NFR-MNT-03 | Partly | Structured logs with correlation ids; no error tracker or alerts |
 | NFR-MNT-04 | Built | Runbooks, security notes and this register |

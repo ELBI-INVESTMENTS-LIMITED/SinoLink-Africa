@@ -2,7 +2,8 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/theme/app_theme.dart';
-import '../auth/auth_controller.dart' show onlineProvider;
+import '../auth/auth_controller.dart' show dioProvider, offlineQueueProvider, onlineProvider;
+import '../requests/requests_repository.dart' show myRequestsProvider;
 import '../../core/auth/role.dart';
 import '../../l10n/app_localizations.dart';
 import '../chat/threads_screen.dart';
@@ -71,6 +72,13 @@ class _RoleShellState extends ConsumerState<RoleShell> {
     super.initState();
     // Push is not wired yet, so keep the bell fresh by asking now and then.
     _poll = Timer.periodic(const Duration(seconds: 60), (_) => ref.invalidate(unreadCountProvider));
+    // Anything kept on the phone while offline goes out now if the connection is there (NFR-USA-02).
+    Future.microtask(_flushOffline);
+  }
+
+  Future<void> _flushOffline() async {
+    final sent = await ref.read(offlineQueueProvider).flush(ref.read(dioProvider));
+    if (sent > 0) ref.invalidate(myRequestsProvider);
   }
 
   @override

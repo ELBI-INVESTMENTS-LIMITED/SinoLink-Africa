@@ -955,5 +955,6 @@
   "groupRemove": "Remove from the group",
   "offlineBanner": "You are offline. Showing what was loaded; changes will work again when you reconnect.",
   "chatWaitingToSend": "{n, plural, =1{1 message is waiting to send} other{{n} messages are waiting to send}}",
-  "@chatWaitingToSend": {"placeholders":{"n":{"type":"int"}}}
+  "@chatWaitingToSend": {"placeholders":{"n":{"type":"int"}}},
+  "draftKeptOffline": "No connection. Your request is kept on this phone and will be saved as a draft when you are back online. Photos are not kept; add them then."
 }

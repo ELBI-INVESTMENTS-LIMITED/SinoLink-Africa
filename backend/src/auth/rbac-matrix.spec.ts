@@ -183,11 +183,13 @@ describe('role-by-endpoint matrix', () => {
     });
   });
 
-  it('AI suggestions are for support and super administrators only', () => {
+  it('AI suggestions are for the administrators who own the task', () => {
     expect(matrix(AiController)).toEqual({
       'POST /admin/ai/dispute-summary/:disputeId': ['ADMIN_SUPER', 'ADMIN_SUPPORT'],
-      'GET /admin/ai/suggestions': ['ADMIN_SUPER', 'ADMIN_SUPPORT'],
-      'POST /admin/ai/suggestions/:id/decide': ['ADMIN_SUPER', 'ADMIN_SUPPORT'],
+      'POST /admin/ai/kyc-prescreen/:caseId': ['ADMIN_SUPER', 'ADMIN_COMPLIANCE'],
+      'POST /admin/ai/request-category/:requestId': ['ADMIN_SUPER', 'ADMIN_SUPPORT'],
+      'GET /admin/ai/suggestions': ['ADMIN_SUPER', 'ADMIN_SUPPORT', 'ADMIN_COMPLIANCE'],
+      'POST /admin/ai/suggestions/:id/decide': ['ADMIN_SUPER', 'ADMIN_SUPPORT', 'ADMIN_COMPLIANCE'],
     });
   });
 

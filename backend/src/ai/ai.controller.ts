@@ -17,15 +17,30 @@ class ForEntityQuery {
 @ApiTags('admin')
 @ApiBearerAuth()
 @UseGuards(JwtGuard)
-@Roles('ADMIN_SUPER', 'ADMIN_SUPPORT')
+@Roles('ADMIN_SUPER', 'ADMIN_SUPPORT', 'ADMIN_COMPLIANCE')
 @Controller('admin/ai')
 export class AiController {
   constructor(private ai: AiService) {}
 
   @Post('dispute-summary/:disputeId')
+  @Roles('ADMIN_SUPER', 'ADMIN_SUPPORT')
   @HttpCode(200)
   summary(@Req() req: any, @Param('disputeId') id: string) {
     return this.ai.summariseDispute({ id: req.user.sub, role: req.user.role }, id);
+  }
+
+  @Post('kyc-prescreen/:caseId')
+  @Roles('ADMIN_SUPER', 'ADMIN_COMPLIANCE')
+  @HttpCode(200)
+  prescreen(@Req() req: any, @Param('caseId') id: string) {
+    return this.ai.prescreenKyc({ id: req.user.sub, role: req.user.role }, id);
+  }
+
+  @Post('request-category/:requestId')
+  @Roles('ADMIN_SUPER', 'ADMIN_SUPPORT')
+  @HttpCode(200)
+  category(@Req() req: any, @Param('requestId') id: string) {
+    return this.ai.categoriseRequest({ id: req.user.sub, role: req.user.role }, id);
   }
 
   @Get('suggestions')

@@ -13,6 +13,7 @@ import '../../l10n/app_localizations.dart';
 import '../auth/auth_controller.dart';
 import '../profile/profile_repository.dart';
 import 'request_facts.dart';
+import '../../core/api/api_client.dart' show isOffline;
 import 'requests_repository.dart';
 
 const _maxImages = 5;
@@ -181,11 +182,21 @@ class _RequestWizardScreenState extends ConsumerState<RequestWizardScreen> {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(l.draftSaved)));
       Navigator.of(context).pop(false);
-    } on DioException {
+    } on DioException catch (e) {
+      if (isOffline(e) && _id == null) return _keepOffline(body);
       if (mounted) setState(() => _message = l.submitFailed);
     } finally {
       if (mounted) setState(() => _busy = false);
     }
+  }
+
+  /// No connection (NFR-USA-02): keep the new request on the phone; it is saved as a draft when the phone is back online.
+  Future<void> _keepOffline(Map<String, dynamic> body) async {
+    final l = AppLocalizations.of(context);
+    await ref.read(offlineQueueProvider).addRequestDraft(body);
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(l.draftKeptOffline)));
+    Navigator.of(context).pop(false);
   }
 
   /// What the server needs for the draft. Null (with the problem shown) when an amount cannot be read.
@@ -246,6 +257,7 @@ class _RequestWizardScreenState extends ConsumerState<RequestWizardScreen> {
       ref.invalidate(myRequestsProvider);
       if (mounted) Navigator.of(context).pop(true);
     } on DioException catch (e) {
+      if (isOffline(e) && _id == null) return _keepOffline(body);
       // Say what the server refused (e.g. an unsupported currency) so the user and support can act on it.
       final detail = (e.response?.data is Map && (e.response!.data as Map)['error'] is Map) ? ((e.response!.data as Map)['error'] as Map)['message'] as String? : null;
       if (mounted) setState(() => _message = detail == null ? l.submitFailed : '${l.submitFailed} ($detail)');

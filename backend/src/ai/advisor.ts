@@ -29,10 +29,43 @@ export function summariseDispute(f: Record<string, any>): string {
   return lines.join('\n');
 }
 
+// A pre-screen of a verification case: what is missing, what has not passed the scan, what repeats or is about to
+// expire. It looks at the record, never at the pictures, and a person still decides.
+export function prescreenKyc(f: Record<string, any>): string {
+  const lines = [`Verification case for a ${String(f.role ?? '').toLowerCase().replace(/_/g, ' ')}: ${f.documentCount ?? 0} documents submitted.`];
+  const missing: string[] = f.missingRequired ?? [];
+  lines.push(missing.length ? `Missing required documents: ${missing.join(', ')}.` : 'All required documents are present.');
+  if (f.notClean) lines.push(`${f.notClean} document(s) have not passed the malware scan, so approval is blocked until they do.`);
+  if ((f.duplicateChecksums ?? 0) > 0) lines.push(`${f.duplicateChecksums} document(s) are identical files uploaded under different types. Check that each is the right document.`);
+  if ((f.expired ?? []).length) lines.push(`Already expired: ${f.expired.join(', ')}.`);
+  if ((f.expiringSoon ?? []).length) lines.push(`Expiring within 60 days: ${f.expiringSoon.join(', ')}.`);
+  const clean = !missing.length && !f.notClean && !(f.duplicateChecksums > 0) && !(f.expired ?? []).length;
+  lines.push(clean ? 'Nothing in the record stands in the way. Open each document before deciding.' : 'Resolve the points above, or ask the applicant for more information.');
+  return lines.join('\n');
+}
+
+// Suggests categories for a request by the words it shares with category names. Plain word matching, so it is a hint.
+export function suggestCategories(f: Record<string, any>): string {
+  const words = new Set(String(`${f.title ?? ''} ${f.description ?? ''}`).toLowerCase().match(/[a-z\u4e00-\u9fff]{3,}/g) ?? []);
+  const scored = ((f.categories ?? []) as { id: string; nameEn: string; nameZh: string }[])
+    .map((c) => {
+      const parts = `${c.nameEn} ${c.nameZh}`.toLowerCase().match(/[a-z\u4e00-\u9fff]{3,}/g) ?? [];
+      const hits = parts.filter((p) => words.has(p) || [...words].some((w) => w.length > 4 && (p.startsWith(w) || w.startsWith(p))));
+      return { name: c.nameEn, hits: hits.length };
+    })
+    .filter((c) => c.hits > 0)
+    .sort((a, b) => b.hits - a.hits)
+    .slice(0, 3);
+  if (!scored.length) return 'No category stands out from the wording. Choose by reading the request.';
+  return `Likely categories: ${scored.map((c) => c.name).join(', ')}. Current category: ${f.currentCategory ?? 'none'}.`;
+}
+
 @Injectable()
 export class RuleAdvisor extends AiAdvisor {
   async advise(kind: string, facts: Record<string, unknown>): Promise<Advice> {
     if (kind === 'DISPUTE_SUMMARY') return { text: summariseDispute(facts), advisor: 'rules-v1' };
+    if (kind === 'KYC_PRESCREEN') return { text: prescreenKyc(facts), advisor: 'rules-v1' };
+    if (kind === 'REQUEST_CATEGORY') return { text: suggestCategories(facts), advisor: 'rules-v1' };
     throw new Error(`No advisor for ${kind}`);
   }
 }

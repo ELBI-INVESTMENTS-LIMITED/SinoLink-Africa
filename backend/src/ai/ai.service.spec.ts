@@ -60,3 +60,48 @@ describe('AI suggestions for administrators (FR-ADM-10)', () => {
     expect(summariseDispute({ providerResponses: 1, evidenceCount: 2 })).not.toContain('Gaps to close');
   });
 });
+
+describe('KYC pre-screen and request categories (FR-ADM-10)', () => {
+  const docs = (extra: any[] = []) => [
+    { docType: 'government_id', checksum: 'a', scanStatus: 'CLEAN', expiryDate: null },
+    { docType: 'selfie_with_id', checksum: 'b', scanStatus: 'PENDING', expiryDate: null },
+    ...extra,
+  ];
+  function mk(documents: any[]) {
+    const s = setup();
+    s.prisma.kycCase = { findUnique: jest.fn<Fn>().mockResolvedValue({ id: 'k1', userId: 'u1', documents }) };
+    s.prisma.user = { findUnique: jest.fn<Fn>().mockResolvedValue({ role: 'AGENT' }) };
+    s.prisma.kycChecklistItem = { findMany: jest.fn<Fn>().mockResolvedValue([{ docType: 'government_id' }, { docType: 'selfie_with_id' }, { docType: 'payout_proof' }]) };
+    return s;
+  }
+  it('lists what is missing, unscanned, duplicated or expiring, from the record alone', async () => {
+    const soon = new Date(Date.now() + 20 * 86_400_000);
+    const s = mk(docs([{ docType: 'business_licence', checksum: 'a', scanStatus: 'CLEAN', expiryDate: soon }]));
+    const r = await s.svc.prescreenKyc({ id: 'adm', role: 'ADMIN_COMPLIANCE' }, 'k1');
+    expect(r.output).toContain('Missing required documents: payout_proof');
+    expect(r.output).toContain('1 document(s) have not passed the malware scan');
+    expect(r.output).toContain('identical files');
+    expect(r.output).toContain('Expiring within 60 days: business_licence');
+    expect(JSON.stringify(s.prisma.aiSuggestion.create.mock.calls[0][0].data.facts)).not.toMatch(/storageKey|@/);
+    expect(s.audit.record).toHaveBeenCalledWith(expect.objectContaining({ action: 'AI_SUGGESTION_CREATED', entityType: 'KycCase' }));
+  });
+  it('says so when nothing stands in the way, and refuses an unknown case', async () => {
+    const ok = mk([{ docType: 'government_id', checksum: 'a', scanStatus: 'CLEAN' }, { docType: 'selfie_with_id', checksum: 'b', scanStatus: 'CLEAN' }, { docType: 'payout_proof', checksum: 'c', scanStatus: 'CLEAN' }]);
+    expect((await ok.svc.prescreenKyc({ id: 'a', role: 'ADMIN_SUPER' }, 'k1')).output).toContain('Nothing in the record stands in the way');
+    const none = mk([]);
+    none.prisma.kycCase.findUnique.mockResolvedValue(null);
+    await expect(none.svc.prescreenKyc({ id: 'a', role: 'ADMIN_SUPER' }, 'x')).rejects.toMatchObject({ code: 'NOT_FOUND' });
+  });
+  it('suggests categories from the words of a request, and says when none fits', async () => {
+    const s = setup();
+    s.prisma.sourcingRequest = { findUnique: jest.fn<Fn>().mockResolvedValue({ title: 'Solar lanterns with phone charging', description: 'Two hundred rechargeable lighting units', categoryId: null }) };
+    s.prisma.category = { findMany: jest.fn<Fn>().mockResolvedValue([{ id: 'c1', nameEn: 'Solar and lighting', nameZh: '太阳能照明' }, { id: 'c2', nameEn: 'Textiles', nameZh: '纺织品' }]) };
+    const r = await s.svc.categoriseRequest({ id: 'adm', role: 'ADMIN_SUPPORT' }, 'r1');
+    expect(r.output).toContain('Solar and lighting');
+    expect(r.output).not.toContain('Textiles');
+    s.prisma.sourcingRequest.findUnique.mockResolvedValue({ title: 'Something unusual', description: 'xyz', categoryId: null });
+    expect((await s.svc.categoriseRequest({ id: 'adm', role: 'ADMIN_SUPPORT' }, 'r1')).output).toContain('No category stands out');
+    s.prisma.sourcingRequest.findUnique.mockResolvedValue(null);
+    await expect(s.svc.categoriseRequest({ id: 'adm', role: 'ADMIN_SUPPORT' }, 'nope')).rejects.toMatchObject({ code: 'NOT_FOUND' });
+  });
+});

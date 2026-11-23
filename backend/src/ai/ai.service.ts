@@ -40,6 +40,43 @@ export class AiService {
     return this.view(row);
   }
 
+  // FR-ADM-10: pre-screen a verification case from its record. No document contents, names or numbers go to the advisor.
+  async prescreenKyc(admin: { id: string; role: string }, caseId: string) {
+    const c = await this.prisma.kycCase.findUnique({ where: { id: caseId }, include: { documents: true } });
+    if (!c) throw new AppError('NOT_FOUND', 'Case not found.', 404);
+    const user = await this.prisma.user.findUnique({ where: { id: c.userId }, select: { role: true } });
+    const checklist = user ? await this.prisma.kycChecklistItem.findMany({ where: { role: user.role, active: true, required: true } }) : [];
+    const have = new Set(c.documents.map((d) => d.docType));
+    const soon = Date.now() + 60 * 86_400_000;
+    const checksums = c.documents.map((d) => d.checksum);
+    const facts = {
+      role: user?.role ?? 'UNKNOWN',
+      documentCount: c.documents.length,
+      missingRequired: [...new Set(checklist.map((i) => i.docType))].filter((t) => !have.has(t)),
+      notClean: c.documents.filter((d) => d.scanStatus !== 'CLEAN').length,
+      duplicateChecksums: checksums.length - new Set(checksums).size,
+      expired: c.documents.filter((d) => d.expiryDate && d.expiryDate.getTime() < Date.now()).map((d) => d.docType),
+      expiringSoon: c.documents.filter((d) => d.expiryDate && d.expiryDate.getTime() >= Date.now() && d.expiryDate.getTime() < soon).map((d) => d.docType),
+    };
+    return this.store(admin, 'KYC_PRESCREEN', 'KycCase', caseId, facts);
+  }
+
+  // FR-ADM-10: suggest categories for a request. Sees the request's words and the category names, nothing about the buyer.
+  async categoriseRequest(admin: { id: string; role: string }, requestId: string) {
+    const r = await this.prisma.sourcingRequest.findUnique({ where: { id: requestId }, select: { title: true, description: true, categoryId: true } });
+    if (!r) throw new AppError('NOT_FOUND', 'Request not found.', 404);
+    const categories = await this.prisma.category.findMany({ where: { active: true }, select: { id: true, nameEn: true, nameZh: true } });
+    const current = categories.find((c) => c.id === r.categoryId)?.nameEn ?? null;
+    return this.store(admin, 'REQUEST_CATEGORY', 'SourcingRequest', requestId, { title: r.title, description: r.description.slice(0, 1000), categories, currentCategory: current });
+  }
+
+  private async store(admin: { id: string; role: string }, kind: string, entityType: string, entityId: string, facts: Record<string, unknown>) {
+    const advice = await this.advisor.advise(kind, facts);
+    const row = await this.prisma.aiSuggestion.create({ data: { kind, entityType, entityId, facts: facts as never, output: advice.text, advisor: advice.advisor, requestedBy: admin.id } });
+    await this.audit.record({ actorId: admin.id, actorRole: admin.role, action: 'AI_SUGGESTION_CREATED', entityType, entityId, after: { suggestionId: row.id, kind, advisor: advice.advisor } });
+    return this.view(row);
+  }
+
   async forEntity(entityType: string, entityId: string) {
     const rows = await this.prisma.aiSuggestion.findMany({ where: { entityType, entityId }, orderBy: { createdAt: 'desc' }, take: 10 });
     return rows.map((r) => this.view(r));
