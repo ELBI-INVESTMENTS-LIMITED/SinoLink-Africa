@@ -236,6 +236,7 @@ model Profile {
   user           User         @relation(fields: [userId], references: [id], onDelete: Cascade)
   displayName    String
   businessName   String?
+  licenceRef     String? // agents and suppliers: business licence number, private
   taxId          String? // business buyers only; private, never part of the public provider projection
   countryCode    String
   city           String?
@@ -593,6 +594,7 @@ model Payment {
   orderId     String
   order       Order         @relation(fields: [orderId], references: [id])
   gatewayRef  String        @unique
+  method      String? // MTN_MOMO | AIRTEL_MONEY | MPESA | CARD | BANK_TRANSFER; never the phone number
   status      PaymentStatus @default(INITIATED)
   amountMinor BigInt
   currency    String

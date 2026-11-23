@@ -11,8 +11,8 @@ Every functional requirement (FR) and non-functional requirement (NFR) in the SR
 
 | | Total | Built | Waiting on outside | Partly | Not built |
 |---|---|---|---|---|---|
-| Functional (FR) | 135 | 109 | 4 | 15 | 7 |
-| Non-functional (NFR) | 32 | 10 | 2 | 15 | 5 |
+| Functional (FR) | 135 | 113 | 4 | 11 | 7 |
+| Non-functional (NFR) | 32 | 10 | 2 | 16 | 4 |
 
 ## User groups
 
@@ -47,7 +47,7 @@ Every functional requirement (FR) and non-functional requirement (NFR) in the SR
 | FR-PRF-01 | Built | Buyer profile and up to 10 addresses with a default |
 | FR-PRF-02 | Built | Individual and business buyers; type can change until the first order |
 | FR-PRF-03 | Built | Agent profile: name, city, categories, languages, availability, description; destinations |
-| FR-PRF-04 | Partly | Supplier profile is saved, but the licence reference is a verification document, not a profile field |
+| FR-PRF-04 | Built | Supplier and agent profile has a private business licence number field |
 | FR-PRF-05 | Built | Logistics profile: lanes, modes, contact person, transit times |
 | FR-PRF-06 | Built | Photo upload checked for type and size |
 | FR-PRF-07 | Built | Available, Busy, Away; Away is skipped by routing |
@@ -144,7 +144,7 @@ Every functional requirement (FR) and non-functional requirement (NFR) in the SR
 | ID | Status | Note |
 |---|---|---|
 | FR-PAY-01 | Built, waits on outside | Mobile Money, card and bank choices and a hosted flow; the gateway is a stand-in until a provider is chosen |
-| FR-PAY-02 | Partly | Reference, gateway reference, amount, currency, status and times are stored; the method is not |
+| FR-PAY-02 | Built | Reference, gateway reference, amount, currency, method, status and times are stored; never the phone number |
 | FR-PAY-03 | Built | Balanced double-entry escrow ledger with a database check |
 | FR-PAY-04 | Built | Release on delivery or auto-complete; dual approval for manual releases |
 | FR-PAY-05 | Built, waits on outside | Signed idempotent webhooks, hourly status check and daily reconciliation are built; they need a real gateway to do anything |
@@ -207,12 +207,12 @@ Every functional requirement (FR) and non-functional requirement (NFR) in the SR
 |---|---|---|
 | FR-ADM-01 | Built | Dashboard metrics |
 | FR-ADM-02 | Built | Search users, suspend, restore, deactivate with a reason |
-| FR-ADM-03 | Partly | Orders, listings, disputes and payouts can be monitored; requests, quotations and shipments have no admin list |
+| FR-ADM-03 | Built | Admin Activity page lists requests, quotations and shipments, alongside orders, listings, disputes and payouts |
 | FR-ADM-04 | Built | Payouts, escrow and a reconciliation Exceptions page |
 | FR-ADM-05 | Partly | Platform fee rules are configurable; tiers by category and provider type with effective dates are not |
 | FR-ADM-06 | Built | Categories, countries, currencies, rates, checklists, fee components |
 | FR-ADM-07 | Built | Five administrator roles with distinct permissions |
-| FR-ADM-08 | Partly | Alerts come from dashboard counts and exceptions; no failed-webhook or queue-backlog alerts |
+| FR-ADM-08 | Built | Dashboard alerts for failed events, queue backlog, payments waiting over 30 minutes, open payment/audit exceptions and disputes unanswered over 24 hours |
 | FR-ADM-09 | Partly | Records are kept and never purged; retention period is not a setting |
 | FR-ADM-10 | Not built | AI assistant framework for administrators |
 
@@ -315,4 +315,4 @@ Every functional requirement (FR) and non-functional requirement (NFR) in the SR
 | NFR-CMPL-01 | Partly | Consent, export and erasure are built; no formal legal review |
 | NFR-CMPL-02 | Built | Terms and privacy acceptance recorded with version and time |
 | NFR-CMPL-03 | Built | Download my data and Delete my account |
-| NFR-CMPL-04 | Not built | Cross-border data-flow register not written |
+| NFR-CMPL-04 | Partly | docs/data-flow-register.md is written as a draft; regions, transfer basis and retention need a person and legal review |

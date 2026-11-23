@@ -15,6 +15,11 @@ export class OrderListQuery extends PageQuery {
   @IsOptional() @IsIn(['AWAITING_PAYMENT', 'PAID', 'SHIPPED', 'DELIVERED', 'COMPLETED', 'DISPUTED', 'CANCELLED', 'REFUNDED']) status?: string;
 }
 
+// FR-ADM-03: read-only lists of requests, quotations and shipments, filtered by status.
+export class ActivityListQuery extends PageQuery {
+  @IsOptional() @IsString() status?: string;
+}
+
 export class SetStatusDto {
   @IsIn(['ACTIVE', 'SUSPENDED', 'DEACTIVATED']) status: 'ACTIVE' | 'SUSPENDED' | 'DEACTIVATED';
   @IsString() @Length(5, 500) reason: string; // mandatory (FR-ADM-02)

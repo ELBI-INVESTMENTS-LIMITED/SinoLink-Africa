@@ -19,6 +19,7 @@ export interface ProfileInput {
   displayName: string;
   businessName?: string;
   taxId?: string;
+  licenceRef?: string;
   countryCode: string;
   city?: string;
   bio?: string;
@@ -66,6 +67,8 @@ export class ProfilesService {
       throw new AppError('VALIDATION_FAILED', 'Enter the name of your business.', 400, [{ field: 'businessName', issue: 'required' }]);
     if (input.taxId && role !== 'BUYER_BUSINESS')
       throw new AppError('VALIDATION_FAILED', 'A tax number is for business buyers only.', 400, [{ field: 'taxId', issue: 'not_allowed' }]);
+    if (input.licenceRef && !['AGENT', 'SUPPLIER'].includes(role))
+      throw new AppError('VALIDATION_FAILED', 'A licence number is for agents and suppliers only.', 400, [{ field: 'licenceRef', issue: 'not_allowed' }]);
     const country = await this.prisma.country.findFirst({ where: { code: input.countryCode, active: true } });
     if (!country) throw new AppError('VALIDATION_FAILED', 'Choose a supported country.', 400, [{ field: 'countryCode', issue: 'unsupported' }]);
     if (input.preferredCurrency && !(await this.prisma.currency.findFirst({ where: { code: input.preferredCurrency, active: true } })))

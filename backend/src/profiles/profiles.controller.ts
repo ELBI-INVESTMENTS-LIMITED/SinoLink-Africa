@@ -15,6 +15,7 @@ class ProfileDto extends LaneProfileFields {
   @IsString() @Length(2, 80) displayName: string;
   @IsOptional() @IsString() @Length(2, 120) businessName?: string;
   @IsOptional() @Matches(/^[A-Za-z0-9][A-Za-z0-9 \-/.]{3,29}$/, { message: 'taxId must be 4 to 30 letters, digits, spaces, dashes, dots or slashes' }) taxId?: string;
+  @IsOptional() @Matches(/^[A-Za-z0-9][A-Za-z0-9 -/.]{3,39}$/, { message: 'licenceRef must be 4 to 40 letters, digits, spaces, dashes, dots or slashes' }) licenceRef?: string;
   @IsString() @Length(2, 2) countryCode: string;
   @IsOptional() @IsString() @Length(1, 80) city?: string;
   @IsOptional() @IsString() @Length(0, 1000) bio?: string;
