@@ -89,7 +89,7 @@ export class OrdersService {
       orderBy: { id: 'desc' },
       take: limit + 1,
       ...(after ? { cursor: { id: after }, skip: 1 } : {}),
-      select: { id: true, status: true, buyerCurrency: true, buyerTotalMinor: true, createdAt: true, requestId: true, buyerId: true },
+      select: { id: true, reference: true, status: true, buyerCurrency: true, buyerTotalMinor: true, createdAt: true, requestId: true, buyerId: true },
     });
     const titles = await this.prisma.sourcingRequest.findMany({ where: { id: { in: rows.map((r) => r.requestId) } }, select: { id: true, title: true } });
     const page = toPage(rows, limit);
@@ -123,7 +123,7 @@ export class OrdersService {
     ]);
     if (!version) throw new AppError('NOT_FOUND', 'Order not found.', 404);
     const model = buildReceipt(actor, {
-      orderId: id, status: order.status, paidAt: order.paidAt, title: request?.title ?? 'Order', quantity: request?.quantity ?? null,
+      orderId: id, reference: order.reference, status: order.status, paidAt: order.paidAt, title: request?.title ?? 'Order', quantity: request?.quantity ?? null,
       buyerName: profiles.find((p) => p.userId === order.buyerId)?.displayName ?? null,
       providerName: profiles.find((p) => p.userId === order.providerId)?.displayName ?? null,
       // The payment reference belongs to the buyer's payment, so the provider's statement does not carry it.

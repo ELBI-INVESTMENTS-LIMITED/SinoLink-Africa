@@ -11,7 +11,7 @@ import '../auth/auth_controller.dart';
 import '../auth/register_screen.dart' show roleLabel;
 import '../chat/chat_screen.dart';
 import '../notifications/notifications_repository.dart';
-import '../profile/profile_repository.dart' show Json;
+import '../profile/profile_repository.dart' show Json, categoriesProvider, countriesProvider;
 import '../requests/request_facts.dart';
 import '../requests/requests_repository.dart';
 import 'quote_form_screen.dart';
@@ -42,10 +42,76 @@ class InboxScreen extends ConsumerStatefulWidget {
 class _InboxScreenState extends ConsumerState<InboxScreen> {
   InboxFilter _filter = InboxFilter.all;
 
+  // FR-REQ-09: narrow the inbox by category, destination, quantity and age. The server does the filtering.
+  Future<void> _openFilters() async {
+    final l = AppLocalizations.of(context);
+    final current = ref.read(inboxFiltersProvider);
+    String? category = current.categoryId;
+    String? destination = current.destination;
+    int? minQty = current.minQuantity;
+    int? age = current.maxAgeDays;
+    final zh = Localizations.localeOf(context).languageCode == 'zh';
+    // The lists may not have loaded yet; wait for them so the options are never empty.
+    final cats = await ref.read(categoriesProvider.future).catchError((_) => const <Json>[]);
+    final countries = await ref.read(countriesProvider.future).catchError((_) => const <Json>[]);
+    if (!mounted) return;
+    final result = await showModalBottomSheet<InboxFilters>(
+      context: context,
+      isScrollControlled: true,
+      showDragHandle: true,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setSheet) => Padding(
+          padding: EdgeInsets.fromLTRB(16, 4, 16, 16 + MediaQuery.viewInsetsOf(ctx).bottom),
+          child: SingleChildScrollView(
+            child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text(l.inboxFilters, style: Theme.of(ctx).textTheme.titleMedium),
+              const SizedBox(height: 12),
+              PickDropdown<String>(
+                label: l.inboxFilterCategory,
+                value: category,
+                items: [for (final c in cats) (c['id'] as String, (zh ? c['nameZh'] : c['nameEn']) as String? ?? c['nameEn'] as String)],
+                onChanged: (v) => setSheet(() => category = v),
+              ),
+              const SizedBox(height: 12),
+              PickDropdown<String>(
+                label: l.inboxFilterDestination,
+                value: destination,
+                items: [for (final c in countries) if (c['code'] != 'CN') (c['code'] as String, c['name'] as String)],
+                onChanged: (v) => setSheet(() => destination = v),
+              ),
+              const SizedBox(height: 12),
+              PickDropdown<int>(
+                label: l.inboxFilterQuantity,
+                value: minQty,
+                items: [for (final n in const [10, 100, 1000, 10000]) (n, l.inboxFilterQuantityAtLeast(n))],
+                onChanged: (v) => setSheet(() => minQty = v),
+              ),
+              const SizedBox(height: 12),
+              PickDropdown<int>(
+                label: l.inboxFilterAge,
+                value: age,
+                items: [for (final d in const [1, 7, 30]) (d, l.inboxFilterAgeWithin(d))],
+                onChanged: (v) => setSheet(() => age = v),
+              ),
+              const SizedBox(height: 16),
+              Row(children: [
+                Expanded(child: OutlinedButton(onPressed: () => Navigator.of(ctx).pop(const InboxFilters()), child: Text(l.inboxFilterClear))),
+                const SizedBox(width: 12),
+                Expanded(child: FilledButton(onPressed: () => Navigator.of(ctx).pop(InboxFilters(categoryId: category, destination: destination, minQuantity: minQty, maxAgeDays: age)), child: Text(l.inboxFilterApply))),
+              ]),
+            ]),
+          ),
+        ),
+      ),
+    );
+    if (result != null) ref.read(inboxFiltersProvider.notifier).state = result;
+  }
+
   @override
   Widget build(BuildContext context) {
     final l = AppLocalizations.of(context);
     final inbox = ref.watch(inboxProvider);
+    final filters = ref.watch(inboxFiltersProvider);
     final currencies = ref.watch(currenciesProvider).value;
     final unread = ref.watch(unreadCountProvider).valueOrNull ?? 0;
     final newCount = inbox.valueOrNull?.where(isNewRequest).length ?? 0;
@@ -78,7 +144,7 @@ class _InboxScreenState extends ConsumerState<InboxScreen> {
           loading: () => const Center(child: CircularProgressIndicator()),
           error: (_, __) => Center(child: TextButton(onPressed: () => ref.invalidate(inboxProvider), child: Text(l.retry))),
           data: (all) {
-            if (all.isEmpty) return Center(child: Padding(padding: const EdgeInsets.all(24), child: Text(l.inboxEmpty, textAlign: TextAlign.center, style: const TextStyle(color: AppColors.muted))));
+            if (all.isEmpty && filters.isEmpty) return Center(child: Padding(padding: const EdgeInsets.all(24), child: Text(l.inboxEmpty, textAlign: TextAlign.center, style: const TextStyle(color: AppColors.muted))));
             final list = filterInbox(all, _filter);
             return RefreshIndicator(
               onRefresh: () async => ref.invalidate(inboxProvider),
@@ -86,8 +152,10 @@ class _InboxScreenState extends ConsumerState<InboxScreen> {
                 Wrap(spacing: 8, runSpacing: 8, children: [
                   Pill(label: l.filterAll, selected: _filter == InboxFilter.all, onTap: () => setState(() => _filter = InboxFilter.all)),
                   Pill(label: l.filterNew, selected: _filter == InboxFilter.unseen, onTap: () => setState(() => _filter = InboxFilter.unseen)),
+                  Pill(label: filters.isEmpty ? l.inboxFilters : l.inboxFiltersCount(filters.count), selected: !filters.isEmpty, onTap: _openFilters),
                 ]),
                 const SizedBox(height: 14),
+                if (list.isEmpty) Padding(padding: const EdgeInsets.all(24), child: Text(l.inboxFilterNone, textAlign: TextAlign.center, style: const TextStyle(color: AppColors.muted))),
                 for (final i in list) ...[
                   Builder(builder: (context) {
                     final r = Map<String, dynamic>.from(i['request'] as Map);

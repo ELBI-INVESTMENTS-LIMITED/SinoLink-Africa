@@ -111,7 +111,7 @@ class _OrdersScreenState extends ConsumerState<OrdersScreen> {
                   Builder(builder: (context) {
                     final status = o['status'] as String;
                     final action = orderNextAction(l, buyer: o['role'] == 'BUYER', status: status);
-                    final id = (o['id'] as String).substring(0, 8).toUpperCase();
+                    final id = (o['reference'] as String?) ?? (o['id'] as String).substring(0, 8).toUpperCase();
                     return PCard(
                       borderColor: action != null ? AppColors.amber : AppColors.border,
                       borderWidth: action != null ? 1.5 : 1,

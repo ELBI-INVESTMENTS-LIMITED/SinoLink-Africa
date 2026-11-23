@@ -167,6 +167,8 @@ describe('role-by-endpoint matrix', () => {
       'GET /admin/disputes/:id': ['ADMIN_SUPER', 'ADMIN_SUPPORT', 'ADMIN_FINANCE'],
       'POST /admin/disputes/:id/messages': ['ADMIN_SUPER', 'ADMIN_SUPPORT'],
       'POST /admin/disputes/:id/decision': ['ADMIN_SUPER', 'ADMIN_SUPPORT'],
+      'POST /admin/disputes/:id/request-info': ['ADMIN_SUPER', 'ADMIN_SUPPORT'],
+      'POST /admin/disputes/:id/close': ['ADMIN_SUPER', 'ADMIN_SUPPORT'],
       'POST /admin/release-requests/:id/approve': ['ADMIN_SUPER', 'ADMIN_FINANCE'],
     });
   });

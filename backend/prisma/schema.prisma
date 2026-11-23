@@ -437,6 +437,7 @@ enum OrderStatus {
 // Created when a buyer accepts a quotation. Phase 4 extends the state machine; the money snapshot here never changes.
 model Order {
   id               String             @id @default(uuid())
+  reference        String?            @unique // SLA-YYYYMM-NNNNNN, what people quote (FR-ORD-01)
   requestId        String             @unique
   quotationId      String             @unique
   quotationVersion Int
@@ -654,7 +655,10 @@ model Payout {
 
 enum DisputeStatus {
   OPEN
+  UNDER_REVIEW
+  AWAITING_INFO
   RESOLVED
+  CLOSED
 }
 
 model Dispute {
@@ -665,7 +669,10 @@ model Dispute {
   reason       String
   category     String            @default("OTHER") // one of DISPUTE_CATEGORIES (FR-DSP)
   status       DisputeStatus     @default(OPEN)
-  outcome      String? // RELEASE | REFUND
+  outcome      String? // RELEASE | REFUND | SPLIT
+  buyerBps     Int? // for SPLIT: the buyer's share of what is left in escrow, in basis points
+  firstResponseAt DateTime? // first action by an admin (FR-DSP-06)
+  infoRequest  String? // what an admin asked the parties for, while AWAITING_INFO
   decidedBy    String?
   decisionNote String?
   priorStatus  String // order status to restore context if needed
@@ -695,7 +702,8 @@ model ReleaseRequest {
   id          String    @id @default(uuid())
   disputeId   String    @unique
   orderId     String
-  outcome     String // RELEASE | REFUND
+  outcome     String // RELEASE | REFUND | SPLIT
+  buyerBps    Int?
   requestedBy String
   approvedBy  String?
   executedAt  DateTime?
@@ -859,6 +867,9 @@ model Review {
   // PARTY: the buyer and provider rating each other. LOGISTICS: the buyer rating the logistics partner (FR-LOG-07).
   kind       String   @default("PARTY")
   createdAt  DateTime @default(now())
+  hiddenAt     DateTime? // removed by an admin for breaking policy (FR-REV-04)
+  hiddenReason String?
+  hiddenBy     String?
 
   @@unique([orderId, reviewerId, kind])
   @@index([revieweeId, createdAt])

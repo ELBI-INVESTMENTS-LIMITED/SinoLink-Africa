@@ -87,14 +87,18 @@ class _DisputeScreenState extends ConsumerState<DisputeScreen> {
           loading: () => const Center(child: CircularProgressIndicator()),
           error: (_, __) => Center(child: TextButton(onPressed: () => ref.invalidate(disputeProvider(widget.orderId)), child: Text(l.retry))),
           data: (d) {
-            final open = d['status'] == 'OPEN';
+            final open = const ['OPEN', 'UNDER_REVIEW', 'AWAITING_INFO'].contains(d['status']);
+            final infoRequest = d['infoRequest'] as String?;
+            final percent = (d['buyerPercent'] as num?)?.toInt();
             final you = d['you'] as String;
             final responses = [for (final r in d['responses'] as List) Map<String, dynamic>.from(r as Map)];
             final when = DateFormat('d MMM, HH:mm', locale);
             return RefreshIndicator(
               onRefresh: () async => ref.refresh(disputeProvider(widget.orderId).future),
               child: ListView(padding: const EdgeInsets.all(16), physics: const AlwaysScrollableScrollPhysics(), children: [
-                if (open) Banner12(l.disputeBanner, tone: Tone.bad) else Banner12(d['outcome'] == 'REFUND' ? l.disputeDecisionRefund : l.disputeDecisionRelease, tone: Tone.info),
+                if (open) Banner12(l.disputeBanner, tone: Tone.bad) else Banner12(d['outcome'] == 'REFUND' ? l.disputeDecisionRefund : d['outcome'] == 'SPLIT' ? l.disputeDecisionSplit(percent ?? 0, 100 - (percent ?? 0)) : l.disputeDecisionRelease, tone: Tone.info),
+                if (d['status'] == 'AWAITING_INFO' && infoRequest != null) ...[const SizedBox(height: 8), Banner12(l.disputeInfoRequested(infoRequest), tone: Tone.warn)],
+                if (d['status'] == 'UNDER_REVIEW') ...[const SizedBox(height: 8), Banner12(l.disputeUnderReview, tone: Tone.info)],
                 const SizedBox(height: 12),
                 PCard(
                   child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [

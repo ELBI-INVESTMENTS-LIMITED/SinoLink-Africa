@@ -3,7 +3,7 @@ import { useInfiniteQuery, useQuery } from '@tanstack/react-query'
 import { api } from '../lib/api'
 import { useMoney } from '../lib/money'
 
-interface Row { id: string; status: string; requestTitle: string | null; buyer: string | null; provider: string | null; buyerCurrency: string; buyerTotalMinor: string; createdAt: string }
+interface Row { id: string; reference?: string | null; status: string; requestTitle: string | null; buyer: string | null; provider: string | null; buyerCurrency: string; buyerTotalMinor: string; createdAt: string }
 interface Page<T> { items: T[]; next_cursor: string | null }
 interface Detail extends Row {
   currency: string; totalMinor: string; feeMinor: string; releasedMinor: string; escrowFrozen: boolean
@@ -112,7 +112,7 @@ export default function Orders() {
             <tbody>
               {rows.map((o) => (
                 <tr key={o.id} className="row" onClick={() => setSelected(o.id)} tabIndex={0} onKeyDown={(e) => e.key === 'Enter' && setSelected(o.id)}>
-                  <td>{o.requestTitle ?? o.id.slice(0, 8)}</td><td>{o.buyer}</td><td>{o.provider}</td>
+                  <td>{o.requestTitle ?? o.id.slice(0, 8)}{o.reference && <><br /><span className="muted">{o.reference}</span></>}</td><td>{o.buyer}</td><td>{o.provider}</td>
                   <td>{money(o.buyerTotalMinor, o.buyerCurrency)}</td><td><StatusPill status={o.status} /></td><td>{new Date(o.createdAt).toLocaleDateString()}</td>
                 </tr>
               ))}

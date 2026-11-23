@@ -1,4 +1,5 @@
 import { Injectable } from '@nestjs/common';
+import { Prisma } from '@prisma/client';
 import { randomUUID } from 'crypto';
 import { AuditService } from '../audit/audit.service';
 import { AppError } from '../common/app-error';
@@ -35,6 +36,8 @@ export interface RequestInput {
 
 export const TRADE_TERMS = ['EXW', 'FCA', 'FOB', 'CIF', 'CIP', 'DAP', 'DDP'] as const;
 const BULK_FIELDS = ['qualityRequirements', 'targetUnitPriceMinor', 'packagingRequirements', 'tradeTerms'] as const;
+
+export interface InboxFilter { categoryId?: string; destination?: string; minQuantity?: number; maxQuantity?: number; maxAgeDays?: number }
 
 @Injectable()
 export class RequestsService {
@@ -208,14 +211,22 @@ export class RequestsService {
   }
 
   // Provider inbox (FR-REQ): only requests routed to this provider, newest first.
-  async inbox(providerId: string, limit: number, cursor?: string) {
+  async inbox(providerId: string, limit: number, cursor?: string, f: InboxFilter = {}) {
     const after = decodeCursor(cursor);
+    const request: Prisma.SourcingRequestWhereInput = { status: 'OPEN' };
+    if (f.categoryId) {
+      const kids = await this.prisma.category.findMany({ where: { parentId: f.categoryId }, select: { id: true } });
+      request.categoryId = { in: [f.categoryId, ...kids.map((k) => k.id)] };
+    }
+    if (f.destination) request.destinationCountry = f.destination.toUpperCase();
+    if (f.minQuantity !== undefined || f.maxQuantity !== undefined) request.quantity = { ...(f.minQuantity !== undefined ? { gte: f.minQuantity } : {}), ...(f.maxQuantity !== undefined ? { lte: f.maxQuantity } : {}) };
+    if (f.maxAgeDays !== undefined) request.publishedAt = { gte: new Date(Date.now() - f.maxAgeDays * 86_400_000) };
     const rows = await this.prisma.requestRecipient.findMany({
-      where: { providerId, declinedAt: null, request: { status: 'OPEN' } },
+      where: { providerId, declinedAt: null, request },
       orderBy: { id: 'desc' },
       take: limit + 1,
       ...(after ? { cursor: { id: after }, skip: 1 } : {}),
-      include: { request: { select: { id: true, title: true, quantity: true, currency: true, destinationCountry: true, destinationCity: true, requiredBy: true, expiresAt: true, targetBudgetMinor: true, tradeTerms: true, buyerId: true } } },
+      include: { request: { select: { id: true, title: true, quantity: true, currency: true, destinationCountry: true, destinationCity: true, requiredBy: true, expiresAt: true, targetBudgetMinor: true, tradeTerms: true, buyerId: true, categoryId: true, publishedAt: true } } },
     });
     // The buyer's identity stays private; providers only learn whether the buyer has been verified (FR-KYC-09).
     const verified = await this.verifiedBuyers(rows.map((r) => r.request.buyerId));

@@ -275,7 +275,7 @@ class _OrderCard extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final l = AppLocalizations.of(context);
     final status = order['status'] as String;
-    final id = (order['id'] as String).substring(0, 8).toUpperCase();
+    final id = (order['reference'] as String?) ?? (order['id'] as String).substring(0, 8).toUpperCase();
     return PCard(
       onTap: () async {
         await Navigator.of(context).push(MaterialPageRoute(builder: (_) => OrderDetailScreen(id: order['id'] as String)));

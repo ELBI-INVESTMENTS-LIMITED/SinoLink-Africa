@@ -1,6 +1,6 @@
 import { Body, Controller, Get, HttpCode, Param, Post, Query, Req, UseGuards } from '@nestjs/common';
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
-import { IsIn, IsOptional, IsString, Length } from 'class-validator';
+import { IsIn, IsInt, IsOptional, IsString, Length, Max, Min } from 'class-validator';
 import { JwtGuard, Roles } from '../auth/jwt.guard';
 import { PageQuery } from '../common/pagination';
 import { DisputeOutcome, DisputesService } from './disputes.service';
@@ -10,8 +10,14 @@ class DisputeListQuery extends PageQuery {
 }
 
 class DecisionDto {
-  @IsIn(['RELEASE', 'REFUND']) outcome: DisputeOutcome;
+  @IsIn(['RELEASE', 'REFUND', 'SPLIT']) outcome: DisputeOutcome;
   @IsString() @Length(10, 2000) note: string;
+  // For SPLIT: the buyer's share of what is left in escrow, 1 to 99.
+  @IsOptional() @IsInt() @Min(1) @Max(99) buyerPercent?: number;
+}
+
+class InfoRequestDto {
+  @IsString() @Length(5, 1000) note: string;
 }
 
 class ThreadAccessDto {
@@ -49,7 +55,21 @@ export class DisputesAdminController {
   @Post('disputes/:id/decision')
   @Roles('ADMIN_SUPER', 'ADMIN_SUPPORT')
   decide(@Req() req: any, @Param('id') id: string, @Body() dto: DecisionDto) {
-    return this.disputes.decide(req.user.sub, req.user.role, id, dto.outcome, dto.note);
+    return this.disputes.decide(req.user.sub, req.user.role, id, dto.outcome, dto.note, dto.buyerPercent);
+  }
+
+  @Post('disputes/:id/request-info')
+  @Roles('ADMIN_SUPER', 'ADMIN_SUPPORT')
+  @HttpCode(200)
+  requestInfo(@Req() req: any, @Param('id') id: string, @Body() dto: InfoRequestDto) {
+    return this.disputes.requestInfo(req.user.sub, req.user.role, id, dto.note);
+  }
+
+  @Post('disputes/:id/close')
+  @Roles('ADMIN_SUPER', 'ADMIN_SUPPORT')
+  @HttpCode(200)
+  close(@Req() req: any, @Param('id') id: string) {
+    return this.disputes.close(req.user.sub, req.user.role, id);
   }
 
   @Post('release-requests/:id/approve')

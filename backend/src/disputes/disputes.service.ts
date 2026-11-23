@@ -3,6 +3,7 @@ import { randomUUID } from 'crypto';
 import { AuditService } from '../audit/audit.service';
 import { AppError } from '../common/app-error';
 import { decodeCursor, toPage } from '../common/pagination';
+import { ConfigStore } from '../config/config-store.module';
 import { OutboxService } from '../events/outbox.service';
 import { canTransition, OrderStatus } from '../orders/order-state';
 import { transitionOrder } from '../orders/order-transition';
@@ -12,7 +13,12 @@ import { PrismaService } from '../prisma/prisma.module';
 import { intakeImage } from '../storage/image';
 import { ScannerAdapter, StorageAdapter } from '../storage/storage.module';
 
-export type DisputeOutcome = 'RELEASE' | 'REFUND';
+export type DisputeOutcome = 'RELEASE' | 'REFUND' | 'SPLIT';
+
+// A dispute is live until an administrator resolves it (FR-DSP-02). RESOLVED is decided and paid; CLOSED is resolved and filed.
+export const LIVE_DISPUTE = ['OPEN', 'UNDER_REVIEW', 'AWAITING_INFO'] as const;
+const isLive = (s: string) => (LIVE_DISPUTE as readonly string[]).includes(s);
+const HOUR = 3_600_000;
 
 // FR-DSP categories; the mobile app shows the same list.
 export const DISPUTE_CATEGORIES = ['NOT_AS_DESCRIBED', 'WRONG_OR_MISSING', 'DAMAGED_IN_TRANSIT', 'LATE_OR_NO_DELIVERY', 'UNAUTHORISED_CHARGE', 'PROVIDER_UNRESPONSIVE', 'OTHER'] as const;
@@ -32,7 +38,23 @@ export class DisputesService {
     private outbox: OutboxService,
     private storage: StorageAdapter,
     private scanner: ScannerAdapter,
+    private config: ConfigStore,
   ) {}
+
+  // FR-DSP-06: first-response and resolution targets, set in the admin configuration.
+  private async targets() {
+    const c = await this.config.get<{ firstResponseHours?: number; resolutionHours?: number }>('disputes.targets', { firstResponseHours: 24, resolutionHours: 120 });
+    return { firstResponseHours: c.firstResponseHours ?? 24, resolutionHours: c.resolutionHours ?? 120 };
+  }
+
+  private withTargets<T extends { status: string; createdAt: Date; firstResponseAt: Date | null; resolvedAt: Date | null }>(d: T, t: { firstResponseHours: number; resolutionHours: number }, now = new Date()) {
+    const firstResponseDue = new Date(d.createdAt.getTime() + t.firstResponseHours * HOUR);
+    const resolutionDue = new Date(d.createdAt.getTime() + t.resolutionHours * HOUR);
+    const live = isLive(d.status);
+    const firstResponseBreached = d.firstResponseAt ? d.firstResponseAt > firstResponseDue : live && now > firstResponseDue;
+    const resolutionBreached = live ? now > resolutionDue : !!d.resolvedAt && d.resolvedAt > resolutionDue;
+    return { ...d, firstResponseDue, resolutionDue, firstResponseBreached, resolutionBreached };
+  }
 
   // FR-DSP: either party can open a dispute on a paid, live order. The order moves to DISPUTED and its escrow is
   // frozen in the same transaction, so no release path can run while it is open.
@@ -58,7 +80,7 @@ export class DisputesService {
     const side = (id: string) => (id === order.buyerId ? 'BUYER' : 'PROVIDER');
     return {
       id: d.id, orderId, status: d.status, category: d.category, reason: d.reason, openedBy: side(d.openedBy), createdAt: d.createdAt,
-      resolvedAt: d.resolvedAt, outcome: d.status === 'RESOLVED' ? d.outcome : null, you: side(userId),
+      resolvedAt: d.resolvedAt, outcome: isLive(d.status) ? null : d.outcome, buyerPercent: !isLive(d.status) && d.buyerBps != null ? d.buyerBps / 100 : null, infoRequest: d.status === 'AWAITING_INFO' ? d.infoRequest : null, you: side(userId),
       responses: (await this.withPhotoUrls(d.responses)).map((r) => ({ id: r.id, from: side(r.authorId), body: r.body, photos: r.photos, createdAt: r.createdAt })),
     };
   }
@@ -82,6 +104,7 @@ export class DisputesService {
     }
     return this.prisma.$transaction(async (tx) => {
       const r = await tx.disputeResponse.create({ data: { disputeId, authorId: userId, body, storageKeys: photoKeys } });
+      if (dispute.status === 'AWAITING_INFO') await tx.dispute.update({ where: { id: disputeId }, data: { status: 'UNDER_REVIEW', infoRequest: null } });
       await this.audit.record({ actorId: userId, action: 'DISPUTE_RESPONSE_ADDED', entityType: 'Dispute', entityId: disputeId, after: { photos: photoKeys.length } }, tx);
       await this.outbox.enqueue('dispute.response', { disputeId, orderId: dispute.orderId, buyerId: order.buyerId, providerId: order.providerId, authorId: userId }, tx);
       return { id: r.id, createdAt: r.createdAt };
@@ -92,7 +115,7 @@ export class DisputesService {
     const dispute = await this.prisma.dispute.findUnique({ where: { id: disputeId }, include: { order: true } });
     const order = dispute?.order;
     if (!dispute || !order || (order.buyerId !== userId && order.providerId !== userId)) throw new AppError('NOT_FOUND', 'Dispute not found.', 404);
-    if (dispute.status !== 'OPEN') throw new AppError('DISPUTE_CLOSED', 'This dispute is already resolved.', 409);
+    if (!isLive(dispute.status)) throw new AppError('DISPUTE_CLOSED', 'This dispute is already resolved.', 409);
     return { dispute, order };
   }
 
@@ -100,15 +123,18 @@ export class DisputesService {
     return Promise.all(rows.map(async ({ storageKeys, ...r }) => ({ ...r, photos: await Promise.all(storageKeys.map((k) => this.storage.presignDownload(k, 3600))) })));
   }
 
+  // 'OPEN' lists everything still live, 'RESOLVED' everything decided (resolved or closed).
   async list(status: 'OPEN' | 'RESOLVED' | undefined, limit: number, cursor?: string) {
     const after = decodeCursor(cursor);
     const rows = await this.prisma.dispute.findMany({
-      where: status ? { status } : {},
+      where: status === 'OPEN' ? { status: { in: [...LIVE_DISPUTE] } } : status === 'RESOLVED' ? { status: { in: ['RESOLVED', 'CLOSED'] } } : {},
       orderBy: { id: 'desc' },
       take: limit + 1,
       ...(after ? { cursor: { id: after }, skip: 1 } : {}),
     });
-    return toPage(rows, limit);
+    const t = await this.targets();
+    const page = toPage(rows, limit);
+    return { ...page, items: page.items.map((d) => this.withTargets(d, t)) };
   }
 
   async get(id: string) {
@@ -120,7 +146,7 @@ export class DisputesService {
       this.prisma.sourcingRequest.findUnique({ where: { id: d.order.requestId }, select: { title: true } }),
     ]);
     const approval = await this.prisma.releaseRequest.findUnique({ where: { disputeId: id } });
-    return { ...d, responses: await this.withPhotoUrls(d.responses), requestTitle: request?.title ?? null, threadIds: messages.map((m) => m.id), evidence: evidence.map((e) => ({ ...e, storageKey: undefined })), approval };
+    return { ...this.withTargets(d, await this.targets()), responses: await this.withPhotoUrls(d.responses), requestTitle: request?.title ?? null, threadIds: messages.map((m) => m.id), evidence: evidence.map((e) => ({ ...e, storageKey: undefined })), approval };
   }
 
   // FR-MSG-05: an administrator reads the buyer and provider conversation only from inside a dispute, and must say why.
@@ -143,15 +169,17 @@ export class DisputesService {
   }
 
   // Step one of dual control: a support agent proposes the outcome. Nothing moves yet.
-  async decide(adminId: string, adminRole: string, disputeId: string, outcome: DisputeOutcome, note: string) {
+  async decide(adminId: string, adminRole: string, disputeId: string, outcome: DisputeOutcome, note: string, buyerPercent?: number) {
+    if (outcome === 'SPLIT' && (!Number.isInteger(buyerPercent) || (buyerPercent as number) < 1 || (buyerPercent as number) > 99)) throw new AppError('VALIDATION_FAILED', 'For a split, give the buyer a share from 1 to 99 percent.', 400, [{ field: 'buyerPercent', issue: 'out_of_range' }]);
+    const buyerBps = outcome === 'SPLIT' ? (buyerPercent as number) * 100 : null;
     return this.prisma.$transaction(async (tx) => {
       const d = await tx.dispute.findUnique({ where: { id: disputeId } });
       if (!d) throw new AppError('NOT_FOUND', 'Dispute not found.', 404);
-      if (d.status !== 'OPEN') throw new AppError('DISPUTE_CLOSED', 'This dispute is already resolved.', 409);
+      if (!isLive(d.status)) throw new AppError('DISPUTE_CLOSED', 'This dispute is already resolved.', 409);
       if (await tx.releaseRequest.findUnique({ where: { disputeId } })) throw new AppError('DECISION_PENDING', 'A decision is already waiting for approval.', 409);
-      await tx.dispute.update({ where: { id: disputeId }, data: { outcome, decidedBy: adminId, decisionNote: note } });
-      const rr = await tx.releaseRequest.create({ data: { disputeId, orderId: d.orderId, outcome, requestedBy: adminId } });
-      await this.audit.record({ actorId: adminId, actorRole: adminRole, action: 'DISPUTE_DECISION_PROPOSED', entityType: 'Dispute', entityId: disputeId, after: { outcome, note } }, tx);
+      await tx.dispute.update({ where: { id: disputeId }, data: { outcome, buyerBps, decidedBy: adminId, decisionNote: note, status: 'UNDER_REVIEW', firstResponseAt: d.firstResponseAt ?? new Date() } });
+      const rr = await tx.releaseRequest.create({ data: { disputeId, orderId: d.orderId, outcome, buyerBps, requestedBy: adminId } });
+      await this.audit.record({ actorId: adminId, actorRole: adminRole, action: 'DISPUTE_DECISION_PROPOSED', entityType: 'Dispute', entityId: disputeId, after: { outcome, buyerPercent: buyerPercent ?? null, note } }, tx);
       return rr;
     });
   }
@@ -176,6 +204,11 @@ export class DisputesService {
       if (rr.outcome === 'RELEASE') {
         status = await transitionOrder(tx, order, 'RESOLVE_RELEASE', adminId, { completedAt: new Date() }, 'dispute resolved for provider');
         await this.escrow.release(tx, unfrozen, 'COMPLETED');
+      } else if (rr.outcome === 'SPLIT') {
+        status = await transitionOrder(tx, order, 'RESOLVE_RELEASE', adminId, { completedAt: new Date() }, 'dispute settled by split');
+        const s = await this.escrow.settleSplit(tx, unfrozen, rr.buyerBps ?? 0);
+        const pay = await tx.payment.findFirst({ where: { orderId: order.id, status: 'REFUNDED' }, orderBy: { updatedAt: 'desc' } });
+        if (pay && s.refund > 0n) payBack = { ref: pay.gatewayRef, amount: s.refund };
       } else {
         status = await transitionOrder(tx, order, 'RESOLVE_REFUND', adminId, {}, 'dispute resolved for buyer');
         const amount = await this.escrow.refund(tx, unfrozen);
@@ -183,12 +216,33 @@ export class DisputesService {
         if (pay && amount > 0n) payBack = { ref: pay.gatewayRef, amount };
       }
       await tx.dispute.update({ where: { id: rr.disputeId }, data: { status: 'RESOLVED', resolvedAt: new Date() } });
-      await this.audit.record({ actorId: adminId, actorRole: adminRole, action: 'DISPUTE_RESOLVED', entityType: 'Dispute', entityId: rr.disputeId, after: { outcome: rr.outcome, status } }, tx);
+      await this.audit.record({ actorId: adminId, actorRole: adminRole, action: 'DISPUTE_RESOLVED', entityType: 'Dispute', entityId: rr.disputeId, after: { outcome: rr.outcome, buyerPercent: rr.buyerBps == null ? null : rr.buyerBps / 100, status } }, tx);
       await this.outbox.enqueue('dispute.resolved', { disputeId: rr.disputeId, orderId: order.id, buyerId: order.buyerId, providerId: order.providerId, outcome: rr.outcome }, tx);
       return { status, outcome: rr.outcome };
     });
     const pb = payBack as { ref: string; amount: bigint } | null;
     if (pb) await this.payments.payBack(pb.ref, pb.amount);
     return out;
+  }
+
+  // FR-DSP-02: an administrator asks the parties for more information. The dispute waits until one of them answers.
+  async requestInfo(adminId: string, adminRole: string, disputeId: string, note: string) {
+    return this.prisma.$transaction(async (tx) => {
+      const d = await tx.dispute.findUnique({ where: { id: disputeId }, include: { order: { select: { buyerId: true, providerId: true } } } });
+      if (!d) throw new AppError('NOT_FOUND', 'Dispute not found.', 404);
+      if (!isLive(d.status)) throw new AppError('DISPUTE_CLOSED', 'This dispute is already resolved.', 409);
+      await tx.dispute.update({ where: { id: disputeId }, data: { status: 'AWAITING_INFO', infoRequest: note.trim(), firstResponseAt: d.firstResponseAt ?? new Date() } });
+      await this.audit.record({ actorId: adminId, actorRole: adminRole, action: 'DISPUTE_INFO_REQUESTED', entityType: 'Dispute', entityId: disputeId, after: { note: note.trim() } }, tx);
+      await this.outbox.enqueue('dispute.info_requested', { disputeId, orderId: d.orderId, buyerId: d.order.buyerId, providerId: d.order.providerId }, tx);
+      return { status: 'AWAITING_INFO' };
+    });
+  }
+
+  // Marks a decided dispute as filed. Nothing about the money changes.
+  async close(adminId: string, adminRole: string, disputeId: string) {
+    const done = await this.prisma.dispute.updateMany({ where: { id: disputeId, status: 'RESOLVED' }, data: { status: 'CLOSED' } });
+    if (done.count !== 1) throw new AppError('DISPUTE_NOT_RESOLVED', 'Only a resolved dispute can be closed.', 409);
+    await this.audit.record({ actorId: adminId, actorRole: adminRole, action: 'DISPUTE_CLOSED', entityType: 'Dispute', entityId: disputeId });
+    return { status: 'CLOSED' };
   }
 }

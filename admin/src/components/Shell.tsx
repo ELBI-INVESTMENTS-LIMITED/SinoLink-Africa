@@ -15,6 +15,7 @@ const NAV: { to: string; label: string; icon: string; end?: boolean; roles?: str
   { to: '/payments', label: 'Payouts', icon: 'wallet', roles: ['ADMIN_SUPER', 'ADMIN_FINANCE'] },
   { to: '/exceptions', label: 'Exceptions', icon: 'alert', roles: ['ADMIN_SUPER', 'ADMIN_FINANCE'] },
   { to: '/disputes', label: 'Disputes', icon: 'scale', roles: ['ADMIN_SUPER', 'ADMIN_SUPPORT', 'ADMIN_FINANCE'], badge: 'openDisputes' },
+  { to: '/reviews', label: 'Reviews', icon: 'flag', roles: ['ADMIN_SUPER', 'ADMIN_SUPPORT'] },
   { to: '/message-reports', label: 'Message reports', icon: 'flag', roles: ['ADMIN_SUPER', 'ADMIN_SUPPORT'] },
   { to: '/listings', label: 'Listings', icon: 'tag', roles: ['ADMIN_SUPER', 'ADMIN_SUPPORT'] },
   { to: '/master', label: 'Master data', icon: 'database' },

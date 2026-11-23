@@ -50,7 +50,7 @@ export class PrivacyService {
     const [live, owed, disputes] = await Promise.all([
       this.prisma.order.count({ where: { OR: [{ buyerId: userId }, { providerId: userId }, { freightPartnerId: userId }], status: { notIn: [...FINISHED_ORDERS] } } }),
       this.prisma.payout.count({ where: { providerId: userId, status: 'PENDING' } }),
-      this.prisma.dispute.count({ where: { status: 'OPEN', order: { OR: [{ buyerId: userId }, { providerId: userId }] } } }),
+      this.prisma.dispute.count({ where: { status: { in: ['OPEN', 'UNDER_REVIEW', 'AWAITING_INFO'] }, order: { OR: [{ buyerId: userId }, { providerId: userId }] } } }),
     ]);
     if (live > 0 || disputes > 0) throw new AppError('ACCOUNT_HAS_ACTIVE_ORDERS', 'You still have an order or dispute in progress. Finish it first, then delete your account.', 409);
     if (owed > 0) throw new AppError('ACCOUNT_HAS_PENDING_PAYOUT', 'You still have earnings waiting to be paid. Wait until they are paid, then delete your account.', 409);

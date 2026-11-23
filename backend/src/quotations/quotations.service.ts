@@ -200,9 +200,12 @@ export class QuotationsService {
       await tx.quotation.update({ where: { id: quotationId }, data: { status: 'ACCEPTED' } });
       await tx.quotation.updateMany({ where: { requestId: q.requestId, id: { not: quotationId }, status: 'SUBMITTED' }, data: { status: 'REJECTED' } });
 
+      const [{ n }] = await (tx as Prisma.TransactionClient).$queryRaw<{ n: bigint }[]>`SELECT nextval('order_ref_seq') AS n`;
+      const now = new Date();
+      const reference = `SLA-${now.getUTCFullYear()}${String(now.getUTCMonth() + 1).padStart(2, '0')}-${String(n).padStart(6, '0')}`;
       const order = await tx.order.create({
         data: {
-          requestId: q.requestId, quotationId, quotationVersion: version, buyerId, providerId: q.providerId,
+          reference, requestId: q.requestId, quotationId, quotationVersion: version, buyerId, providerId: q.providerId,
           currency: v.currency, totalMinor: v.totalMinor, feeMinor: v.feeMinor, buyerCurrency: v.buyerCurrency, buyerTotalMinor: v.buyerTotalMinor,
           history: { create: { toState: 'AWAITING_PAYMENT', actorId: buyerId } },
         },
