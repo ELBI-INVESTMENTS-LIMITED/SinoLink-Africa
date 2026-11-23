@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { api } from '../lib/api'
 import { Chip, Icon, PageHead, Stat } from '../components/ui'
+import { AiAssist } from '../components/AiAssist'
 
 interface CaseRow {
   id: string; status: string; submittedAt: string | null; version: number; documentCount: number
@@ -59,6 +60,8 @@ function CasePanel({ id }: { id: string }) {
             </div>
             {data.decisionReason && <p className="muted">Last decision: {data.decisionReason}</p>}
           </section>
+
+          <AiAssist title="Pre-screen" hint="A check of the record: what is missing, unscanned, duplicated or expiring. It does not read the documents; you decide." button="Pre-screen this case" endpoint={`/admin/ai/kyc-prescreen/${id}`} entityType="KycCase" entityId={id} />
 
           <section className="card">
             <div className="page-head" style={{ marginBottom: 12 }}>

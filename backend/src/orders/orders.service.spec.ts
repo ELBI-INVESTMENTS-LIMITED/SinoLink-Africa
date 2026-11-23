@@ -114,6 +114,45 @@ describe('OrdersService.ship', () => {
   });
 });
 
+describe('shipping orders together (FR-ORD-11)', () => {
+  const mk = (rows: any[]) => {
+    const s = setup();
+    s.prisma.order.findMany = jest.fn<Fn>().mockResolvedValue(rows);
+    s.prisma.order.updateMany = jest.fn<Fn>().mockResolvedValue({ count: rows.length });
+    s.prisma.order.count = jest.fn<Fn>().mockResolvedValue(1);
+    return s;
+  };
+  const row = (id: string, o: any = {}) => ({ id, buyerId: 'b1', providerId: 'p1', status: 'PAID', groupId: null, ...o });
+  it('groups two or more unshipped orders of one buyer with one provider', async () => {
+    const s = mk([row('o1'), row('o2', { status: 'AWAITING_PAYMENT' })]);
+    const r = await s.svc.group('b1', ['o1', 'o2']);
+    expect(r.orderIds).toEqual(['o1', 'o2']);
+    expect(s.prisma.order.updateMany.mock.calls[0][0].data.groupId).toBe(r.groupId);
+  });
+  it('refuses one order, a stranger order, mixed providers, shipped or already grouped orders', async () => {
+    await expect(mk([row('o1')]).svc.group('b1', ['o1'])).rejects.toMatchObject({ code: 'VALIDATION_FAILED' });
+    await expect(mk([row('o1'), row('o2', { buyerId: 'x' })]).svc.group('b1', ['o1', 'o2'])).rejects.toMatchObject({ code: 'NOT_FOUND' });
+    await expect(mk([row('o1'), row('o2', { providerId: 'p2' })]).svc.group('b1', ['o1', 'o2'])).rejects.toMatchObject({ code: 'GROUP_MIXED_PROVIDERS' });
+    await expect(mk([row('o1'), row('o2', { status: 'SHIPPED' })]).svc.group('b1', ['o1', 'o2'])).rejects.toMatchObject({ code: 'ORDER_INVALID_STATE' });
+    await expect(mk([row('o1'), row('o2', { groupId: 'g' })]).svc.group('b1', ['o1', 'o2'])).rejects.toMatchObject({ code: 'ALREADY_GROUPED' });
+  });
+  it('shipping one order ships the paid ones in its group with the same tracking, and skips one that cannot ship', async () => {
+    const s = setup({ order: base({ groupId: 'g1' }) });
+    s.prisma.order.findMany = jest.fn<Fn>().mockResolvedValue([{ id: 'o2' }, { id: 'o3' }]);
+    const calls: string[] = [];
+    const real = (s.svc as any).shipOne.bind(s.svc);
+    (s.svc as any).shipOne = async (pid: string, id: string, input: any) => {
+      calls.push(id);
+      if (id === 'o3') throw Object.assign(new (await import('../common/app-error')).AppError('ORDER_INVALID_STATE', 'no', 409));
+      return id === 'o1' ? real(pid, id, input) : { status: 'SHIPPED' };
+    };
+    s.prisma.order.findUnique = jest.fn<Fn>().mockResolvedValue(base({ groupId: 'g1' }));
+    await s.svc.ship('p1', 'o1', { trackingNumber: 'SF123456' });
+    expect(calls).toEqual(['o1', 'o2', 'o3']);
+    expect(s.prisma.order.findMany.mock.calls[0][0].where).toMatchObject({ groupId: 'g1', status: 'PAID', providerId: 'p1' });
+  });
+});
+
 describe('OrdersService.markStage (FR-ORD-02, FR-ORD-05)', () => {
   const withDone = (stages: string[], o: any = {}) => {
     const s = setup(o);

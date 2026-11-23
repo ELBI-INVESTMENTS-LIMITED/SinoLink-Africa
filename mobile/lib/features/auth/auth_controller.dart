@@ -1,16 +1,25 @@
 import 'package:dio/dio.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/api/api_client.dart';
+import '../../core/offline_queue.dart';
 import '../../core/api/token_store.dart';
 import '../../core/auth/role.dart';
 
 final tokenStoreProvider = Provider((_) => TokenStore());
 
 
+final offlineQueueProvider = Provider<OfflineQueue>((ref) => OfflineQueue(SecureQueueStore()));
+
+/// False while the last request failed because the phone could not reach the server (NFR-USA-02).
+final onlineProvider = StateProvider<bool>((ref) => true);
+
 final dioProvider = Provider<Dio>((ref) {
   return buildDio(
     ref.watch(tokenStoreProvider),
     onSessionExpired: () => ref.read(authProvider.notifier).signedOut(),
+    onConnection: (online) {
+      if (ref.read(onlineProvider) != online) Future.microtask(() => ref.read(onlineProvider.notifier).state = online);
+    },
   );
 });
 
@@ -104,6 +113,7 @@ class AuthController extends Notifier<AuthState> {
 
   Future<void> signedOut() async {
     await ref.read(tokenStoreProvider).clear();
+    await ref.read(offlineQueueProvider).clear();
     state = AuthState(loading: false, epoch: state.epoch + 1);
   }
 }

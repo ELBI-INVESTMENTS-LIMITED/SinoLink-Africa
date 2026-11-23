@@ -1,6 +1,9 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../core/theme/app_theme.dart';
+import '../auth/auth_controller.dart' show dioProvider, offlineQueueProvider, onlineProvider;
+import '../requests/requests_repository.dart' show myRequestsProvider;
 import '../../core/auth/role.dart';
 import '../../l10n/app_localizations.dart';
 import '../chat/threads_screen.dart';
@@ -69,6 +72,13 @@ class _RoleShellState extends ConsumerState<RoleShell> {
     super.initState();
     // Push is not wired yet, so keep the bell fresh by asking now and then.
     _poll = Timer.periodic(const Duration(seconds: 60), (_) => ref.invalidate(unreadCountProvider));
+    // Anything kept on the phone while offline goes out now if the connection is there (NFR-USA-02).
+    Future.microtask(_flushOffline);
+  }
+
+  Future<void> _flushOffline() async {
+    final sent = await ref.read(offlineQueueProvider).flush(ref.read(dioProvider));
+    if (sent > 0) ref.invalidate(myRequestsProvider);
   }
 
   @override
@@ -136,7 +146,21 @@ class _RoleShellState extends ConsumerState<RoleShell> {
       appBar: ownHeader ? null : AppBar(title: Text(widget.role.isBuyer && _index == 1 ? l.myRequests : current.label(l)), actions: [
         _bell(l),
       ]),
-      body: _body(l, _index, tabs.length),
+      body: Column(children: [
+        if (!ref.watch(onlineProvider))
+          Material(
+            color: AppColors.errorTint,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+              child: Row(children: [
+                const Icon(Icons.cloud_off_outlined, size: 18, color: AppColors.error),
+                const SizedBox(width: 8),
+                Expanded(child: Text(l.offlineBanner, style: const TextStyle(fontSize: 14, color: AppColors.error, fontWeight: FontWeight.w600))),
+              ]),
+            ),
+          ),
+        Expanded(child: _body(l, _index, tabs.length)),
+      ]),
       bottomNavigationBar: NavigationBar(
         selectedIndex: _index,
         onDestinationSelected: (i) => setState(() => _index = i),

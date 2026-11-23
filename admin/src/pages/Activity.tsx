@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { api } from '../lib/api'
 import { Chip, PageHead } from '../components/ui'
+import { AiAssist } from '../components/AiAssist'
 
 type Tab = 'requests' | 'quotations' | 'shipments'
 type Row = Record<string, string | number | null>
@@ -16,6 +17,7 @@ const COLUMNS: Record<Tab, { key: string; label: string }[]> = {
 export default function Activity() {
   const [tab, setTab] = useState<Tab>('requests')
   const [status, setStatus] = useState('')
+  const [picked, setPicked] = useState<string | null>(null)
   const { data, error, isLoading } = useQuery({ queryKey: ['activity', tab, status], queryFn: () => api<{ items: Row[] }>(`/admin/${tab}?limit=50${status ? `&status=${status}` : ''}`) })
   const items = data?.items ?? []
   const cell = (r: Row, k: string) => {
@@ -30,7 +32,7 @@ export default function Activity() {
       <PageHead title="Activity" lede="Requests, quotations and shipments across the platform. Read only." />
       <div className="tabs-row">
         {(['requests', 'quotations', 'shipments'] as Tab[]).map((t) => (
-          <button key={t} className={tab === t ? 'chip-btn on' : 'chip-btn'} onClick={() => { setTab(t); setStatus('') }}>{t[0].toUpperCase() + t.slice(1)}</button>
+          <button key={t} className={tab === t ? 'chip-btn on' : 'chip-btn'} onClick={() => { setTab(t); setStatus(''); setPicked(null) }}>{t[0].toUpperCase() + t.slice(1)}</button>
         ))}
         <input aria-label="Filter by status" placeholder="Status, e.g. OPEN" value={status} onChange={(e) => setStatus(e.target.value.toUpperCase())} style={{ maxWidth: 200 }} />
       </div>
@@ -39,11 +41,15 @@ export default function Activity() {
         <table>
           <thead><tr>{COLUMNS[tab].map((c) => <th key={c.key}>{c.label}</th>)}</tr></thead>
           <tbody>
-            {items.map((r) => <tr key={String(r.id)}>{COLUMNS[tab].map((c) => <td key={c.key}>{cell(r, c.key)}</td>)}</tr>)}
+            {items.map((r) => <tr key={String(r.id)} className={tab === 'requests' ? 'row' : undefined} onClick={() => tab === 'requests' && setPicked(String(r.id))}>{COLUMNS[tab].map((c) => <td key={c.key}>{cell(r, c.key)}</td>)}</tr>)}
           </tbody>
         </table>
         {!isLoading && items.length === 0 && <p className="empty">Nothing found.</p>}
       </div>
+      {tab === 'requests' && picked && (
+        <AiAssist key={picked} title="Category suggestion" hint="Suggests categories from the words of the selected request. A hint only." button="Suggest categories" endpoint={`/admin/ai/request-category/${picked}`} entityType="SourcingRequest" entityId={picked} />
+      )}
+      {tab === 'requests' && !picked && items.length > 0 && <p className="muted">Select a request to get a category suggestion.</p>}
     </>
   )
 }

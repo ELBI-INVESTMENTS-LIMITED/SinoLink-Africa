@@ -10,6 +10,7 @@ import { MessagingController } from '../messaging/messaging.controller';
 import { ReportsController } from '../reports/reports.controller';
 import { PayoutsAdminController } from '../payments/payouts-admin.controller';
 import { OpsController } from '../ops/ops.controller';
+import { AiController } from '../ai/ai.controller';
 import { PrivacyController } from '../privacy/privacy.controller';
 import { OrdersController } from '../orders/orders.controller';
 import { InboxController, QuotationsController, RequestsController } from '../requests/requests.controller';
@@ -60,6 +61,7 @@ describe('role-by-endpoint matrix', () => {
       'GET /admin/audit': REVIEW,
       'GET /admin/audit/verify': REVIEW,
       'GET /admin/config': SUPER,
+      'GET /admin/retention': ['ADMIN_SUPER', 'ADMIN_COMPLIANCE'],
       'GET /admin/notification-templates': SUPER,
       'PUT /admin/notification-templates': SUPER,
       'PUT /admin/config/:key': SUPER,
@@ -130,6 +132,8 @@ describe('role-by-endpoint matrix', () => {
       'POST /orders/:id/pay': BUYER,
       'GET /orders/:id/delivery-code': BUYER,
       'POST /orders/:id/evidence/upload-url': SOURCING_PROVIDER,
+      'POST /orders/group': BUYER,
+      'POST /orders/:id/ungroup': BUYER,
       'POST /orders/:id/stage': SOURCING_PROVIDER,
       'POST /orders/:id/ship': SOURCING_PROVIDER,
       'POST /orders/:id/tracking': SOURCING_PROVIDER,
@@ -176,6 +180,16 @@ describe('role-by-endpoint matrix', () => {
       'POST /admin/disputes/:id/request-info': ['ADMIN_SUPER', 'ADMIN_SUPPORT'],
       'POST /admin/disputes/:id/close': ['ADMIN_SUPER', 'ADMIN_SUPPORT'],
       'POST /admin/release-requests/:id/approve': ['ADMIN_SUPER', 'ADMIN_FINANCE'],
+    });
+  });
+
+  it('AI suggestions are for the administrators who own the task', () => {
+    expect(matrix(AiController)).toEqual({
+      'POST /admin/ai/dispute-summary/:disputeId': ['ADMIN_SUPER', 'ADMIN_SUPPORT'],
+      'POST /admin/ai/kyc-prescreen/:caseId': ['ADMIN_SUPER', 'ADMIN_COMPLIANCE'],
+      'POST /admin/ai/request-category/:requestId': ['ADMIN_SUPER', 'ADMIN_SUPPORT'],
+      'GET /admin/ai/suggestions': ['ADMIN_SUPER', 'ADMIN_SUPPORT', 'ADMIN_COMPLIANCE'],
+      'POST /admin/ai/suggestions/:id/decide': ['ADMIN_SUPER', 'ADMIN_SUPPORT', 'ADMIN_COMPLIANCE'],
     });
   });
 

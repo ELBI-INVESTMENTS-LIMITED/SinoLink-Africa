@@ -440,6 +440,7 @@ enum OrderStatus {
 model Order {
   id               String             @id @default(uuid())
   reference        String?            @unique // SLA-YYYYMM-NNNNNN, what people quote (FR-ORD-01)
+  groupId          String? // orders a buyer asked to be shipped together share this (FR-ORD-11)
   requestId        String             @unique
   quotationId      String             @unique
   quotationVersion Int
@@ -472,6 +473,7 @@ model Order {
 
   @@index([buyerId])
   @@index([providerId])
+  @@index([groupId])
   @@index([status, deliveredAt])
 }
 
@@ -977,4 +979,24 @@ model OpsException {
 
   @@unique([kind, ref])
   @@index([status, createdAt])
+}
+
+// FR-ADM-10: what an AI advisor suggested to an administrator. Advisory only: nothing reads this to change a record, and
+// a person accepts or dismisses each one. The facts the advisor saw are kept so the suggestion can be audited.
+model AiSuggestion {
+  id           String    @id @default(uuid())
+  kind         String // DISPUTE_SUMMARY
+  entityType   String
+  entityId     String
+  facts        Json
+  output       String
+  advisor      String // which advisor produced it
+  status       String    @default("PENDING") // PENDING | ACCEPTED | DISMISSED
+  requestedBy  String
+  decidedBy    String?
+  decisionNote String?
+  createdAt    DateTime  @default(now())
+  decidedAt    DateTime?
+
+  @@index([entityType, entityId, createdAt])
 }

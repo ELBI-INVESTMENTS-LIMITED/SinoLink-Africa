@@ -17,6 +17,8 @@ interface Detail extends Row {
   approval: { id: string; outcome: string; buyerBps?: number | null; executedAt: string | null } | null
 }
 
+interface Suggestion { id: string; output: string; advisor: string; status: string; createdAt: string }
+
 interface ThreadMessage { id: string; from: 'BUYER' | 'PROVIDER'; body: string; flagged: boolean; createdAt: string; attachmentUrls: string[] }
 
 const label = (s: string) => s.replace(/_/g, ' ').toLowerCase()
@@ -51,6 +53,13 @@ function Panel({ id }: { id: string }) {
     mutationFn: () => api<{ items: ThreadMessage[] }>(`/admin/disputes/${id}/messages`, { method: 'POST', body: JSON.stringify({ reason: why }) }),
     onSuccess: () => setAsking(false),
   })
+  // FR-ADM-10: an advisory summary. It never changes the dispute; a person accepts or dismisses it.
+  const suggestions = useQuery({ queryKey: ['ai', id], queryFn: () => api<Suggestion[]>(`/admin/ai/suggestions?entityType=Dispute&entityId=${id}`), enabled: role === 'ADMIN_SUPER' || role === 'ADMIN_SUPPORT' })
+  const draft = useMutation({ mutationFn: () => api(`/admin/ai/dispute-summary/${id}`, { method: 'POST' }), onSuccess: () => qc.invalidateQueries({ queryKey: ['ai', id] }) })
+  const decideAi = useMutation({
+    mutationFn: (v: { sid: string; accept: boolean }) => api(`/admin/ai/suggestions/${v.sid}/decide`, { method: 'POST', body: JSON.stringify({ accept: v.accept }) }),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['ai', id] }),
+  })
   const canPropose = role === 'ADMIN_SUPER' || role === 'ADMIN_SUPPORT'
   const canApprove = role === 'ADMIN_SUPER' || role === 'ADMIN_FINANCE'
   const open = !!data && LIVE.includes(data.status)
@@ -84,6 +93,27 @@ function Panel({ id }: { id: string }) {
               </p>
             )}
           </section>
+
+          {canPropose && (
+            <section className="card">
+              <h3 style={{ marginTop: 0 }}>Summary <Chip tone="blue">advisory</Chip></h3>
+              <p className="muted">A draft built from the facts of this dispute. It is a suggestion only: you decide.</p>
+              {(suggestions.data ?? []).slice(0, 1).map((s) => (
+                <div key={s.id}>
+                  <p style={{ whiteSpace: 'pre-wrap' }}>{s.output}</p>
+                  <p className="muted">Drafted by {s.advisor} · {s.createdAt.slice(0, 16).replace('T', ' ')} · {label(s.status)}</p>
+                  {s.status === 'PENDING' && (
+                    <div className="actions">
+                      <button className="btn" disabled={decideAi.isPending} onClick={() => decideAi.mutate({ sid: s.id, accept: true })}>Useful</button>
+                      <button className="btn ghost" disabled={decideAi.isPending} onClick={() => decideAi.mutate({ sid: s.id, accept: false })}>Dismiss</button>
+                    </div>
+                  )}
+                </div>
+              ))}
+              {(draft.error || decideAi.error) && <p className="error" role="alert">{(draft.error ?? decideAi.error)?.message}</p>}
+              <button className="btn" disabled={draft.isPending} onClick={() => draft.mutate()}>{(suggestions.data ?? []).length ? 'Draft a new summary' : 'Draft a summary'}</button>
+            </section>
+          )}
 
           <section className="card">
             <h3 style={{ marginTop: 0 }}>Shipment evidence</h3>

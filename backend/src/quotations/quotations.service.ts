@@ -72,8 +72,10 @@ export class QuotationsService {
   // Fee rules live in the config store (`fee.quotation`), so finance changes them without a release.
   private async feeRule(ctx: { categoryId?: string | null; providerRole?: string | null } = {}): Promise<FeeRule> {
     // Tiers (`fee.tiers`) by category, provider type and date come first; the base rule is the fallback (FR-ADM-05).
-    const tiers = await this.config.get<FeeTier[]>('fee.tiers', []);
-    const tier = Array.isArray(tiers) ? pickFeeTier(tiers, ctx) : null;
+    // The Configuration page stores objects, so the list sits under `tiers`: { "tiers": [ { "categoryId": ..., "bps": 200 } ] }.
+    const stored = await this.config.get<{ tiers?: FeeTier[] } | FeeTier[]>('fee.tiers', { tiers: [] });
+    const list = Array.isArray(stored) ? stored : stored?.tiers;
+    const tier = Array.isArray(list) ? pickFeeTier(list, ctx) : null;
     if (tier) return tierToRule(tier);
     const r = await this.config.get<StoredFeeRule | null>('fee.quotation', null);
     if (!r) return DEFAULT_FEE_RULE;

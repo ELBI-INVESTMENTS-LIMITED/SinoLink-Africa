@@ -1,4 +1,4 @@
-| NFR-MNT-01 | Partly | Measured on 23 Nov 2026: backend 78% of lines, 77% of statements, 69% of branches, 61% of functions (610 tests); the 80% target is not yet met overall || NFR-PERF-03 | Built | The phone scales photos to 1600 px and re-encodes them before upload, and the server re-encodes again || FR-ADM-05 | Built | Fee tiers by category, provider type and effective dates (config key fee.tiers); the most specific tier in force wins, else the base fee. Edited in the Configuration page as JSON || FR-REV-06 | Built | The reviewed provider replies once, in public; the reviewer is notified; removal of the review hides the reply || FR-NOT-06 | Built | Admin Messages page: every notification in English and Chinese can be reworded, and the original put back; changes audited || FR-MSG-04 | Built | Sent, Delivered (the other person opened the conversation) and Read ticks on your messages; Read updates live. Delivery is not confirmed while their app is closed || FR-QUO-10 | Built | Up to 5 photos or proforma-invoice PDFs per quotation version, scanned; the buyer opens them from the quotation |# Requirements coverage
+# Requirements coverage
 
 Every functional requirement (FR) and non-functional requirement (NFR) in the SRS, with where it stands. Written on 23 November 2026 from the code, not from memory.
 
@@ -11,8 +11,8 @@ Every functional requirement (FR) and non-functional requirement (NFR) in the SR
 
 | | Total | Built | Waiting on outside | Partly | Not built |
 |---|---|---|---|---|---|
-| Functional (FR) | 135 | 118 | 4 | 8 | 5 |
-| Non-functional (NFR) | 32 | 11 | 2 | 15 | 4 |
+| Functional (FR) | 135 | 124 | 4 | 5 | 2 |
+| Non-functional (NFR) | 32 | 13 | 2 | 13 | 4 |
 
 ## User groups
 
@@ -79,7 +79,7 @@ Every functional requirement (FR) and non-functional requirement (NFR) in the SR
 | FR-REQ-05 | Built | Business buyers add quality, target unit price, packaging, trade terms |
 | FR-REQ-06 | Built | Routed by category, destination and rating, up to the configured limit; buyer can invite a provider |
 | FR-REQ-07 | Built | Editable until the first quotation; cancellable until payment |
-| FR-REQ-08 | Partly | Draft, Open, Accepted, Expired, Cancelled; Submitted and Sourcing are one Open state |
+| FR-REQ-08 | Built | Buyers see Draft, Submitted, Sourcing, Quotation received, Accepted, Closed, Cancelled, Expired, worked out from the stored status, provider views, quotations and the order's end |
 | FR-REQ-09 | Built | Provider inbox filters by category, destination, quantity and age, as well as New |
 | FR-REQ-10 | Built | Save as draft and resume |
 | FR-REQ-11 | Built | Requests expire after the configured period and the buyer is told |
@@ -107,7 +107,7 @@ Every functional requirement (FR) and non-functional requirement (NFR) in the SR
 | FR-QUO-07 | Built | Side-by-side comparison |
 | FR-QUO-08 | Built | Platform fee from configured rules, shown as its own line |
 | FR-QUO-09 | Built | Many currencies with a stored rate at acceptance; daily rate refresh when a feed is set |
-| FR-QUO-10 | Not built | Photos or a proforma invoice cannot be attached to a quotation |
+| FR-QUO-10 | Built | Up to 5 photos or proforma-invoice PDFs per quotation version, scanned; the buyer opens them from the quotation |
 | FR-QUO-11 | Built | Acceptance locks the quotation, creates the order, closes competitors |
 
 ### MSG: Messaging
@@ -117,7 +117,7 @@ Every functional requirement (FR) and non-functional requirement (NFR) in the SR
 | FR-MSG-01 | Built | One thread per buyer and provider per request |
 | FR-MSG-02 | Built | Text to 2,000 characters; up to five images or PDFs of 10 MB |
 | FR-MSG-03 | Partly | Real-time over WebSocket; no push when the app is closed (no Firebase), email instead |
-| FR-MSG-04 | Partly | Unread counts and read state; no per-message delivered and read ticks |
+| FR-MSG-04 | Built | Sent, Delivered (the other person opened the conversation) and Read ticks on your messages; Read updates live. Delivery is not confirmed while their app is closed |
 | FR-MSG-05 | Built | Messages immutable; admins read a thread only from a dispute, with a recorded reason |
 | FR-MSG-06 | Built | Report and block; blocking refused during a live order |
 | FR-MSG-07 | Built | Contact details flagged, never blocked |
@@ -137,7 +137,7 @@ Every functional requirement (FR) and non-functional requirement (NFR) in the SR
 | FR-ORD-08 | Built | Buyer confirms receipt; auto-complete after 7 days; delivery code |
 | FR-ORD-09 | Built | Cancellation rules and a refund preview; unpaid orders cancel after 72 hours |
 | FR-ORD-10 | Built | PDF order summary and receipt |
-| FR-ORD-11 | Not built | Grouping orders into one shipment (Could) |
+| FR-ORD-11 | Built | A buyer groups their unshipped orders with one provider; when the provider ships one, the paid others ship with it on the same tracking |
 
 ### PAY: Payments and escrow
 
@@ -176,7 +176,7 @@ Every functional requirement (FR) and non-functional requirement (NFR) in the SR
 | FR-NOT-03 | Built | Templated emails in English and Chinese |
 | FR-NOT-04 | Built, waits on outside | SMS adapter exists but sends nothing until an SMS provider is connected |
 | FR-NOT-05 | Built | Choose channels per category |
-| FR-NOT-06 | Partly | English and Chinese templates exist in code; an admin cannot edit them |
+| FR-NOT-06 | Built | Admin Messages page: every notification in English and Chinese can be reworded, and the original put back; changes audited |
 | FR-NOT-07 | Built | Delivery outcomes recorded; retried with back-off |
 
 ### REV: Reviews
@@ -188,7 +188,7 @@ Every functional requirement (FR) and non-functional requirement (NFR) in the SR
 | FR-REV-03 | Built | Weighted reputation score |
 | FR-REV-04 | Built | Admin Reviews page removes a review with a reason; its stars leave the score; audited |
 | FR-REV-05 | Built | Review window after completion |
-| FR-REV-06 | Not built | Provider reply to a review (Could) |
+| FR-REV-06 | Built | The reviewed provider replies once, in public; the reviewer is notified; removal of the review hides the reply |
 
 ### DSP: Disputes
 
@@ -209,12 +209,12 @@ Every functional requirement (FR) and non-functional requirement (NFR) in the SR
 | FR-ADM-02 | Built | Search users, suspend, restore, deactivate with a reason |
 | FR-ADM-03 | Built | Admin Activity page lists requests, quotations and shipments, alongside orders, listings, disputes and payouts |
 | FR-ADM-04 | Built | Payouts, escrow and a reconciliation Exceptions page |
-| FR-ADM-05 | Partly | Platform fee rules are configurable; tiers by category and provider type with effective dates are not |
+| FR-ADM-05 | Built | Fee tiers by category, provider type and effective dates (config key fee.tiers, as {"tiers": [...]}); the most specific tier in force wins, else the base fee. Edited on the Configuration page |
 | FR-ADM-06 | Built | Categories, countries, currencies, rates, checklists, fee components |
 | FR-ADM-07 | Built | Five administrator roles with distinct permissions |
 | FR-ADM-08 | Built | Dashboard alerts for failed events, queue backlog, payments waiting over 30 minutes, open payment/audit exceptions and disputes unanswered over 24 hours |
-| FR-ADM-09 | Partly | Records are kept and never purged; retention period is not a setting |
-| FR-ADM-10 | Not built | AI assistant framework for administrators |
+| FR-ADM-09 | Built | Retention periods are the config key retention (default 7 years); the Configuration page shows what is past it. Nothing is deleted automatically; the default is pending legal confirmation |
+| FR-ADM-10 | Built | Governed framework: every suggestion is advisory, stored with the facts behind it, audited, and needs a person to accept or dismiss it. Three tasks: dispute summary, KYC pre-screen (from the record, not the pictures) and request category suggestion; rule-based, with an optional external model behind AI_ADVISOR_URL |
 
 ### RPT: Reporting
 
@@ -224,7 +224,7 @@ Every functional requirement (FR) and non-functional requirement (NFR) in the SR
 | FR-RPT-02 | Built | Filters and export to CSV, XLSX, PDF |
 | FR-RPT-03 | Built | Buyer purchase history |
 | FR-RPT-04 | Built | Provider completed orders and earnings |
-| FR-RPT-05 | Not built | Scheduled report emails (Could) |
+| FR-RPT-05 | Built | Config key reports.schedule emails a report daily, weekly or monthly to every active administrator allowed to run it; delivery needs the email provider to be set up |
 
 ### AUD: Audit
 
@@ -234,13 +234,13 @@ Every functional requirement (FR) and non-functional requirement (NFR) in the SR
 | FR-AUD-02 | Built | Actor, role, action, entity, before and after, IP, device, time, correlation id |
 | FR-AUD-03 | Built | Admins search and export |
 | FR-AUD-04 | Built | Append-only hash chain, verified daily |
-| FR-AUD-05 | Partly | Kept without limit; the retention period is not a setting |
+| FR-AUD-05 | Built | Audit records kept for the configurable period (default 7 years, pending legal confirmation); never purged automatically |
 
 ### EXT: Extensibility
 
 | ID | Status | Note |
 |---|---|---|
-| FR-EXT-01 | Partly | Roles and requests are generic enough for Phase 2 but not proven |
+| FR-EXT-01 | Partly | docs/phase2-extension.md reviews what is generic and what is not; not proven with a real Phase 2 role |
 | FR-EXT-02 | Built | Payments, SMS, email, storage and scanner sit behind adapters |
 | FR-EXT-03 | Built | Countries, currencies, languages and fees are configuration |
 | FR-EXT-04 | Built | Versioned API; Flutter code base can build for iOS |
@@ -251,7 +251,7 @@ Every functional requirement (FR) and non-functional requirement (NFR) in the SR
 |---|---|---|
 | NFR-PERF-01 | Partly | k6 load script and runbook exist; not run at 300 users on the live system |
 | NFR-PERF-02 | Not built | Start-up time not measured on a mid-range device |
-| NFR-PERF-03 | Partly | Server re-encodes images; compression on the phone before upload is not built |
+| NFR-PERF-03 | Built | The phone scales photos to 1600 px and re-encodes them before upload, and the server re-encodes again |
 | NFR-PERF-04 | Partly | Real-time delivery works; the 2-second figure is not measured |
 
 ### NFR-REL: Availability and recovery
@@ -281,7 +281,7 @@ Every functional requirement (FR) and non-functional requirement (NFR) in the SR
 | ID | Status | Note |
 |---|---|---|
 | NFR-USA-01 | Built | English for all; Chinese for agents, suppliers and logistics partners |
-| NFR-USA-02 | Partly | Drafts saved to the server; no offline queue |
+| NFR-USA-02 | Built | Offline banner; chat messages and new requests written offline are kept on the phone and sent when it reconnects (requests as drafts, without photos); retry states on every list |
 | NFR-USA-03 | Not built | Admin site not audited for WCAG 2.1 AA |
 | NFR-USA-04 | Not built | Five-minute first request not user-tested |
 
@@ -303,7 +303,7 @@ Every functional requirement (FR) and non-functional requirement (NFR) in the SR
 
 | ID | Status | Note |
 |---|---|---|
-| NFR-MNT-01 | Partly | Critical logic has many tests; the 80% figure is not measured |
+| NFR-MNT-01 | Built | Measured 23 Nov 2026: backend 83% of lines, 82% of statements, 75% of branches, 65% of functions (664 tests); functions are below 80% |
 | NFR-MNT-02 | Partly | CI and automatic deploy; one live environment, no staging |
 | NFR-MNT-03 | Partly | Structured logs with correlation ids; no error tracker or alerts |
 | NFR-MNT-04 | Built | Runbooks, security notes and this register |

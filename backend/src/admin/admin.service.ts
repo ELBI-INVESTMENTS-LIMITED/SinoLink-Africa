@@ -320,6 +320,28 @@ export class AdminService {
     return { ok: true };
   }
 
+  // FR-ADM-09, FR-AUD-05: how long records are kept is a setting (`retention`, default seven years, pending legal
+  // confirmation). Nothing is deleted automatically: this shows what has passed its period, for a person to decide on.
+  async retentionReport() {
+    const c = await this.configStore.get<{ auditYears?: number; transactionYears?: number }>('retention', { auditYears: 7, transactionYears: 7 });
+    const auditYears = c.auditYears ?? 7;
+    const transactionYears = c.transactionYears ?? 7;
+    const before = (years: number) => { const d = new Date(); d.setUTCFullYear(d.getUTCFullYear() - years); return d; };
+    const [auditTotal, auditPast, ordersTotal, ordersPast, ledgerPast] = await Promise.all([
+      this.prisma.auditLog.count(),
+      this.prisma.auditLog.count({ where: { ts: { lt: before(auditYears) } } }),
+      this.prisma.order.count(),
+      this.prisma.order.count({ where: { status: { in: ['COMPLETED', 'CANCELLED', 'REFUNDED'] }, updatedAt: { lt: before(transactionYears) } } }),
+      this.prisma.ledgerEntry.count({ where: { createdAt: { lt: before(transactionYears) } } }),
+    ]);
+    return {
+      policy: { auditYears, transactionYears, deletesAutomatically: false, note: 'Default seven years, subject to legal confirmation. Change it with the config key "retention".' },
+      audit: { total: auditTotal, pastRetention: auditPast },
+      orders: { total: ordersTotal, finishedPastRetention: ordersPast },
+      ledger: { pastRetention: ledgerPast },
+    };
+  }
+
   listConfig() {
     return this.prisma.configSetting.findMany({ orderBy: { key: 'asc' } });
   }

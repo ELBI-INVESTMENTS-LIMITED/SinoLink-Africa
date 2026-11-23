@@ -338,6 +338,50 @@ class _OrderDetailScreenState extends ConsumerState<OrderDetailScreen> {
     });
   }
 
+  /// FR-ORD-11: choose other orders with the same provider to be shipped together with this one.
+  Future<void> _group(Json o) async {
+    final l = AppLocalizations.of(context);
+    final all = await ref.read(ordersProvider.future);
+    final candidates = [
+      for (final x in all)
+        if (x['id'] != o['id'] && x['role'] == 'BUYER' && x['providerId'] == o['providerId'] && x['groupId'] == null && ['AWAITING_PAYMENT', 'PAID'].contains(x['status'])) x
+    ];
+    if (!mounted) return;
+    if (candidates.isEmpty) {
+      _toast(l.groupNoneAvailable);
+      return;
+    }
+    final chosen = <String>{};
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (d) => StatefulBuilder(
+        builder: (d, setD) => AlertDialog(
+          title: Text(l.groupTitle),
+          content: SingleChildScrollView(
+            child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text(l.groupHint, style: Theme.of(d).textTheme.bodySmall),
+              for (final c in candidates)
+                CheckboxListTile(
+                  contentPadding: EdgeInsets.zero,
+                  value: chosen.contains(c['id']),
+                  onChanged: (v) => setD(() => v == true ? chosen.add(c['id'] as String) : chosen.remove(c['id'])),
+                  title: Text((c['title'] as String?) ?? '#${c['reference'] ?? (c['id'] as String).substring(0, 8)}'),
+                  subtitle: Text('#${c['reference'] ?? (c['id'] as String).substring(0, 8)}'),
+                ),
+            ]),
+          ),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(d, false), child: Text(l.cancel)),
+            FilledButton(onPressed: chosen.isEmpty ? null : () => Navigator.pop(d, true), child: Text(l.groupConfirm)),
+          ],
+        ),
+      ),
+    );
+    if (ok != true) return;
+    await _run((dio) => dio.post('/orders/group', options: idempotent(), data: {'orderIds': [o['id'], ...chosen]}));
+    ref.invalidate(ordersProvider);
+  }
+
   Future<String?> _uploadEvidence(Dio dio, PlatformFile? f) => uploadEvidencePhoto(dio, '/orders/${widget.id}/evidence/upload-url', f);
 
   /// A tracking step (FR-LOG-02): where the parcel is now, a note, and optionally a photo such as the waybill.
@@ -513,6 +557,20 @@ class _OrderDetailScreenState extends ConsumerState<OrderDetailScreen> {
 
               OrderTimeline(status: status, history: history),
 
+              if (buyer && (status == 'AWAITING_PAYMENT' || status == 'PAID')) ...[
+                const SizedBox(height: 12),
+                if ((o['groupMates'] as List?)?.isNotEmpty == true) ...[
+                  PCard(
+                    child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                      Text(l.groupShippedWith, style: const TextStyle(fontWeight: FontWeight.w600)),
+                      const SizedBox(height: 4),
+                      for (final m in o['groupMates'] as List) Text('#${(m as Map)['reference'] ?? (m['id'] as String).substring(0, 8)}', style: monoStyle(size: 13, color: AppColors.muted)),
+                      TextButton(onPressed: _busy ? null : () async { await _run((dio) => dio.post('/orders/${widget.id}/ungroup')); ref.invalidate(ordersProvider); }, child: Text(l.groupRemove)),
+                    ]),
+                  ),
+                ] else
+                  OutlinedButton.icon(onPressed: _busy ? null : () => _group(o), icon: const Icon(Icons.layers_outlined), label: Text(l.groupTitle)),
+              ],
               if (buyer && (status == 'PAID' || status == 'SHIPPED')) ...[
                 const SizedBox(height: 12),
                 PCard(

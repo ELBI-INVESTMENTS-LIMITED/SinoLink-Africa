@@ -89,7 +89,7 @@ export class OrdersService {
       orderBy: { id: 'desc' },
       take: limit + 1,
       ...(after ? { cursor: { id: after }, skip: 1 } : {}),
-      select: { id: true, reference: true, status: true, buyerCurrency: true, buyerTotalMinor: true, createdAt: true, requestId: true, buyerId: true },
+      select: { id: true, reference: true, providerId: true, groupId: true, status: true, buyerCurrency: true, buyerTotalMinor: true, createdAt: true, requestId: true, buyerId: true },
     });
     const titles = await this.prisma.sourcingRequest.findMany({ where: { id: { in: rows.map((r) => r.requestId) } }, select: { id: true, title: true } });
     const page = toPage(rows, limit);
@@ -149,6 +149,7 @@ export class OrdersService {
     const { shippingAddress, escrowFrozen, ...rest } = order;
     return {
       ...rest,
+      groupMates: await this.groupMates(order),
       role: actor,
       title: request?.title ?? null,
       escrowFrozen,
@@ -204,8 +205,63 @@ export class OrdersService {
     return { key, upload: await this.storage.presignUpload(key, contentType, MAX_EVIDENCE_BYTES) };
   }
 
+  // FR-ORD-11: a buyer asks for several of their orders with one provider to be shipped together. They must be unpaid or
+  // paid but not shipped, and not already in a group. When the provider ships one, the others ship with it.
+  async group(buyerId: string, orderIds: string[]) {
+    const ids = [...new Set(orderIds)];
+    if (ids.length < 2 || ids.length > 10) throw new AppError('VALIDATION_FAILED', 'Choose between 2 and 10 orders to ship together.', 400, [{ field: 'orderIds', issue: 'count' }]);
+    const orders = await this.prisma.order.findMany({ where: { id: { in: ids } }, select: { id: true, buyerId: true, providerId: true, status: true, groupId: true } });
+    if (orders.length !== ids.length || orders.some((o) => o.buyerId !== buyerId)) throw new AppError('NOT_FOUND', 'Order not found.', 404);
+    if (new Set(orders.map((o) => o.providerId)).size !== 1) throw new AppError('GROUP_MIXED_PROVIDERS', 'Orders can only be shipped together if they are with the same provider.', 409);
+    if (orders.some((o) => !['AWAITING_PAYMENT', 'PAID'].includes(o.status))) throw new AppError('ORDER_INVALID_STATE', 'Only orders that have not shipped can be grouped.', 409);
+    if (orders.some((o) => o.groupId)) throw new AppError('ALREADY_GROUPED', 'One of these orders is already in a group.', 409);
+    const groupId = randomUUID();
+    await this.prisma.$transaction(async (tx) => {
+      const done = await tx.order.updateMany({ where: { id: { in: ids }, buyerId, groupId: null, status: { in: ['AWAITING_PAYMENT', 'PAID'] } }, data: { groupId } });
+      if (done.count !== ids.length) throw new AppError('ORDER_CHANGED', 'An order just changed. Refresh and try again.', 409);
+      await this.audit.record({ actorId: buyerId, action: 'ORDERS_GROUPED', entityType: 'Order', entityId: ids[0], after: { groupId, orderIds: ids } }, tx);
+    });
+    return { groupId, orderIds: ids };
+  }
+
+  async ungroup(buyerId: string, id: string) {
+    const { order, actor } = await this.load(buyerId, id);
+    if (actor !== 'BUYER') throw new AppError('FORBIDDEN', 'Only the buyer can change this.', 403);
+    if (!order.groupId) return { ok: true };
+    if (!['AWAITING_PAYMENT', 'PAID'].includes(order.status)) throw new AppError('ORDER_INVALID_STATE', 'This order has already shipped.', 409);
+    const left = await this.prisma.order.count({ where: { groupId: order.groupId, id: { not: id } } });
+    // A group of one is no group: dissolve it.
+    await this.prisma.order.updateMany({ where: left <= 1 ? { groupId: order.groupId } : { id }, data: { groupId: null } });
+    return { ok: true };
+  }
+
+  // The other orders in this order's group, as either party sees them.
+  private async groupMates(order: { id: string; groupId: string | null }) {
+    if (!order.groupId) return [];
+    const mates = await this.prisma.order.findMany({ where: { groupId: order.groupId, id: { not: order.id } }, select: { id: true, reference: true, status: true } });
+    return mates;
+  }
+
   // FR-ORD evidence rule: shipping needs proof, either a tracking number or a photo of the parcel.
   async ship(providerId: string, id: string, input: ShipInput) {
+    const result = await this.shipOne(providerId, id, input);
+    // FR-ORD-11: the rest of the group goes out with it, on the same tracking and evidence. One that cannot ship (it is
+    // still unpaid, or in dispute) is left for later; it does not hold the others back.
+    const order = await this.prisma.order.findUnique({ where: { id }, select: { groupId: true } });
+    if (order?.groupId) {
+      const mates = await this.prisma.order.findMany({ where: { groupId: order.groupId, id: { not: id }, status: 'PAID', providerId }, select: { id: true } });
+      for (const m of mates) {
+        try {
+          await this.shipOne(providerId, m.id, { ...input, note: input.note ?? 'Shipped together with another order' });
+        } catch (e) {
+          if (!(e instanceof AppError)) throw e;
+        }
+      }
+    }
+    return result;
+  }
+
+  private async shipOne(providerId: string, id: string, input: ShipInput) {
     const { order, actor } = await this.load(providerId, id);
     this.require(actor, 'SHIP');
     if (!input.trackingNumber && !input.evidenceKey)

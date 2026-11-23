@@ -31,3 +31,18 @@ export function isSafeLink(raw: string): boolean {
     return false;
   }
 }
+
+// FR-REQ-08: the stages a buyer sees. The stored status stays simple (it drives the rules above); the stage is worked out
+// from it plus what has happened since: whether any provider has opened the request, whether quotations have arrived,
+// and whether the order that came from it has finished.
+export type RequestStage = 'DRAFT' | 'SUBMITTED' | 'SOURCING' | 'QUOTATION_RECEIVED' | 'ACCEPTED' | 'CLOSED' | 'CANCELLED' | 'EXPIRED';
+
+export function requestStage(status: RequestStatus, f: { quotations: number; viewedByProvider: boolean; orderFinished?: boolean }): RequestStage {
+  switch (status) {
+    case 'DRAFT': return 'DRAFT';
+    case 'OPEN': return f.quotations > 0 ? 'QUOTATION_RECEIVED' : f.viewedByProvider ? 'SOURCING' : 'SUBMITTED';
+    case 'ACCEPTED': return f.orderFinished ? 'CLOSED' : 'ACCEPTED';
+    case 'EXPIRED': return 'EXPIRED';
+    case 'CANCELLED': return 'CANCELLED';
+  }
+}
