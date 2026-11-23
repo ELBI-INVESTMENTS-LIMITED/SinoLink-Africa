@@ -55,6 +55,27 @@ describe('ReviewsService.hide (FR-REV-04)', () => {
   });
 });
 
+describe('ReviewsService.reply (FR-REV-06)', () => {
+  it('lets the reviewed provider answer once, and tells the reviewer', async () => {
+    const s = setup();
+    s.prisma.review.findUnique = jest.fn<Fn>().mockResolvedValue({ id: 'r1', orderId: 'o1', reviewerId: 'b1', revieweeId: 'p1', hiddenAt: null });
+    s.prisma.review.updateMany = jest.fn<Fn>().mockResolvedValue({ count: 1 });
+    expect(await s.svc.reply('p1', 'r1', '  Thank you  ')).toEqual({ id: 'r1', reply: 'Thank you' });
+    expect(s.prisma.review.updateMany).toHaveBeenCalledWith({ where: { id: 'r1', reply: null }, data: expect.objectContaining({ reply: 'Thank you' }) });
+    expect(s.outbox.enqueue).toHaveBeenCalledWith('review.replied', expect.objectContaining({ reviewerId: 'b1' }));
+  });
+  it('refuses a second reply, a stranger, a removed review and an empty reply', async () => {
+    const s = setup();
+    s.prisma.review.findUnique = jest.fn<Fn>().mockResolvedValue({ id: 'r1', reviewerId: 'b1', revieweeId: 'p1', hiddenAt: null });
+    s.prisma.review.updateMany = jest.fn<Fn>().mockResolvedValue({ count: 0 });
+    await expect(s.svc.reply('p1', 'r1', 'Again')).rejects.toMatchObject({ code: 'ALREADY_REPLIED' });
+    await expect(s.svc.reply('p2', 'r1', 'Mine?')).rejects.toMatchObject({ code: 'NOT_FOUND' });
+    s.prisma.review.findUnique = jest.fn<Fn>().mockResolvedValue({ id: 'r1', revieweeId: 'p1', hiddenAt: new Date() });
+    await expect(s.svc.reply('p1', 'r1', 'Late')).rejects.toMatchObject({ code: 'NOT_FOUND' });
+    await expect(s.svc.reply('p1', 'r1', ' ')).rejects.toMatchObject({ code: 'VALIDATION_FAILED' });
+  });
+});
+
 describe('ReviewsService.create', () => {
   it('buyer reviews provider: stores the review, updates reputation, tells the provider', async () => {
     const s = setup();

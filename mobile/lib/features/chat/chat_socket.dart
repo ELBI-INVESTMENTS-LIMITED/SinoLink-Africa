@@ -38,6 +38,9 @@ final chatEventsProvider = StreamProvider<ChatEvent>((ref) {
       ..on('message', (data) {
         if (data is Map) controller.add(Map<String, dynamic>.from(data));
       })
+      ..on('read', (data) {
+        if (data is Map) controller.add({...Map<String, dynamic>.from(data), 'read': true});
+      })
       ..on('typing', (data) {
         if (data is Map) controller.add({...Map<String, dynamic>.from(data), 'typing': true});
       })

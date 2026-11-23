@@ -1,4 +1,5 @@
 import { Injectable } from '@nestjs/common';
+import { randomUUID } from 'crypto';
 import { Prisma } from '@prisma/client';
 import { AuditService } from '../audit/audit.service';
 import { AppError } from '../common/app-error';
@@ -7,9 +8,14 @@ import { OutboxService } from '../events/outbox.service';
 import { PrismaService } from '../prisma/prisma.module';
 import { acceptsQuotations, nextStatus, RequestStatus } from '../requests/request-state';
 import { displayRating } from '../reviews/reputation';
-import { computeQuote, DEFAULT_FEE_RULE, FeeRule } from './quotation-calc';
+import { intakeImage, intakePdf } from '../storage/image';
+import { ScannerAdapter, StorageAdapter } from '../storage/storage.module';
+import { computeQuote, DEFAULT_FEE_RULE, FeeRule, FeeTier, pickFeeTier, tierToRule } from './quotation-calc';
 
 export const MAX_VALIDITY_DAYS = 90;
+export const MAX_QUOTE_FILES = 5;
+const QUOTE_FILE_BYTES = 10 * 1024 * 1024;
+const QUOTE_EXT: Record<string, string> = { 'image/jpeg': 'jpg', 'image/png': 'png', 'application/pdf': 'pdf' };
 
 export interface QuotationInput {
   currency: string;
@@ -19,6 +25,7 @@ export interface QuotationInput {
   leadTimeDays: number;
   validUntil: string;
   note?: string;
+  attachmentKeys?: string[];
 }
 
 interface StoredFeeRule {
@@ -29,10 +36,45 @@ interface StoredFeeRule {
 
 @Injectable()
 export class QuotationsService {
-  constructor(private prisma: PrismaService, private audit: AuditService, private outbox: OutboxService, private config: ConfigStore) {}
+  constructor(
+    private prisma: PrismaService,
+    private audit: AuditService,
+    private outbox: OutboxService,
+    private config: ConfigStore,
+    private storage: StorageAdapter,
+    private scanner: ScannerAdapter,
+  ) {}
+
+  // FR-QUO-10: photos of the goods or a proforma invoice (PDF) can go with a quotation.
+  async attachmentUpload(providerId: string, contentType: string, sizeBytes: number) {
+    const ext = QUOTE_EXT[contentType];
+    if (!ext) throw new AppError('VALIDATION_FAILED', 'Only JPG, PNG and PDF files can be attached.', 400, [{ field: 'contentType', issue: 'unsupported' }]);
+    if (sizeBytes < 1 || sizeBytes > QUOTE_FILE_BYTES) throw new AppError('VALIDATION_FAILED', 'Files must be 10 MB or smaller.', 400, [{ field: 'sizeBytes', issue: 'too_large' }]);
+    const key = `quotations/${providerId}/${randomUUID()}.${ext}`;
+    return { key, upload: await this.storage.presignUpload(key, contentType, QUOTE_FILE_BYTES) };
+  }
+
+  private async checkedFiles(providerId: string, keys: string[] = []) {
+    const unique = [...new Set(keys)];
+    if (unique.length > MAX_QUOTE_FILES) throw new AppError('VALIDATION_FAILED', `You can attach up to ${MAX_QUOTE_FILES} files.`, 400, [{ field: 'attachmentKeys', issue: 'too_many' }]);
+    for (const key of unique) {
+      if (!key.startsWith(`quotations/${providerId}/`)) throw new AppError('VALIDATION_FAILED', 'Unknown upload.', 400, [{ field: 'attachmentKeys', issue: 'invalid' }]);
+      if (key.endsWith('.pdf')) await intakePdf(this.storage, this.scanner, key);
+      else await intakeImage(this.storage, this.scanner, key, 1600);
+    }
+    return unique;
+  }
+
+  private files(keys: string[]) {
+    return Promise.all(keys.map(async (k) => ({ url: await this.storage.presignDownload(k, 3600), kind: k.endsWith('.pdf') ? 'pdf' : 'image' })));
+  }
 
   // Fee rules live in the config store (`fee.quotation`), so finance changes them without a release.
-  private async feeRule(): Promise<FeeRule> {
+  private async feeRule(ctx: { categoryId?: string | null; providerRole?: string | null } = {}): Promise<FeeRule> {
+    // Tiers (`fee.tiers`) by category, provider type and date come first; the base rule is the fallback (FR-ADM-05).
+    const tiers = await this.config.get<FeeTier[]>('fee.tiers', []);
+    const tier = Array.isArray(tiers) ? pickFeeTier(tiers, ctx) : null;
+    if (tier) return tierToRule(tier);
     const r = await this.config.get<StoredFeeRule | null>('fee.quotation', null);
     if (!r) return DEFAULT_FEE_RULE;
     return { bps: r.bps, minMinor: BigInt(r.minMinor ?? 0), maxMinor: r.maxMinor === undefined ? undefined : BigInt(r.maxMinor) };
@@ -63,7 +105,9 @@ export class QuotationsService {
       fxRate = fx.rate.toFixed(10);
     }
 
-    const fee = await this.feeRule();
+    const providerRole = (await this.prisma.user.findUnique({ where: { id: providerId }, select: { role: true } }))?.role ?? null;
+    const fee = await this.feeRule({ categoryId: req.categoryId, providerRole });
+    const attachmentKeys = await this.checkedFiles(providerId, input.attachmentKeys);
     let totals;
     try {
       totals = computeQuote({
@@ -87,7 +131,7 @@ export class QuotationsService {
           quotationId: q.id, version, currency: input.currency, itemMinor: BigInt(input.itemMinor), shippingMinor: BigInt(input.shippingMinor),
           otherMinor: BigInt(input.otherMinor), feeBps: fee.bps, feeMinor: totals.feeMinor, totalMinor: totals.totalMinor,
           buyerCurrency: req.currency, fxRate, buyerTotalMinor: totals.buyerTotalMinor ?? totals.totalMinor,
-          leadTimeDays: input.leadTimeDays, validUntil, note: input.note ?? null,
+          leadTimeDays: input.leadTimeDays, validUntil, note: input.note ?? null, attachmentKeys,
         },
       });
       await this.outbox.enqueue('quotation.submitted', { quotationId: q.id, requestId, providerId, buyerId: req.buyerId, version }, tx);
@@ -108,6 +152,7 @@ export class QuotationsService {
     const asks = await this.prisma.quotationFeedback.findMany({ where: { quotationId: { in: quotes.map((q) => q.id) }, kind: 'CHANGES_REQUESTED' }, orderBy: { createdAt: 'desc' } });
     const reps = await this.prisma.reputation.findMany({ where: { userId: { in: quotes.map((q) => q.providerId) } } });
     const now = new Date();
+    const fileLists = new Map(await Promise.all(versions.map(async (v) => [v.id, await this.files(v.attachmentKeys ?? [])] as const)));
     const items = quotes.flatMap((q) => {
       const v = versions.find((x) => x.quotationId === q.id && x.version === q.currentVersion);
       if (!v) return [];
@@ -117,7 +162,7 @@ export class QuotationsService {
         providerRating: displayRating(reps.find((r) => r.userId === q.providerId)?.ratingCount ?? 0, reps.find((r) => r.userId === q.providerId)?.score ?? 0),
         currency: v.currency, itemMinor: v.itemMinor, shippingMinor: v.shippingMinor, otherMinor: v.otherMinor, feeMinor: v.feeMinor,
         totalMinor: v.totalMinor, buyerCurrency: v.buyerCurrency, buyerTotalMinor: v.buyerTotalMinor, fxRate: v.fxRate?.toFixed(10) ?? null,
-        leadTimeDays: v.leadTimeDays, validUntil: v.validUntil, expired: v.validUntil <= now, note: v.note,
+        leadTimeDays: v.leadTimeDays, validUntil: v.validUntil, expired: v.validUntil <= now, note: v.note, attachments: fileLists.get(v.id) ?? [],
         changeRequest: (() => {
           const a = asks.find((x) => x.quotationId === q.id && x.version === q.currentVersion);
           return a ? { comment: a.comment, createdAt: a.createdAt } : null;

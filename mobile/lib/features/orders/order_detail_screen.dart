@@ -168,11 +168,25 @@ class _OrderDetailScreenState extends ConsumerState<OrderDetailScreen> {
           title: Text('$title · ${'★' * (r['rating'] as int)}'),
           subtitle: (r['comment'] as String?)?.isNotEmpty == true ? Text(r['comment'] as String) : null,
         );
+    final theirs = rv['theirs'] as Map?;
     return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
       const Divider(height: 32),
       if (rv['canReview'] == true) FilledButton.icon(onPressed: _busy ? null : _review, icon: const Icon(Icons.star_outline), label: Text(l.rateOrder)),
       line(l.yourReview, rv['mine'] as Map?),
-      line(l.theirReview, rv['theirs'] as Map?),
+      line(l.theirReview, theirs),
+      if ((theirs?['reply'] as String?)?.isNotEmpty == true) Padding(padding: const EdgeInsets.only(left: 0, bottom: 6), child: Text('${l.reviewTheirReply}: ${theirs!['reply']}', style: Theme.of(context).textTheme.bodySmall)),
+      if (rv['canReply'] == true && theirs != null)
+        OutlinedButton.icon(
+          onPressed: _busy ? null : () async {
+            final text = await _ask(l.reviewReply, l.reviewReplyHint, minLength: 2, maxLength: 1000);
+            if (text == null) return;
+            await _run((dio) => dio.post('/reviews/${theirs['id']}/reply', data: {'reply': text}));
+            ref.invalidate(orderReviewProvider(widget.id));
+            if (mounted) _toast(l.reviewReplySent);
+          },
+          icon: const Icon(Icons.reply_outlined),
+          label: Text(l.reviewReply),
+        ),
       if (rv['mine'] != null && rv['theirs'] == null) Text(l.reviewBlindHint, style: Theme.of(context).textTheme.bodySmall),
     ]);
   }

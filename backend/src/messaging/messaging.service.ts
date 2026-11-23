@@ -74,7 +74,11 @@ export class MessagingService {
   }
 
   async messages(userId: string, threadId: string, limit: number, cursor?: string) {
-    await this.member(userId, threadId);
+    const t = await this.member(userId, threadId);
+    // FR-MSG-04: fetching the conversation is what "delivered" means for the other side's messages.
+    await this.prisma.message.updateMany({ where: { threadId, senderId: { not: userId }, deliveredAt: null }, data: { deliveredAt: new Date() } });
+    const peerId = t.buyerId === userId ? t.providerId : t.buyerId;
+    const peerRead = (await this.prisma.threadRead.findUnique({ where: { threadId_userId: { threadId, userId: peerId } } }))?.lastReadAt ?? null;
     const after = decodeCursor(cursor);
     const rows = await this.prisma.message.findMany({
       where: { threadId },
@@ -83,7 +87,7 @@ export class MessagingService {
       ...(after ? { cursor: { id: after }, skip: 1 } : {}),
     });
     const page = toPage(rows, limit);
-    return { ...page, items: await Promise.all(page.items.map((m) => this.view(m, userId))) };
+    return { ...page, items: await Promise.all(page.items.map((m) => this.view(m, userId, peerRead))) };
   }
 
   async attachmentUpload(userId: string, threadId: string, contentType: string, sizeBytes: number) {
@@ -121,8 +125,12 @@ export class MessagingService {
   }
 
   async markRead(userId: string, threadId: string) {
-    await this.member(userId, threadId);
-    await this.prisma.threadRead.upsert({ where: { threadId_userId: { threadId, userId } }, create: { threadId, userId }, update: { lastReadAt: new Date() } });
+    const t = await this.member(userId, threadId);
+    const now = new Date();
+    await this.prisma.message.updateMany({ where: { threadId, senderId: { not: userId }, deliveredAt: null }, data: { deliveredAt: now } });
+    await this.prisma.threadRead.upsert({ where: { threadId_userId: { threadId, userId } }, create: { threadId, userId }, update: { lastReadAt: now } });
+    // The sender's ticks turn to "read" without them reopening the conversation.
+    this.gateway.emitToUser(t.buyerId === userId ? t.providerId : t.buyerId, 'read', { threadId, at: now.toISOString() });
   }
 
   // FR-MSG-06: a block in either direction stops new threads and new messages between the two people.
@@ -182,7 +190,7 @@ export class MessagingService {
     return t;
   }
 
-  private async view(m: { id: string; threadId: string; senderId: string; body: string; attachmentKey: string | null; attachmentKeys?: string[]; createdAt: Date; flagged?: boolean }, viewerId: string) {
+  private async view(m: { id: string; threadId: string; senderId: string; body: string; attachmentKey: string | null; attachmentKeys?: string[]; createdAt: Date; flagged?: boolean; deliveredAt?: Date | null }, viewerId: string, peerReadAt: Date | null = null) {
     const keys = m.attachmentKeys?.length ? m.attachmentKeys : m.attachmentKey ? [m.attachmentKey] : [];
     const attachments = await Promise.all(keys.map(async (k) => ({ url: await this.storage.presignDownload(k, 3600), kind: k.endsWith('.pdf') ? 'pdf' : 'image' })));
     return {
@@ -190,6 +198,8 @@ export class MessagingService {
       // Only the sender is told, so they can think again; the other person sees nothing different.
       ...(m.senderId === viewerId && m.flagged ? { flagged: true } : {}),
       attachments,
+      // FR-MSG-04: the sender sees SENT, DELIVERED or READ on their own messages.
+      ...(m.senderId === viewerId ? { status: peerReadAt && peerReadAt >= m.createdAt ? 'READ' : m.deliveredAt ? 'DELIVERED' : 'SENT' } : {}),
       attachmentUrl: attachments[0]?.url ?? null, // for older app versions
     };
   }

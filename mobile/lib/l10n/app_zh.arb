@@ -914,5 +914,17 @@
   "stageNote": "做了什么（发票号、已检数量等）",
   "stageEvidenceHint": "添加说明、照片，或两者都加。",
   "licenceRef": "营业执照号码",
-  "licenceRefHelp": "选填，仅平台审核人员可见。"
+  "licenceRefHelp": "选填，仅平台审核人员可见。",
+  "quoteAttach": "添加照片或形式发票",
+  "quoteAttachHint": "最多 5 个文件：JPG、PNG 或 PDF，每个不超过 10 MB。",
+  "quoteFiles": "附件",
+  "quoteFilePdf": "形式发票（PDF）",
+  "quoteFilePhoto": "照片",
+  "reviewReply": "回复",
+  "reviewReplyHint": "您的公开回复",
+  "reviewReplySent": "回复已发布",
+  "reviewTheirReply": "服务商的回复",
+  "msgSent": "已发送",
+  "msgDelivered": "已送达",
+  "msgRead": "已读"
 }

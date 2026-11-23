@@ -419,6 +419,7 @@ model QuotationVersion {
   expiryWarnedAt  DateTime?
   expiredNotifiedAt DateTime?
   note            String?
+  attachmentKeys  String[]  @default([]) // photos and proforma invoice PDFs (FR-QUO-10)
   createdAt       DateTime  @default(now())
 
   @@unique([quotationId, version])
@@ -736,6 +737,7 @@ model Message {
   attachmentKey String? // before several attachments were allowed; new messages use attachmentKeys
   attachmentKeys String[] @default([]) // up to five images or PDFs (FR-MSG-02)
   flagged       Boolean  @default(false) // FR-MSG-07: looks like it shares contact details; delivery is never blocked
+  deliveredAt   DateTime? // first time the other side fetched it (FR-MSG-04)
   createdAt     DateTime @default(now())
 
   @@index([threadId, createdAt])
@@ -869,6 +871,8 @@ model Review {
   // PARTY: the buyer and provider rating each other. LOGISTICS: the buyer rating the logistics partner (FR-LOG-07).
   kind       String   @default("PARTY")
   createdAt  DateTime @default(now())
+  reply      String? // the reviewed provider's one public answer (FR-REV-06)
+  repliedAt  DateTime?
   hiddenAt     DateTime? // removed by an admin for breaking policy (FR-REV-04)
   hiddenReason String?
   hiddenBy     String?

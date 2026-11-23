@@ -933,5 +933,17 @@
   "stageNote": "What was done (invoice number, quantity checked, ...)",
   "stageEvidenceHint": "Add a note, a photo, or both.",
   "licenceRef": "Business licence number",
-  "licenceRefHelp": "Optional. Only our verification team sees it."
+  "licenceRefHelp": "Optional. Only our verification team sees it.",
+  "quoteAttach": "Attach photos or a proforma invoice",
+  "quoteAttachHint": "Up to 5 files: JPG, PNG or PDF, 10 MB each.",
+  "quoteFiles": "Attachments",
+  "quoteFilePdf": "Proforma invoice (PDF)",
+  "quoteFilePhoto": "Photo",
+  "reviewReply": "Reply",
+  "reviewReplyHint": "Your public reply",
+  "reviewReplySent": "Reply posted",
+  "reviewTheirReply": "Reply from the provider",
+  "msgSent": "Sent",
+  "msgDelivered": "Delivered",
+  "msgRead": "Read"
 }

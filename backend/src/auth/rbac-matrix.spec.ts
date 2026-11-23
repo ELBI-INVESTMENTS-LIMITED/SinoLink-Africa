@@ -60,6 +60,8 @@ describe('role-by-endpoint matrix', () => {
       'GET /admin/audit': REVIEW,
       'GET /admin/audit/verify': REVIEW,
       'GET /admin/config': SUPER,
+      'GET /admin/notification-templates': SUPER,
+      'PUT /admin/notification-templates': SUPER,
       'PUT /admin/config/:key': SUPER,
       'GET /admin/kyc/cases': REVIEW,
       'GET /admin/kyc/cases/:id': REVIEW,

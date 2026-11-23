@@ -7,7 +7,8 @@ import { decodeCursor, toPage } from '../common/pagination';
 import { ConfigStore } from '../config/config-store.module';
 import { OutboxService } from '../events/outbox.service';
 import { PrismaService } from '../prisma/prisma.module';
-import { ActivityListQuery, AuditQuery, CreateAdminDto, ALL_ADMIN_ROLES, OrderListQuery, SetStatusDto, UserListQuery } from './admin.dto';
+import { RULES, TemplateOverrides } from '../notifications/event-notifications';
+import { ActivityListQuery, TemplateDto, AuditQuery, CreateAdminDto, ALL_ADMIN_ROLES, OrderListQuery, SetStatusDto, UserListQuery } from './admin.dto';
 
 export interface Actor {
   id: string;
@@ -285,6 +286,38 @@ export class AdminService {
     if (!first) return { ok: true, brokenAt: null };
     const brokenAt = await this.audit.verify(first.seq, 10_000);
     return { ok: brokenAt === null, brokenAt };
+  }
+
+  // FR-NOT-06: every message the platform sends, as it reads now, and whether an administrator has reworded it.
+  async listTemplates() {
+    const overrides = await this.configStore.get<TemplateOverrides>('notifications.templates', {});
+    const out: { type: string; audience: string; locale: string; title: string; body: string; custom: boolean }[] = [];
+    for (const [type, rule] of Object.entries(RULES)) {
+      for (const [audience, copy] of Object.entries(rule.copy)) {
+        for (const locale of ['en', 'zh'] as const) {
+          const custom = (overrides[type] as any)?.[audience]?.[locale] as { title: string; body: string } | undefined;
+          const base = (copy as any)[locale] as { title: string; body: string };
+          out.push({ type, audience, locale, title: custom?.title ?? base.title, body: custom?.body ?? base.body, custom: !!custom });
+        }
+      }
+    }
+    return out;
+  }
+
+  async setTemplate(actor: Actor, dto: TemplateDto) {
+    const rule = RULES[dto.type];
+    if (!rule || !(rule as any).copy[dto.audience]) throw new AppError('NOT_FOUND', 'That message does not exist.', 404);
+    const all = JSON.parse(JSON.stringify(await this.configStore.get<TemplateOverrides>('notifications.templates', {}))) as any;
+    all[dto.type] ??= {};
+    all[dto.type][dto.audience] ??= {};
+    if (dto.reset) {
+      delete all[dto.type][dto.audience][dto.locale];
+    } else {
+      if (!dto.title?.trim() || !dto.body?.trim()) throw new AppError('VALIDATION_FAILED', 'Give the message a title and a body.', 400, [{ field: 'title', issue: 'required' }]);
+      all[dto.type][dto.audience][dto.locale] = { title: dto.title.trim(), body: dto.body.trim() };
+    }
+    await this.setConfig(actor, 'notifications.templates', all);
+    return { ok: true };
   }
 
   listConfig() {

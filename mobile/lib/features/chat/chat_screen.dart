@@ -212,6 +212,15 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
     ref.listen(chatEventsProvider, (_, next) {
       final e = next.valueOrNull;
       if (e == null || e['threadId'] != widget.threadId) return;
+      if (e['read'] == true) {
+        // The other person opened the conversation: everything I sent is now read (FR-MSG-04).
+        setState(() {
+          for (final m in _messages) {
+            if (m['mine'] == true) m['status'] = 'READ';
+          }
+        });
+        return;
+      }
       if (e['typing'] == true) {
         setState(() => _peerTyping = true);
         _typingTimer?.cancel();
@@ -366,6 +375,15 @@ class _BubbleState extends State<_Bubble> {
                   : ClipRRect(borderRadius: BorderRadius.circular(8), child: Image.network(f['url'] as String, width: 200, fit: BoxFit.cover)),
             ),
           if (body.isNotEmpty) Padding(padding: EdgeInsets.only(top: url != null || files.isNotEmpty ? 6 : 0), child: Text(body, style: TextStyle(fontSize: 15, height: 1.4, color: mine ? Colors.white : AppColors.text))),
+          if (mine && m['status'] != null)
+            Padding(
+              padding: const EdgeInsets.only(top: 4),
+              child: Row(mainAxisSize: MainAxisSize.min, mainAxisAlignment: MainAxisAlignment.end, children: [
+                Icon(m['status'] == 'SENT' ? Icons.check : Icons.done_all, size: 14, color: m['status'] == 'READ' ? const Color(0xFF9FE8FF) : Colors.white70),
+                const SizedBox(width: 4),
+                Text(m['status'] == 'READ' ? l.msgRead : m['status'] == 'DELIVERED' ? l.msgDelivered : l.msgSent, style: const TextStyle(fontSize: 11, color: Colors.white70)),
+              ]),
+            ),
           if (mine && m['flagged'] == true)
             Padding(
               padding: const EdgeInsets.only(top: 6),

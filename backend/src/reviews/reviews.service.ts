@@ -119,14 +119,16 @@ export class ReviewsService implements OnModuleInit {
     const reviews = all.filter((r) => (r.kind ?? 'PARTY') === 'PARTY');
     const mine = reviews.find((r) => r.reviewerId === userId) ?? null;
     const theirs = mine ? reviews.find((r) => r.reviewerId !== userId) ?? null : null;
-    const pick = (r: typeof mine) => (r ? { rating: r.rating, comment: r.comment, createdAt: r.createdAt } : null);
+    const pick = (r: typeof mine) => (r ? { id: r.id, rating: r.rating, comment: r.comment, reply: r.reply, createdAt: r.createdAt } : null);
     const canReview = order.status === 'COMPLETED' && !mine && !!order.completedAt && withinReviewWindow(order.completedAt, new Date());
     // The carrier rating (FR-LOG-07): offered to the buyer while the window is open, once, if a logistics partner was used.
     const open = order.status === 'COMPLETED' && !!order.completedAt && withinReviewWindow(order.completedAt, new Date());
     const myCarrier = all.find((r) => r.kind === 'LOGISTICS' && r.reviewerId === userId) ?? null;
     const usedCarrier = order.buyerId === userId ? !!(await this.partnerOf(orderId)) : false;
     const logistics = { used: usedCarrier, mine: myCarrier ? { rating: myCarrier.rating } : null, canRate: usedCarrier && open && !myCarrier };
-    return { mine: pick(mine), theirs: pick(theirs), canReview, logistics };
+    // The reviewed provider can answer the other side's review once, if it has not been removed.
+    const canReply = !!theirs && !theirs.hiddenAt && !theirs.reply && theirs.revieweeId === userId && order.providerId === userId;
+    return { mine: pick(mine), theirs: theirs?.hiddenAt ? null : pick(theirs), canReview, canReply, logistics };
   }
 
   // FR-REV-04: an administrator removes a review that breaks policy, and says why. The rating no longer counts toward the
@@ -142,6 +144,18 @@ export class ReviewsService implements OnModuleInit {
       await this.audit.record({ actorId: adminId, actorRole: adminRole, action: 'REVIEW_REMOVED', entityType: 'Review', entityId: reviewId, after: { reason: reason.trim(), rating: r.rating } }, tx);
       return { id: reviewId, removed: true };
     });
+  }
+
+  // FR-REV-06: the person who was reviewed may answer once, in public. The reply can be removed with the review.
+  async reply(userId: string, reviewId: string, text: string) {
+    const body = text.trim();
+    if (body.length < 2 || body.length > 1000) throw new AppError('VALIDATION_FAILED', 'Write a reply of up to 1000 characters.', 400, [{ field: 'reply', issue: 'length' }]);
+    const r = await this.prisma.review.findUnique({ where: { id: reviewId } });
+    if (!r || r.revieweeId !== userId || r.hiddenAt) throw new AppError('NOT_FOUND', 'Review not found.', 404);
+    const done = await this.prisma.review.updateMany({ where: { id: reviewId, reply: null }, data: { reply: body, repliedAt: new Date() } });
+    if (done.count !== 1) throw new AppError('ALREADY_REPLIED', 'You have already replied to this review.', 409);
+    await this.outbox.enqueue('review.replied', { reviewId, orderId: r.orderId, reviewerId: r.reviewerId, revieweeId: userId });
+    return { id: reviewId, reply: body };
   }
 
   // For the admin list: recent reviews, newest first, with who wrote and received them.
@@ -177,7 +191,7 @@ export class ReviewsService implements OnModuleInit {
     return {
       ...page,
       summary: displayRating(rep?.ratingCount ?? 0, rep?.score ?? 0),
-      items: page.items.map((r) => ({ id: r.id, rating: r.rating, comment: r.comment, createdAt: r.createdAt, reviewer: names.find((n) => n.userId === r.reviewerId)?.displayName ?? null })),
+      items: page.items.map((r) => ({ id: r.id, rating: r.rating, comment: r.comment, reply: r.reply, repliedAt: r.repliedAt, createdAt: r.createdAt, reviewer: names.find((n) => n.userId === r.reviewerId)?.displayName ?? null })),
     };
   }
 }

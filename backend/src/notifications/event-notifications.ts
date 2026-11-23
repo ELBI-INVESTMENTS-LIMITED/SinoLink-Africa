@@ -98,6 +98,10 @@ export const RULES: Record<string, Rule> = {
       PROVIDER: same('Order cancelled', 'This order was cancelled.', '订单已取消', '该订单已取消。'),
     },
   },
+  'review.replied': {
+    category: 'ORDERS', recipients: (p) => [{ userId: p.reviewerId, audience: 'BUYER' }],
+    copy: { BUYER: same('A reply to your review', 'The provider answered your review.', '您的评价有了回复', '服务商回复了您的评价。') },
+  },
   'order.purchased': {
     category: 'ORDERS', recipients: buyer,
     copy: { BUYER: same('Your goods were purchased', 'The provider bought your goods. They will be inspected before shipping.', '货物已采购', '服务商已采购您的货物，发货前将进行检验。') },
@@ -214,10 +218,16 @@ export function recipientsFor(type: string, payload: unknown): Recipient[] {
   return rule.recipients(payload).filter((r) => !!r.userId && !seen.has(r.userId) && !!seen.add(r.userId));
 }
 
-export function renderEvent(type: string, audience: Audience, locale: Locale): { category: Category; title: string; body: string } | null {
+// An administrator can reword any message (FR-NOT-06). Overrides are kept in the config store as
+// { [eventType]: { [audience]: { [locale]: { title, body } } } } and win over the wording in code.
+export type TemplateOverrides = Record<string, Partial<Record<Audience, Partial<Record<Locale, { title: string; body: string }>>>>>;
+
+export function renderEvent(type: string, audience: Audience, locale: Locale, overrides: TemplateOverrides = {}): { category: Category; title: string; body: string } | null {
   const rule = RULES[type];
   const copy = rule?.copy[audience];
-  return rule && copy ? { category: rule.category, ...copy[locale] } : null;
+  if (!rule || !copy) return null;
+  const custom = overrides[type]?.[audience]?.[locale];
+  return { category: rule.category, ...copy[locale], ...(custom?.title && custom?.body ? custom : {}) };
 }
 
 // Default channels per category (FR-NOT preferences). The in-app centre is always on and is not a channel here.
