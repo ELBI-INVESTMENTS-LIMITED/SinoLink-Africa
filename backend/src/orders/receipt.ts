@@ -18,6 +18,7 @@ export interface ReceiptInput {
     totalMinor: bigint; buyerCurrency: string; fxRate: string | null; buyerTotalMinor: bigint;
   };
   exponents: Record<string, number>;
+  reference?: string | null;
 }
 
 export interface ReceiptLine {
@@ -41,14 +42,15 @@ const fmt = (minor: bigint, cur: string, exps: Record<string, number>) => {
   const [whole, frac] = minorToDecimal(minor, exps[cur] ?? 2).split('.');
   return `${cur} ${whole.replace(/\B(?=(\d{3})+(?!\d))/g, ',')}${frac !== undefined ? `.${frac}` : ''}`;
 };
-const ref = (id: string) => id.slice(0, 8).toUpperCase();
+// The order's SLA-YYYYMM-NNNNNN reference when it has one, else the short code older orders were known by.
+const ref = (i: { orderId: string; reference?: string | null }) => i.reference ?? i.orderId.slice(0, 8).toUpperCase();
 
 export function buildReceipt(role: 'BUYER' | 'PROVIDER', i: ReceiptInput): ReceiptModel {
   const q = i.quote;
   const f = (m: bigint) => fmt(m, q.currency, i.exponents);
   const refunded = i.status === 'REFUNDED' || i.status === 'CANCELLED';
   const meta: ReceiptLine[] = [
-    { label: 'Order', value: ref(i.orderId) },
+    { label: 'Order', value: ref(i) },
     { label: 'Date paid', value: i.paidAt.toISOString().slice(0, 10) },
     { label: 'Item', value: i.quantity ? `${i.title} (x${i.quantity})` : i.title },
     { label: role === 'BUYER' ? 'Sold by' : 'Bought by', value: (role === 'BUYER' ? i.providerName : i.buyerName) ?? 'Account holder' },
@@ -68,7 +70,7 @@ export function buildReceipt(role: 'BUYER' | 'PROVIDER', i: ReceiptInput): Recei
       lines.push({ label: 'Total charged', value: fmt(q.buyerTotalMinor, q.buyerCurrency, i.exponents), strong: true });
     }
     return {
-      kind: 'RECEIPT', number: `R-${ref(i.orderId)}`, heading: 'Payment receipt',
+      kind: 'RECEIPT', number: `R-${ref(i)}`, heading: 'Payment receipt',
       banner: refunded ? 'This order was refunded. The amount below was returned to the buyer.' : null,
       meta, lines,
       footer: 'Your payment is held in escrow and released to the provider once you confirm delivery. Keep this receipt for your records.',
@@ -78,7 +80,7 @@ export function buildReceipt(role: 'BUYER' | 'PROVIDER', i: ReceiptInput): Recei
   // The provider sees what they quoted and what the platform keeps, in the currency they quoted in.
   const net = q.itemMinor + q.shippingMinor + q.otherMinor;
   return {
-    kind: 'STATEMENT', number: `S-${ref(i.orderId)}`, heading: 'Sale statement',
+    kind: 'STATEMENT', number: `S-${ref(i)}`, heading: 'Sale statement',
     banner: refunded ? 'This order was refunded. No payout is due.' : null,
     meta,
     lines: [

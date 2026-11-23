@@ -48,8 +48,28 @@ final providerReviewsProvider = FutureProvider.autoDispose.family<Json, String>(
   return Map<String, dynamic>.from(r.data as Map);
 });
 
+/// What the provider narrowed the inbox to (FR-REQ-09). Empty means everything routed to them.
+class InboxFilters {
+  const InboxFilters({this.categoryId, this.destination, this.minQuantity, this.maxAgeDays});
+  final String? categoryId;
+  final String? destination;
+  final int? minQuantity;
+  final int? maxAgeDays;
+  bool get isEmpty => categoryId == null && destination == null && minQuantity == null && maxAgeDays == null;
+  int get count => [categoryId, destination, minQuantity, maxAgeDays].where((e) => e != null).length;
+  Map<String, dynamic> toQuery() => {
+        if (categoryId != null) 'categoryId': categoryId,
+        if (destination != null) 'destination': destination,
+        if (minQuantity != null) 'minQuantity': minQuantity,
+        if (maxAgeDays != null) 'maxAgeDays': maxAgeDays,
+      };
+}
+
+final inboxFiltersProvider = StateProvider<InboxFilters>((ref) => const InboxFilters());
+
 final inboxProvider = FutureProvider.autoDispose<List<Json>>((ref) async {
-  final r = await ref.watch(dioProvider).get('/inbox', queryParameters: {'limit': 50});
+  final filters = ref.watch(inboxFiltersProvider);
+  final r = await ref.watch(dioProvider).get('/inbox', queryParameters: {'limit': 50, ...filters.toQuery()});
   return [for (final i in r.data['items'] as List) Map<String, dynamic>.from(i as Map)];
 });
 

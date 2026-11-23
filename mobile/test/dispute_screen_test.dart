@@ -85,6 +85,37 @@ void main() {
     expect(sent.data, {'body': 'Tracking shows it was delivered intact.'});
   });
 
+  testWidgets('a dispute under review still takes responses and says so', (tester) async {
+    _phone(tester);
+    await tester.pumpWidget(_app(_dispute(status: 'UNDER_REVIEW'), Dio()));
+    await tester.pumpAndSettle();
+    expect(find.text('Our team is reviewing this dispute.'), findsOneWidget);
+    expect(find.widgetWithText(FilledButton, 'Send response'), findsOneWidget);
+  });
+
+  testWidgets('when the team asks for information, the question is shown above the form', (tester) async {
+    _phone(tester);
+    await tester.pumpWidget(_app({..._dispute(status: 'AWAITING_INFO'), 'infoRequest': 'Please send the courier receipt'}, Dio()));
+    await tester.pumpAndSettle();
+    expect(find.text('Our team needs more information: Please send the courier receipt'), findsOneWidget);
+    expect(find.widgetWithText(FilledButton, 'Send response'), findsOneWidget);
+  });
+
+  testWidgets('a split decision says how the money was divided', (tester) async {
+    _phone(tester);
+    await tester.pumpWidget(_app({..._dispute(status: 'RESOLVED', outcome: 'SPLIT'), 'buyerPercent': 40}, Dio()));
+    await tester.pumpAndSettle();
+    expect(find.text('Decision: the payment was split. 40% went back to the buyer and 60% to the provider.'), findsOneWidget);
+    expect(find.widgetWithText(FilledButton, 'Send response'), findsNothing);
+  });
+
+  testWidgets('a closed dispute takes no more responses', (tester) async {
+    _phone(tester);
+    await tester.pumpWidget(_app(_dispute(status: 'CLOSED', outcome: 'RELEASE'), Dio()));
+    await tester.pumpAndSettle();
+    expect(find.widgetWithText(FilledButton, 'Send response'), findsNothing);
+  });
+
   testWidgets('a resolved dispute shows the decision and no form', (tester) async {
     _phone(tester);
     await tester.pumpWidget(_app(_dispute(status: 'RESOLVED', outcome: 'REFUND'), Dio()));

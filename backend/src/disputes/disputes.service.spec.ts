@@ -55,7 +55,7 @@ function setup(o: { order?: any; dispute?: any; rr?: any; claim?: number } = {})
     write: jest.fn<Fn>().mockResolvedValue(undefined),
   };
   const scanner: any = { scan: jest.fn<Fn>().mockResolvedValue('CLEAN') };
-  return { svc: new DisputesService(prisma, escrow, payments, audit, outbox, storage, scanner), prisma, ledger, payments, outbox, storage, audit };
+  return { svc: new DisputesService(prisma, escrow, payments, audit, outbox, storage, scanner, { get: jest.fn<Fn>().mockImplementation(async (_k: string, d: any) => d) } as any), prisma, ledger, payments, outbox, storage, audit };
 }
 
 describe('DisputesService.open', () => {
@@ -156,6 +156,59 @@ describe('DisputesService dual control', () => {
     const s = setup({ order: disputed, rr: rr(), claim: 0 });
     await expect(s.svc.approve('finance1', 'ADMIN_FINANCE', 'rr1')).rejects.toMatchObject({ code: 'ALREADY_EXECUTED' });
     expect(s.ledger).toHaveLength(0);
+  });
+});
+
+describe('split, statuses and targets (FR-DSP-02, 04, 06)', () => {
+  const disputed = order({ status: 'DISPUTED', escrowFrozen: true });
+  const rr = (by = 'support1') => ({ id: 'rr1', disputeId: 'd1', orderId: 'o1', outcome: 'RELEASE', requestedBy: by, executedAt: null });
+  it('a split needs a buyer share between 1 and 99', async () => {
+    await expect(setup().svc.decide('s', 'ADMIN_SUPPORT', 'd1', 'SPLIT', 'meet in the middle')).rejects.toMatchObject({ code: 'VALIDATION_FAILED' });
+    await expect(setup().svc.decide('s', 'ADMIN_SUPPORT', 'd1', 'SPLIT', 'meet in the middle', 100)).rejects.toMatchObject({ code: 'VALIDATION_FAILED' });
+  });
+  it('proposing moves the dispute to Under review, records the first response and keeps the share', async () => {
+    const s = setup({ order: disputed });
+    await s.svc.decide('support1', 'ADMIN_SUPPORT', 'd1', 'SPLIT', 'meet in the middle', 40);
+    expect(s.prisma.dispute.update).toHaveBeenCalledWith({ where: { id: 'd1' }, data: expect.objectContaining({ status: 'UNDER_REVIEW', outcome: 'SPLIT', buyerBps: 4000, firstResponseAt: expect.any(Date) }) });
+    expect(s.prisma.releaseRequest.create).toHaveBeenCalledWith({ data: expect.objectContaining({ outcome: 'SPLIT', buyerBps: 4000 }) });
+  });
+  it('approving a 50/50 split pays the provider half (less its share of the fee) and returns half to the buyer', async () => {
+    const s = setup({ order: disputed, rr: { ...rr(), outcome: 'SPLIT', buyerBps: 5000 } });
+    expect(await s.svc.approve('finance1', 'ADMIN_FINANCE', 'rr1')).toEqual({ status: 'COMPLETED', outcome: 'SPLIT' });
+    expect(s.ledger.find((l) => l.account === 'PROVIDER_PAYABLE').amountMinor).toBe(5_000n);
+    expect(s.ledger.find((l) => l.account === 'PLATFORM_REVENUE').amountMinor).toBe(150n);
+    expect(s.payments.payBack).toHaveBeenCalledWith('g1', 5_150n);
+    const debits = s.ledger.filter((l) => l.side === 'DEBIT').reduce((a, l) => a + l.amountMinor, 0n);
+    const credits = s.ledger.filter((l) => l.side === 'CREDIT').reduce((a, l) => a + l.amountMinor, 0n);
+    expect(debits).toBe(credits);
+    expect(debits).toBe(10_300n);
+  });
+  it('asking for information puts the dispute on hold, and an answer brings it back', async () => {
+    const s = setup();
+    s.prisma.dispute.findUnique.mockResolvedValue({ id: 'd1', orderId: 'o1', status: 'UNDER_REVIEW', firstResponseAt: null, order: { buyerId: 'b1', providerId: 'p1' } });
+    await s.svc.requestInfo('support1', 'ADMIN_SUPPORT', 'd1', 'Please send the courier receipt');
+    expect(s.prisma.dispute.update).toHaveBeenCalledWith({ where: { id: 'd1' }, data: expect.objectContaining({ status: 'AWAITING_INFO', infoRequest: 'Please send the courier receipt' }) });
+    expect(s.outbox.enqueue).toHaveBeenCalledWith('dispute.info_requested', expect.anything(), expect.anything());
+    const s2 = setup({ dispute: { id: 'd1', orderId: 'o1', status: 'AWAITING_INFO', order: order() } });
+    await s2.svc.respond('b1', 'd1', 'Here it is');
+    expect(s2.prisma.dispute.update).toHaveBeenCalledWith({ where: { id: 'd1' }, data: { status: 'UNDER_REVIEW', infoRequest: null } });
+  });
+  it('a resolved dispute cannot be given to the parties again, and only a resolved one can be closed', async () => {
+    await expect(setup({ dispute: { id: 'd1', orderId: 'o1', status: 'CLOSED', order: order() } }).svc.respond('b1', 'd1', 'late')).rejects.toMatchObject({ code: 'DISPUTE_CLOSED' });
+    const s = setup();
+    s.prisma.dispute.updateMany = jest.fn<Fn>().mockResolvedValue({ count: 0 });
+    await expect(s.svc.close('a', 'ADMIN_SUPPORT', 'd1')).rejects.toMatchObject({ code: 'DISPUTE_NOT_RESOLVED' });
+  });
+  it('flags a breach when nobody answered in time, and not when an admin did', async () => {
+    const s = setup();
+    const old = new Date(Date.now() - 30 * 3_600_000);
+    s.prisma.dispute.findMany = jest.fn<Fn>().mockResolvedValue([
+      { id: 'a', status: 'OPEN', createdAt: old, firstResponseAt: null, resolvedAt: null },
+      { id: 'b', status: 'UNDER_REVIEW', createdAt: old, firstResponseAt: new Date(old.getTime() + 3_600_000), resolvedAt: null },
+    ]);
+    const page = await s.svc.list('OPEN', 20);
+    expect(page.items.map((d: any) => d.firstResponseBreached)).toEqual([true, false]);
+    expect(page.items.map((d: any) => d.resolutionBreached)).toEqual([false, false]);
   });
 });
 

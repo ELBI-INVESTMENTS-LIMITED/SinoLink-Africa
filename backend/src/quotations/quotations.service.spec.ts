@@ -31,6 +31,7 @@ function setup(o: { request?: any; existing?: any; fx?: any; quotation?: any; ve
     profile: { findMany: jest.fn<Fn>().mockResolvedValue([{ userId: 'p1', displayName: 'Shenzhen Solar', countryCode: 'CN' }]) },
     reputation: { findMany: jest.fn<Fn>().mockResolvedValue([]) },
     order: { create: jest.fn<Fn>().mockResolvedValue({ id: 'o1' }) },
+    $queryRaw: jest.fn<Fn>().mockResolvedValue([{ n: 42n }]),
     $transaction: (fn: (t: unknown) => unknown) => fn(prisma),
   };
   const audit: any = { record: jest.fn<Fn>() };
@@ -85,6 +86,7 @@ describe('QuotationsService.accept', () => {
     expect(prisma.order.create.mock.calls[0][0].data).toMatchObject({ quotationVersion: 2, totalMinor: 1000n, providerId: 'p1' });
     expect(prisma.quotation.updateMany.mock.calls[0][0].data).toEqual({ status: 'REJECTED' });
     expect(outbox.enqueue).toHaveBeenCalledWith('order.created', expect.anything(), expect.anything());
+    expect(prisma.order.create.mock.calls[0][0].data.reference).toMatch(/^SLA-\d{6}-000042$/);
   });
   it('refuses when the provider revised after the buyer looked', async () => {
     await expect(setup({ quotation: quote }).svc.accept('b1', 'q1', 1)).rejects.toMatchObject({ code: 'QUOTATION_CHANGED' });

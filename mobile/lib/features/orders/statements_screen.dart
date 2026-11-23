@@ -66,7 +66,7 @@ class _StatementsScreenState extends ConsumerState<StatementsScreen> {
                   ]),
                   const SizedBox(height: 6),
                   Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                    Expanded(child: Text('#${(o['id'] as String).substring(0, 8).toUpperCase()} · ${(o['createdAt'] as String).substring(0, 10)}', style: monoStyle(size: 13, color: AppColors.muted))),
+                    Expanded(child: Text('#${(o['reference'] as String?) ?? (o['id'] as String).substring(0, 8).toUpperCase()} · ${(o['createdAt'] as String).substring(0, 10)}', style: monoStyle(size: 13, color: AppColors.muted))),
                     const SizedBox(width: 12),
                     Text(formatMinor('${o['buyerTotalMinor']}', o['buyerCurrency'] as String, exponentFor(currencies, o['buyerCurrency'] as String)), style: monoStyle(size: 13)),
                   ]),

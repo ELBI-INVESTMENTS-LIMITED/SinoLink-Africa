@@ -1,5 +1,6 @@
 import { Body, Controller, Delete, Get, HttpCode, Param, Post, Put, Query, Req, UseGuards } from '@nestjs/common';
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
+import { Type } from 'class-transformer';
 import { ArrayMaxSize, IsArray, IsIn, IsInt, IsNotEmpty, IsOptional, IsString, IsUUID, Length, Matches, Max, Min } from 'class-validator';
 import { JwtGuard, Roles } from '../auth/jwt.guard';
 import { KycApprovedGuard } from '../kyc/kyc-approved.guard';
@@ -126,6 +127,15 @@ class QuotationDto {
   @IsOptional() @IsString() @Length(0, 1000) note?: string;
 }
 
+// FR-REQ-09: the provider's inbox can be narrowed by category, destination, quantity and age.
+class InboxQuery extends PageQuery {
+  @IsOptional() @IsString() categoryId?: string;
+  @IsOptional() @IsString() @Length(2, 2) destination?: string;
+  @IsOptional() @Type(() => Number) @IsInt() @Min(0) minQuantity?: number;
+  @IsOptional() @Type(() => Number) @IsInt() @Min(0) maxQuantity?: number;
+  @IsOptional() @Type(() => Number) @IsInt() @Min(1) @Max(365) maxAgeDays?: number;
+}
+
 // Provider side: the inbox and quotation submission. Submission needs an approved KYC case (BRL-02).
 @ApiTags('inbox')
 @ApiBearerAuth()
@@ -136,8 +146,8 @@ export class InboxController {
   constructor(private requests: RequestsService, private quotations: QuotationsService) {}
 
   @Get()
-  list(@Req() req: any, @Query() q: PageQuery) {
-    return this.requests.inbox(req.user.sub, q.limit ?? 20, q.cursor);
+  list(@Req() req: any, @Query() q: InboxQuery) {
+    return this.requests.inbox(req.user.sub, q.limit ?? 20, q.cursor, { categoryId: q.categoryId, destination: q.destination, minQuantity: q.minQuantity, maxQuantity: q.maxQuantity, maxAgeDays: q.maxAgeDays });
   }
 
   @Get(':requestId')

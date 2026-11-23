@@ -29,8 +29,31 @@ function setup(o: { order?: any; reviews?: any[]; dupe?: boolean; rep?: any; pro
   };
   const outbox: any = { enqueue: jest.fn<Fn>() };
   const bus: any = { on: jest.fn() };
-  return { svc: new ReviewsService(prisma, outbox, bus), prisma, outbox, bus };
+  const audit: any = { record: jest.fn<Fn>() };
+  return { svc: new ReviewsService(prisma, outbox, bus, audit), prisma, outbox, bus, audit };
 }
+
+describe('ReviewsService.hide (FR-REV-04)', () => {
+  it('removes the review, takes its stars out of the score and writes the reason to the audit log', async () => {
+    const s = setup({ rep: { ratingCount: 3, ratingSum: 9 } });
+    s.prisma.review.updateMany = jest.fn<Fn>().mockResolvedValue({ count: 1 });
+    s.prisma.review.findUniqueOrThrow = jest.fn<Fn>().mockResolvedValue({ id: 'r1', rating: 1, revieweeId: 'p1' });
+    expect(await s.svc.hide('adm', 'ADMIN_SUPPORT', 'r1', ' Abusive language ')).toEqual({ id: 'r1', removed: true });
+    expect(s.prisma.review.updateMany).toHaveBeenCalledWith({ where: { id: 'r1', hiddenAt: null }, data: expect.objectContaining({ hiddenReason: 'Abusive language', hiddenBy: 'adm' }) });
+    expect(s.prisma.$executeRaw).toHaveBeenCalled();
+    expect(s.audit.record).toHaveBeenCalledWith(expect.objectContaining({ action: 'REVIEW_REMOVED', entityId: 'r1' }), expect.anything());
+  });
+  it('refuses a review that is already removed or does not exist', async () => {
+    const s = setup();
+    s.prisma.review.updateMany = jest.fn<Fn>().mockResolvedValue({ count: 0 });
+    await expect(s.svc.hide('adm', 'ADMIN_SUPPORT', 'nope', 'Spam and ads')).rejects.toMatchObject({ code: 'NOT_FOUND' });
+  });
+  it('public reviews leave out removed ones', async () => {
+    const s = setup();
+    await s.svc.forProvider('p1', 20);
+    expect(s.prisma.review.findMany).toHaveBeenCalledWith(expect.objectContaining({ where: expect.objectContaining({ hiddenAt: null }) }));
+  });
+});
 
 describe('ReviewsService.create', () => {
   it('buyer reviews provider: stores the review, updates reputation, tells the provider', async () => {

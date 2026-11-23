@@ -3,13 +3,14 @@ import { Prisma } from '@prisma/client';
 import { AppError } from '../common/app-error';
 import { decodeCursor, toPage } from '../common/pagination';
 import { DomainEvent, EventBus } from '../events/event-bus';
+import { AuditService } from '../audit/audit.service';
 import { OutboxService } from '../events/outbox.service';
 import { PrismaService } from '../prisma/prisma.module';
 import { displayRating, isValidRating, scoreX100, withinReviewWindow } from './reputation';
 
 @Injectable()
 export class ReviewsService implements OnModuleInit {
-  constructor(private prisma: PrismaService, private outbox: OutboxService, private bus: EventBus) {}
+  constructor(private prisma: PrismaService, private outbox: OutboxService, private bus: EventBus, private audit: AuditService) {}
 
   onModuleInit() {
     // Recounting (not incrementing) makes this safe when the relay delivers an event twice.
@@ -128,13 +129,44 @@ export class ReviewsService implements OnModuleInit {
     return { mine: pick(mine), theirs: pick(theirs), canReview, logistics };
   }
 
+  // FR-REV-04: an administrator removes a review that breaks policy, and says why. The rating no longer counts toward the
+  // person's score, and the review stays in the database for the record.
+  async hide(adminId: string, adminRole: string, reviewId: string, reason: string) {
+    return this.prisma.$transaction(async (tx) => {
+      const claimed = await tx.review.updateMany({ where: { id: reviewId, hiddenAt: null }, data: { hiddenAt: new Date(), hiddenReason: reason.trim(), hiddenBy: adminId } });
+      if (claimed.count !== 1) throw new AppError('NOT_FOUND', 'Review not found, or already removed.', 404);
+      const r = await tx.review.findUniqueOrThrow({ where: { id: reviewId } });
+      await tx.$executeRaw`UPDATE "Reputation" SET "ratingCount" = GREATEST("ratingCount" - 1, 0), "ratingSum" = GREATEST("ratingSum" - ${r.rating}, 0), "updatedAt" = now() WHERE "userId" = ${r.revieweeId}`;
+      const rep = await tx.reputation.findUnique({ where: { userId: r.revieweeId } });
+      if (rep) await tx.reputation.update({ where: { userId: r.revieweeId }, data: { score: scoreX100(rep.ratingCount, rep.ratingSum) } });
+      await this.audit.record({ actorId: adminId, actorRole: adminRole, action: 'REVIEW_REMOVED', entityType: 'Review', entityId: reviewId, after: { reason: reason.trim(), rating: r.rating } }, tx);
+      return { id: reviewId, removed: true };
+    });
+  }
+
+  // For the admin list: recent reviews, newest first, with who wrote and received them.
+  async adminList(limit: number, cursor?: string, hidden = false) {
+    const after = decodeCursor(cursor);
+    const rows = await this.prisma.review.findMany({
+      where: { hiddenAt: hidden ? { not: null } : null },
+      orderBy: { id: 'desc' },
+      take: limit + 1,
+      ...(after ? { cursor: { id: after }, skip: 1 } : {}),
+    });
+    const page = toPage(rows, limit);
+    const ids = [...new Set(page.items.flatMap((r) => [r.reviewerId, r.revieweeId]))];
+    const names = await this.prisma.profile.findMany({ where: { userId: { in: ids } }, select: { userId: true, displayName: true } });
+    const name = (id: string) => names.find((n) => n.userId === id)?.displayName ?? id.slice(0, 8);
+    return { ...page, items: page.items.map((r) => ({ id: r.id, orderId: r.orderId, rating: r.rating, comment: r.comment, kind: r.kind, reviewer: name(r.reviewerId), reviewee: name(r.revieweeId), createdAt: r.createdAt, hiddenAt: r.hiddenAt, hiddenReason: r.hiddenReason })) };
+  }
+
   async forProvider(providerId: string, limit: number, cursor?: string) {
     // Reviews are public for providers only; what a provider wrote about a buyer stays between the parties.
     const who = await this.prisma.user.findFirst({ where: { id: providerId, status: 'ACTIVE', role: { in: ['AGENT', 'SUPPLIER', 'LOGISTICS'] } }, select: { id: true } });
     if (!who) throw new AppError('NOT_FOUND', 'Provider not found.', 404);
     const after = decodeCursor(cursor);
     const rows = await this.prisma.review.findMany({
-      where: { revieweeId: providerId, reviewerId: { not: providerId } },
+      where: { revieweeId: providerId, reviewerId: { not: providerId }, hiddenAt: null },
       orderBy: { id: 'desc' },
       take: limit + 1,
       ...(after ? { cursor: { id: after }, skip: 1 } : {}),

@@ -5,12 +5,16 @@ import { useAuth } from '../lib/auth'
 import { useMoney } from '../lib/money'
 import { Chip, Hero, Icon, PageHead, Stat } from '../components/ui'
 
-interface Row { id: string; orderId: string; reason: string; status: string; outcome: string | null; createdAt: string }
+interface Row {
+  id: string; orderId: string; reason: string; status: string; outcome: string | null; createdAt: string
+  firstResponseDue?: string; resolutionDue?: string; firstResponseBreached?: boolean; resolutionBreached?: boolean; buyerBps?: number | null; infoRequest?: string | null
+}
+const LIVE = ['OPEN', 'UNDER_REVIEW', 'AWAITING_INFO']
 interface Detail extends Row {
   requestTitle: string | null; decisionNote: string | null; priorStatus: string
   order: { id: string; status: string; buyerCurrency: string; buyerTotalMinor: string; releasedMinor: string; escrowFrozen: boolean }
   evidence: { id: string; kind: string; carrier: string | null; trackingNumber: string | null; note: string | null; createdAt: string }[]
-  approval: { id: string; outcome: string; executedAt: string | null } | null
+  approval: { id: string; outcome: string; buyerBps?: number | null; executedAt: string | null } | null
 }
 
 interface ThreadMessage { id: string; from: 'BUYER' | 'PROVIDER'; body: string; flagged: boolean; createdAt: string; attachmentUrls: string[] }
@@ -23,12 +27,19 @@ function Panel({ id }: { id: string }) {
   const money = useMoney()
   const { data, error } = useQuery({ queryKey: ['dispute', id], queryFn: () => api<Detail>(`/admin/disputes/${id}`) })
   const [note, setNote] = useState('')
-  const [choice, setChoice] = useState<'RELEASE' | 'REFUND'>('REFUND')
+  const [choice, setChoice] = useState<'RELEASE' | 'REFUND' | 'SPLIT'>('REFUND')
+  const [percent, setPercent] = useState(50)
+  const [ask, setAsk] = useState('')
   const refresh = () => { qc.invalidateQueries({ queryKey: ['dispute', id] }); qc.invalidateQueries({ queryKey: ['disputes'] }) }
   const decide = useMutation({
-    mutationFn: (outcome: string) => api(`/admin/disputes/${id}/decision`, { method: 'POST', body: JSON.stringify({ outcome, note }) }),
+    mutationFn: (outcome: string) => api(`/admin/disputes/${id}/decision`, { method: 'POST', body: JSON.stringify({ outcome, note, ...(outcome === 'SPLIT' ? { buyerPercent: percent } : {}) }) }),
     onSuccess: () => { setNote(''); refresh() },
   })
+  const requestInfo = useMutation({
+    mutationFn: () => api(`/admin/disputes/${id}/request-info`, { method: 'POST', body: JSON.stringify({ note: ask }) }),
+    onSuccess: () => { setAsk(''); refresh() },
+  })
+  const close = useMutation({ mutationFn: () => api(`/admin/disputes/${id}/close`, { method: 'POST' }), onSuccess: refresh })
   const approve = useMutation({
     mutationFn: (rrId: string) => api(`/admin/release-requests/${rrId}/approve`, { method: 'POST' }),
     onSuccess: refresh,
@@ -42,7 +53,7 @@ function Panel({ id }: { id: string }) {
   })
   const canPropose = role === 'ADMIN_SUPER' || role === 'ADMIN_SUPPORT'
   const canApprove = role === 'ADMIN_SUPER' || role === 'ADMIN_FINANCE'
-  const open = data?.status === 'OPEN'
+  const open = !!data && LIVE.includes(data.status)
 
   return (
     <aside className="detail" aria-label="Dispute">
@@ -66,6 +77,12 @@ function Panel({ id }: { id: string }) {
               </div>
             </div>
             <p style={{ marginBottom: 0 }}><strong>Reason:</strong> {data.reason}</p>
+            {data.infoRequest && <p><strong>Waiting for:</strong> {data.infoRequest}</p>}
+            {data.firstResponseDue && (
+              <p className="muted" style={{ marginBottom: 0 }}>
+                First response due {data.firstResponseDue.slice(0, 16).replace('T', ' ')} {data.firstResponseBreached && <Chip tone="red">late</Chip>} · Resolution due {data.resolutionDue?.slice(0, 16).replace('T', ' ')} {data.resolutionBreached && <Chip tone="red">late</Chip>}
+              </p>
+            )}
           </section>
 
           <section className="card">
@@ -130,28 +147,53 @@ function Panel({ id }: { id: string }) {
                   <span className="tile green" style={{ width: 38, height: 38 }}><Icon name="check" size={20} /></span>
                   <span><strong>Release to the provider</strong><small>Pay out what is held, as for a completed order.</small></span>
                 </button>
+                <button type="button" className={choice === 'SPLIT' ? 'option on' : 'option'} onClick={() => setChoice('SPLIT')}>
+                  <span className="tile blue" style={{ width: 38, height: 38 }}><Icon name="scale" size={20} /></span>
+                  <span><strong>Split</strong><small>Return part to the buyer and pay the rest to the provider.</small></span>
+                </button>
               </div>
+              {choice === 'SPLIT' && (
+                <div className="field" style={{ marginTop: 14 }}>
+                  <label htmlFor="sp">Buyer gets back (percent of what is held)</label>
+                  <input id="sp" type="number" min={1} max={99} value={percent} onChange={(e) => setPercent(Number(e.target.value))} />
+                </div>
+              )}
               <div className="field" style={{ marginTop: 14 }}>
                 <label htmlFor="dn">Reasoning (recorded in the audit trail)</label>
                 <input id="dn" value={note} onChange={(e) => setNote(e.target.value)} maxLength={2000} />
               </div>
               <div className="actions">
-                <button className="btn accent" disabled={note.length < 10 || decide.isPending} onClick={() => decide.mutate(choice)}>{choice === 'REFUND' ? 'Propose refund' : 'Propose release'}</button>
+                <button className="btn accent" disabled={note.length < 10 || decide.isPending || (choice === 'SPLIT' && (!Number.isInteger(percent) || percent < 1 || percent > 99))} onClick={() => decide.mutate(choice)}>{choice === 'REFUND' ? 'Propose refund' : choice === 'SPLIT' ? `Propose split (${percent}% to buyer)` : 'Propose release'}</button>
               </div>
               <p className="muted">Nothing moves until a different finance administrator approves.</p>
+            </section>
+          )}
+          {open && canPropose && !data.approval && (
+            <section className="card">
+              <h3 style={{ marginTop: 0 }}>Ask for more information</h3>
+              <div className="field">
+                <label htmlFor="ri">What do you need from the buyer or provider?</label>
+                <input id="ri" value={ask} onChange={(e) => setAsk(e.target.value)} maxLength={1000} />
+              </div>
+              <div className="actions"><button className="btn" disabled={ask.trim().length < 5 || requestInfo.isPending} onClick={() => requestInfo.mutate()}>Ask both parties</button></div>
             </section>
           )}
           {open && data.approval && (
             <section className="actionbar">
               <h3 style={{ margin: 0 }}>Awaiting approval</h3>
-              <p style={{ margin: 0 }}>Proposed outcome: <strong>{data.approval.outcome === 'RELEASE' ? 'release to provider' : 'refund buyer'}</strong>{data.decisionNote && <> — {data.decisionNote}</>}</p>
+              <p style={{ margin: 0 }}>Proposed outcome: <strong>{data.approval.outcome === 'RELEASE' ? 'release to provider' : data.approval.outcome === 'SPLIT' ? `split, ${(data.approval.buyerBps ?? 0) / 100}% back to the buyer` : 'refund buyer'}</strong>{data.decisionNote && <> — {data.decisionNote}</>}</p>
               {canApprove
                 ? <div><button className="btn accent" disabled={approve.isPending} onClick={() => approve.mutate(data.approval!.id)}>Approve and execute</button></div>
                 : <p className="muted" style={{ margin: 0 }}>A finance administrator must approve this.</p>}
             </section>
           )}
-          {!open && <p className="card">Resolved: {data.outcome === 'RELEASE' ? 'released to provider' : 'refunded to buyer'}.</p>}
-          {(decide.error || approve.error) && <p className="error" role="alert">{(decide.error ?? approve.error)?.message}</p>}
+          {!open && (
+            <section className="card">
+              <p style={{ marginTop: 0 }}>{data.status === 'CLOSED' ? 'Closed' : 'Resolved'}: {data.outcome === 'RELEASE' ? 'released to provider' : data.outcome === 'SPLIT' ? `split, ${(data.buyerBps ?? 0) / 100}% back to the buyer` : 'refunded to buyer'}.</p>
+              {data.status === 'RESOLVED' && canPropose && <button className="btn" disabled={close.isPending} onClick={() => close.mutate()}>Close and file</button>}
+            </section>
+          )}
+          {(decide.error || approve.error || requestInfo.error || close.error) && <p className="error" role="alert">{(decide.error ?? approve.error ?? requestInfo.error ?? close.error)?.message}</p>}
         </>
       )}
     </aside>
@@ -180,8 +222,8 @@ export default function Disputes() {
           <div className="queue">
             {items.map((d) => (
               <button key={d.id} className={selected === d.id ? 'queue-item on' : 'queue-item'} onClick={() => setSelected(d.id)}>
-                <span className="top"><strong>{d.reason.length > 48 ? d.reason.slice(0, 48) + '…' : d.reason}</strong><Chip tone={d.outcome ? 'green' : 'orange'}>{d.outcome ? label(d.outcome) : label(d.status)}</Chip></span>
-                <span className="meta"><span>Opened {d.createdAt.slice(0, 10)}</span></span>
+                <span className="top"><strong>{d.reason.length > 48 ? d.reason.slice(0, 48) + '…' : d.reason}</strong><Chip tone={LIVE.includes(d.status) ? 'orange' : 'green'}>{LIVE.includes(d.status) ? label(d.status) : label(d.outcome ?? d.status)}</Chip></span>
+                <span className="meta"><span>Opened {d.createdAt.slice(0, 10)}</span>{(d.firstResponseBreached || d.resolutionBreached) && <Chip tone="red">{d.resolutionBreached ? 'resolution late' : 'response late'}</Chip>}</span>
               </button>
             ))}
             {!isLoading && items.length === 0 && <p className="empty card">No {status.toLowerCase()} disputes.</p>}

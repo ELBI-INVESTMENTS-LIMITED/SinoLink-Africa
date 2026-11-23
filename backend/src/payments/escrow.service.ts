@@ -73,6 +73,40 @@ export class EscrowService {
     return due;
   }
 
+  // A split decision (FR-DSP-04): the buyer gets buyerBps of what is still in escrow back, the provider is paid the rest
+  // (less the platform fee and any freight owed, exactly as a normal release). Returns the amount to pay back to the buyer.
+  async settleSplit(tx: Prisma.TransactionClient, order: OrderMoney, buyerBps: number): Promise<{ refund: bigint; released: bigint }> {
+    if (!Number.isInteger(buyerBps) || buyerBps < 0 || buyerBps > 10_000) throw new AppError('VALIDATION_FAILED', 'The buyer share must be between 0 and 100 percent.', 400, [{ field: 'buyerPercent', issue: 'out_of_range' }]);
+    const remaining = order.buyerTotalMinor - order.releasedMinor;
+    if (remaining <= 0n) return { refund: 0n, released: 0n };
+    const refund = (remaining * BigInt(buyerBps)) / 10_000n;
+    const toProvider = remaining - refund;
+    let releasedNow = 0n;
+    if (toProvider > 0n) {
+      const split = splitEscrow(order.buyerTotalMinor, order.totalMinor, order.feeMinor);
+      const freightDue = order.freightPartnerId ? (order.freightMinor ?? 0n) - (order.freightSettledMinor ?? 0n) : 0n;
+      const postings = releasePostings(toProvider, split, order.releasedMinor, refund === 0n, freightDue);
+      const freight = postings.filter((p) => p.account === 'LOGISTICS_PAYABLE').reduce((a, p) => a + p.amountMinor, 0n);
+      const claimed = await tx.order.updateMany({
+        where: { id: order.id, releasedMinor: order.releasedMinor },
+        data: { releasedMinor: order.releasedMinor + toProvider, ...(freight > 0n ? { freightSettledMinor: { increment: freight } } : {}) },
+      });
+      if (claimed.count !== 1) throw new AppError('ORDER_CHANGED', 'This order just changed. Refresh and try again.', 409);
+      await this.post(tx, order, postings);
+      const providerShare = postings.filter((p) => p.account === 'PROVIDER_PAYABLE').reduce((a, p) => a + p.amountMinor, 0n);
+      if (providerShare > 0n) await tx.payout.create({ data: { orderId: order.id, providerId: order.providerId, amountMinor: providerShare, currency: order.buyerCurrency } });
+      if (freight > 0n && order.freightPartnerId) await tx.payout.create({ data: { orderId: order.id, providerId: order.freightPartnerId, kind: 'LOGISTICS', amountMinor: freight, currency: order.buyerCurrency } });
+      releasedNow = toProvider;
+    }
+    if (refund > 0n) {
+      const claimed = await tx.order.updateMany({ where: { id: order.id, releasedMinor: order.releasedMinor + releasedNow }, data: { releasedMinor: order.buyerTotalMinor } });
+      if (claimed.count !== 1) throw new AppError('ORDER_CHANGED', 'This order just changed. Refresh and try again.', 409);
+      await this.post(tx, order, refundPostings(refund));
+      await tx.payment.updateMany({ where: { orderId: order.id, status: 'CAPTURED' }, data: { status: 'REFUNDED' } });
+    }
+    return { refund, released: releasedNow };
+  }
+
   // A capture for an order that cannot take it (already paid or cancelled): only that payment goes back, and the
   // order's own escrow and release counters are left alone.
   async refundStray(tx: Prisma.TransactionClient, order: OrderMoney, paymentId: string, amount: bigint) {

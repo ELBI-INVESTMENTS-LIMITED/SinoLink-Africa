@@ -303,7 +303,7 @@ class _OrderDetailScreenState extends ConsumerState<OrderDetailScreen> {
     final currencies = ref.watch(currenciesProvider).value;
     final addresses = ref.watch(addressesProvider);
     final fullId = (detail.valueOrNull?['id'] as String?) ?? widget.id;
-    final shortId = fullId.length >= 8 ? fullId.substring(0, 8).toUpperCase() : fullId;
+    final shortId = (detail.valueOrNull?['reference'] as String?) ?? (fullId.length >= 8 ? fullId.substring(0, 8).toUpperCase() : fullId);
     final headerStatus = detail.valueOrNull?['status'] as String?;
 
     return Scaffold(
