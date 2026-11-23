@@ -925,5 +925,11 @@
   "@disputeDecisionSplit": {"placeholders":{"buyer":{"type":"int"},"provider":{"type":"int"}}},
   "disputeInfoRequested": "Our team needs more information: {note}",
   "@disputeInfoRequested": {"placeholders":{"note":{"type":"String"}}},
-  "disputeUnderReview": "Our team is reviewing this dispute."
+  "disputeUnderReview": "Our team is reviewing this dispute.",
+  "orderPurchased": "Goods purchased",
+  "orderInspection": "Being inspected",
+  "markPurchased": "Mark as purchased",
+  "markInspected": "Mark as inspected",
+  "stageNote": "What was done (invoice number, quantity checked, ...)",
+  "stageEvidenceHint": "Add a note, a photo, or both."
 }

@@ -114,6 +114,36 @@ describe('OrdersService.ship', () => {
   });
 });
 
+describe('OrdersService.markStage (FR-ORD-02, FR-ORD-05)', () => {
+  const withDone = (stages: string[], o: any = {}) => {
+    const s = setup(o);
+    s.prisma.orderStatusEvent.findMany = jest.fn<Fn>().mockResolvedValue(stages.map((toState) => ({ toState })));
+    return s;
+  };
+  it('records Purchased with a note, tells the buyer, and leaves the order paid', async () => {
+    const s = withDone([]);
+    expect(await s.svc.markStage('p1', 'o1', 'PURCHASED', { note: 'Bought from the factory, invoice 8841' })).toEqual({ stage: 'PURCHASED' });
+    expect(s.prisma.orderStatusEvent.create.mock.calls[0][0].data).toMatchObject({ orderId: 'o1', fromState: 'PAID', toState: 'PURCHASED', actorId: 'p1' });
+    expect(s.prisma.orderEvidence.create.mock.calls[0][0].data).toMatchObject({ kind: 'PURCHASED', note: 'Bought from the factory, invoice 8841' });
+    expect(s.outbox.enqueue).toHaveBeenCalledWith('order.purchased', expect.objectContaining({ buyerId: 'b1' }), expect.anything());
+    expect(s.prisma.order.updateMany).not.toHaveBeenCalled();
+  });
+  it('needs a note or a photo', async () => {
+    await expect(withDone([]).svc.markStage('p1', 'o1', 'PURCHASED', {})).rejects.toMatchObject({ code: 'EVIDENCE_REQUIRED' });
+    await expect(withDone([]).svc.markStage('p1', 'o1', 'PURCHASED', { note: '   ' })).rejects.toMatchObject({ code: 'EVIDENCE_REQUIRED' });
+  });
+  it('Inspection comes after Purchased, and each is recorded once', async () => {
+    await expect(withDone([]).svc.markStage('p1', 'o1', 'INSPECTION', { note: 'Checked 20 units' })).rejects.toMatchObject({ code: 'STAGE_OUT_OF_ORDER' });
+    expect(await withDone(['PURCHASED']).svc.markStage('p1', 'o1', 'INSPECTION', { note: 'Checked 20 units' })).toEqual({ stage: 'INSPECTION' });
+    await expect(withDone(['PURCHASED']).svc.markStage('p1', 'o1', 'PURCHASED', { note: 'again' })).rejects.toMatchObject({ code: 'STAGE_ALREADY_RECORDED' });
+  });
+  it('only the provider, and only while the order is paid and not frozen', async () => {
+    await expect(withDone([]).svc.markStage('b1', 'o1', 'PURCHASED', { note: 'x1234' })).rejects.toMatchObject({ code: 'FORBIDDEN' });
+    await expect(withDone([], { order: base({ status: 'SHIPPED' }) }).svc.markStage('p1', 'o1', 'PURCHASED', { note: 'x1234' })).rejects.toMatchObject({ code: 'ORDER_INVALID_STATE' });
+    await expect(withDone([], { order: base({ escrowFrozen: true }) }).svc.markStage('p1', 'o1', 'PURCHASED', { note: 'x1234' })).rejects.toMatchObject({ code: 'ORDER_INVALID_STATE' });
+  });
+});
+
 describe('OrdersService shipment record (FR-LOG-01/02/03)', () => {
   const shippedOrder = () => base({ status: 'SHIPPED' });
 

@@ -906,5 +906,11 @@
   "@disputeDecisionSplit": {"placeholders":{"buyer":{"type":"int"},"provider":{"type":"int"}}},
   "disputeInfoRequested": "平台需要更多信息：{note}",
   "@disputeInfoRequested": {"placeholders":{"note":{"type":"String"}}},
-  "disputeUnderReview": "平台正在审核该争议。"
+  "disputeUnderReview": "平台正在审核该争议。",
+  "orderPurchased": "货物已采购",
+  "orderInspection": "检验中",
+  "markPurchased": "标记为已采购",
+  "markInspected": "标记为已检验",
+  "stageNote": "做了什么（发票号、已检数量等）",
+  "stageEvidenceHint": "添加说明、照片，或两者都加。"
 }

@@ -101,19 +101,28 @@ void main() {
   group('timeline', () {
     test('marks steps before the current one done, and the rest upcoming', () {
       final steps = timelineSteps('SHIPPED', [_h('AWAITING_PAYMENT', '2026-10-19T09:00:00Z'), _h('PAID', '2026-10-20T10:00:00Z'), _h('SHIPPED', '2026-10-21T08:00:00Z', note: 'DHL 123')]);
-      expect([for (final s in steps) '${s.status}:${s.state.name}'], ['AWAITING_PAYMENT:done', 'PAID:done', 'SHIPPED:current', 'DELIVERED:next', 'COMPLETED:next']);
-      expect(steps[2].note, 'DHL 123');
-      expect(steps[3].at, isNull, reason: 'not reached yet');
+      expect([for (final s in steps) '${s.status}:${s.state.name}'], ['AWAITING_PAYMENT:done', 'PAID:done', 'PURCHASED:done', 'INSPECTION:done', 'SHIPPED:current', 'DELIVERED:next', 'COMPLETED:next']);
+      expect(steps[4].note, 'DHL 123');
+      expect(steps[5].at, isNull, reason: 'not reached yet');
       expect(steps[1].at, DateTime.parse('2026-10-20T10:00:00Z'));
     });
     test('a new order has only its first step current', () {
       final steps = timelineSteps('AWAITING_PAYMENT', [_h('AWAITING_PAYMENT', '2026-10-19T09:00:00Z')]);
-      expect(steps.map((s) => s.state).toList(), [TimelineState.current, TimelineState.next, TimelineState.next, TimelineState.next, TimelineState.next]);
+      expect(steps.map((s) => s.state).toList(), [TimelineState.current, ...List.filled(6, TimelineState.next)]);
+    });
+    test('a paid order shows the latest of Purchased and Inspection as current (FR-ORD-02)', () {
+      final paid = [_h('AWAITING_PAYMENT', '2026-10-19T09:00:00Z'), _h('PAID', '2026-10-20T10:00:00Z')];
+      expect(timelineSteps('PAID', paid).firstWhere((s) => s.state == TimelineState.current).status, 'PAID');
+      final bought = timelineSteps('PAID', [...paid, _h('PURCHASED', '2026-10-21T09:00:00Z', note: 'Invoice 8841')]);
+      expect([for (final s in bought) '${s.status}:${s.state.name}'].take(4), ['AWAITING_PAYMENT:done', 'PAID:done', 'PURCHASED:current', 'INSPECTION:next']);
+      expect(bought[2].note, 'Invoice 8841');
+      final checked = timelineSteps('PAID', [...paid, _h('PURCHASED', '2026-10-21T09:00:00Z'), _h('INSPECTION', '2026-10-22T09:00:00Z')]);
+      expect(checked.firstWhere((s) => s.state == TimelineState.current).status, 'INSPECTION');
     });
     test('a finished order has every step done except the last, which is current', () {
       final steps = timelineSteps('COMPLETED', [for (final s in orderPath) _h(s, '2026-10-2${orderPath.indexOf(s)}T09:00:00Z')]);
       expect(steps.last.state, TimelineState.current);
-      expect(steps.take(4).every((s) => s.state == TimelineState.done), isTrue);
+      expect(steps.take(6).every((s) => s.state == TimelineState.done), isTrue);
     });
     test('an order that left the normal path shows what it reached, then where it ended', () {
       final steps = timelineSteps('DISPUTED', [_h('AWAITING_PAYMENT', '2026-10-19T09:00:00Z'), _h('PAID', '2026-10-20T10:00:00Z'), _h('SHIPPED', '2026-10-21T08:00:00Z'), _h('DISPUTED', '2026-10-22T08:00:00Z')]);

@@ -125,6 +125,7 @@ describe('role-by-endpoint matrix', () => {
       'POST /orders/:id/pay': BUYER,
       'GET /orders/:id/delivery-code': BUYER,
       'POST /orders/:id/evidence/upload-url': SOURCING_PROVIDER,
+      'POST /orders/:id/stage': SOURCING_PROVIDER,
       'POST /orders/:id/ship': SOURCING_PROVIDER,
       'POST /orders/:id/tracking': SOURCING_PROVIDER,
       'POST /orders/:id/deliver': BOTH,

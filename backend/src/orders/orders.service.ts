@@ -14,7 +14,7 @@ import { displayRating } from '../reviews/reputation';
 import { ScannerAdapter, StorageAdapter } from '../storage/storage.module';
 import { buildReceipt, renderReceipt } from './receipt';
 import { buyerSummary, providerSummary } from './order-summary';
-import { actorMay, canTransition, DEFAULT_AUTO_COMPLETE_DAYS, DEFAULT_UNPAID_TIMEOUT_HOURS, dueForAutoComplete, nextOrderStatus, OrderAction, OrderActor, OrderStatus } from './order-state';
+import { actorMay, canTransition, DEFAULT_AUTO_COMPLETE_DAYS, DEFAULT_UNPAID_TIMEOUT_HOURS, dueForAutoComplete, FULFILMENT_STAGES, FulfilmentStage, nextOrderStatus, OrderAction, OrderActor, OrderStatus } from './order-state';
 import { transitionOrder } from './order-transition';
 import { canAdvance, ShipmentMode, TrackingStatus, validDates } from './shipment-state';
 
@@ -234,6 +234,28 @@ export class OrdersService {
       await this.audit.record({ actorId: providerId, action: 'ORDER_SHIPPED', entityType: 'Order', entityId: id, after: { status, released } }, tx);
       await this.outbox.enqueue('order.shipped', { orderId: id, buyerId: order.buyerId, providerId }, tx);
       return { status };
+    });
+  }
+
+  // FR-ORD-02, FR-ORD-05: while a paid order waits to ship, the provider records that the goods were bought and then
+  // inspected, each with a note or a photo as evidence. These are steps inside the paid stage: they show on the order's
+  // timeline and tell the buyer, but do not move money, so the order can still be shipped, cancelled or disputed as before.
+  async markStage(providerId: string, id: string, stage: FulfilmentStage, input: { note?: string; evidenceKey?: string }) {
+    const { order, actor } = await this.load(providerId, id);
+    if (actor !== 'PROVIDER') throw new AppError('FORBIDDEN', 'Only the provider can update these steps.', 403);
+    if (order.status !== 'PAID' || order.escrowFrozen) throw new AppError('ORDER_INVALID_STATE', 'This step can only be recorded on a paid order that has not shipped.', 409);
+    const note = input.note?.trim() || undefined;
+    if (!note && !input.evidenceKey) throw new AppError('EVIDENCE_REQUIRED', 'Add a note or a photo.', 422, [{ field: 'note', issue: 'required' }]);
+    const done = (await this.prisma.orderStatusEvent.findMany({ where: { orderId: id, toState: { in: [...FULFILMENT_STAGES] } }, select: { toState: true } })).map((e) => e.toState);
+    if (done.includes(stage)) throw new AppError('STAGE_ALREADY_RECORDED', 'This step is already recorded.', 409);
+    if (stage === 'INSPECTION' && !done.includes('PURCHASED')) throw new AppError('STAGE_OUT_OF_ORDER', 'Record that the goods were purchased first.', 409);
+    if (input.evidenceKey) await this.checkedUpload(id, input.evidenceKey);
+    return this.prisma.$transaction(async (tx) => {
+      await tx.orderStatusEvent.create({ data: { orderId: id, fromState: stage === 'INSPECTION' ? 'PURCHASED' : 'PAID', toState: stage, actorId: providerId, note: note ?? null } });
+      await tx.orderEvidence.create({ data: { orderId: id, kind: stage, storageKey: input.evidenceKey ?? null, note: note ?? null, createdBy: providerId } });
+      await this.audit.record({ actorId: providerId, action: stage === 'PURCHASED' ? 'ORDER_PURCHASED' : 'ORDER_INSPECTED', entityType: 'Order', entityId: id, after: { stage } }, tx);
+      await this.outbox.enqueue(stage === 'PURCHASED' ? 'order.purchased' : 'order.inspected', { orderId: id, buyerId: order.buyerId, providerId }, tx);
+      return { stage };
     });
   }
 

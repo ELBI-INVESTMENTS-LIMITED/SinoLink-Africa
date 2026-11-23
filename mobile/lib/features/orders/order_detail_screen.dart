@@ -281,6 +281,49 @@ class _OrderDetailScreenState extends ConsumerState<OrderDetailScreen> {
     });
   }
 
+  /// Records that the goods were bought, then inspected (FR-ORD-02, FR-ORD-05): a note, a photo, or both.
+  Future<void> _stage(String stage) async {
+    final l = AppLocalizations.of(context);
+    final note = TextEditingController();
+    PlatformFile? photo;
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (d) => StatefulBuilder(
+        builder: (d, setD) => AlertDialog(
+          title: Text(stage == 'PURCHASED' ? l.markPurchased : l.markInspected),
+          content: SingleChildScrollView(
+            child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+              TextField(controller: note, maxLength: 500, maxLines: 3, decoration: InputDecoration(labelText: l.stageNote), onChanged: (_) => setD(() {})),
+              OutlinedButton.icon(
+                icon: const Icon(Icons.add_a_photo_outlined),
+                label: Text(photo == null ? l.addPhoto : photo!.name, overflow: TextOverflow.ellipsis),
+                onPressed: () async {
+                  final res = await FilePicker.pickFiles(type: FileType.image, withData: true);
+                  if (res != null) setD(() => photo = res.files.single);
+                },
+              ),
+              const SizedBox(height: 8),
+              Text(l.stageEvidenceHint, style: Theme.of(d).textTheme.bodySmall),
+            ]),
+          ),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(d, false), child: Text(l.cancel)),
+            FilledButton(onPressed: note.text.trim().isEmpty && photo == null ? null : () => Navigator.pop(d, true), child: Text(l.submit)),
+          ],
+        ),
+      ),
+    );
+    if (ok != true) return;
+    await _run((dio) async {
+      final key = await _uploadEvidence(dio, photo);
+      return dio.post('/orders/${widget.id}/stage', options: idempotent(), data: {
+        'stage': stage,
+        if (note.text.trim().isNotEmpty) 'note': note.text.trim(),
+        if (key != null) 'evidenceKey': key,
+      });
+    });
+  }
+
   Future<String?> _uploadEvidence(Dio dio, PlatformFile? f) => uploadEvidencePhoto(dio, '/orders/${widget.id}/evidence/upload-url', f);
 
   /// A tracking step (FR-LOG-02): where the parcel is now, a note, and optionally a photo such as the waybill.
@@ -542,6 +585,14 @@ class _OrderDetailScreenState extends ConsumerState<OrderDetailScreen> {
               ],
               if (!buyer && status == 'PAID') ...[
                 const SizedBox(height: 16),
+                if (!history.any((h) => h['toState'] == 'INSPECTION'))
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 10),
+                    child: OutlinedButton(
+                      onPressed: _busy ? null : () => _stage(history.any((h) => h['toState'] == 'PURCHASED') ? 'INSPECTION' : 'PURCHASED'),
+                      child: Text(history.any((h) => h['toState'] == 'PURCHASED') ? l.markInspected : l.markPurchased),
+                    ),
+                  ),
                 OutlinedButton(onPressed: _busy ? null : () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => CarrierScreen(orderId: widget.id))), child: Text(l.carrierFind)),
                 const SizedBox(height: 10),
                 FilledButton(onPressed: _busy ? null : _ship, child: Text(l.markShipped)),
