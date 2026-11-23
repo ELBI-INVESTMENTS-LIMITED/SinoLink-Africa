@@ -12,6 +12,7 @@ const NAV: { to: string; label: string; icon: string; end?: boolean; roles?: str
   { to: '/kyc', label: 'KYC queue', icon: 'shield', roles: ['ADMIN_SUPER', 'ADMIN_COMPLIANCE'], badge: 'pendingKyc' },
   { to: '/users', label: 'Users', icon: 'users', roles: ['ADMIN_SUPER', 'ADMIN_SUPPORT', 'ADMIN_COMPLIANCE', 'ADMIN_ANALYST'] },
   { to: '/orders', label: 'Orders', icon: 'box', roles: ['ADMIN_SUPER', 'ADMIN_SUPPORT', 'ADMIN_FINANCE', 'ADMIN_ANALYST'] },
+  { to: '/activity', label: 'Activity', icon: 'history', roles: ['ADMIN_SUPER', 'ADMIN_SUPPORT', 'ADMIN_ANALYST'] },
   { to: '/payments', label: 'Payouts', icon: 'wallet', roles: ['ADMIN_SUPER', 'ADMIN_FINANCE'] },
   { to: '/exceptions', label: 'Exceptions', icon: 'alert', roles: ['ADMIN_SUPER', 'ADMIN_FINANCE'] },
   { to: '/disputes', label: 'Disputes', icon: 'scale', roles: ['ADMIN_SUPER', 'ADMIN_SUPPORT', 'ADMIN_FINANCE'], badge: 'openDisputes' },

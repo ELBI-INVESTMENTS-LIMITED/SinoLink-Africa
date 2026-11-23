@@ -931,5 +931,7 @@
   "markPurchased": "Mark as purchased",
   "markInspected": "Mark as inspected",
   "stageNote": "What was done (invoice number, quantity checked, ...)",
-  "stageEvidenceHint": "Add a note, a photo, or both."
+  "stageEvidenceHint": "Add a note, a photo, or both.",
+  "licenceRef": "Business licence number",
+  "licenceRefHelp": "Optional. Only our verification team sees it."
 }

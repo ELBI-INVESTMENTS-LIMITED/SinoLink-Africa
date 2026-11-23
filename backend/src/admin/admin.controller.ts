@@ -8,7 +8,7 @@ import { Actor, AdminService } from './admin.service';
 import { KycAdminService } from './kyc-admin.service';
 import { isResource, MasterDataService } from './master-data.service';
 import { KycDecisionDto, KycListQuery } from './kyc.dto';
-import { ALL_ADMIN_ROLES, AuditQuery, CreateAdminDto, OrderListQuery, SetConfigDto, SetStatusDto, UserListQuery } from './admin.dto';
+import { ActivityListQuery, ALL_ADMIN_ROLES, AuditQuery, CreateAdminDto, OrderListQuery, SetConfigDto, SetStatusDto, UserListQuery } from './admin.dto';
 
 const actor = (req: any): Actor => ({
   id: req.user.sub,
@@ -47,6 +47,24 @@ export class AdminController {
   @Roles('ADMIN_SUPER', 'ADMIN_SUPPORT', 'ADMIN_FINANCE', 'ADMIN_ANALYST')
   orders(@Query() q: OrderListQuery) {
     return this.admin.listOrders(q);
+  }
+
+  @Get('requests')
+  @Roles('ADMIN_SUPER', 'ADMIN_SUPPORT', 'ADMIN_ANALYST')
+  requests(@Query() q: ActivityListQuery) {
+    return this.admin.listRequests(q);
+  }
+
+  @Get('quotations')
+  @Roles('ADMIN_SUPER', 'ADMIN_SUPPORT', 'ADMIN_ANALYST')
+  quotations(@Query() q: ActivityListQuery) {
+    return this.admin.listQuotations(q);
+  }
+
+  @Get('shipments')
+  @Roles('ADMIN_SUPER', 'ADMIN_SUPPORT', 'ADMIN_ANALYST')
+  shipments(@Query() q: ActivityListQuery) {
+    return this.admin.listShipments(q);
   }
 
   @Get('orders/:id')

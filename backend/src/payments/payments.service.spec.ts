@@ -59,6 +59,16 @@ describe('PaymentsService.initiate', () => {
     expect(data).toMatchObject({ line1: 'x' });
     expect(data).not.toHaveProperty('userId');
   });
+  it('stores how the buyer chose to pay, but never the phone number', async () => {
+    const { svc, prisma } = setup();
+    await svc.initiate('b1', 'o1', 'a1', { method: 'MTN_MOMO', phone: '+256700000000' });
+    const data = prisma.payment.create.mock.calls[0][0].data;
+    expect(data.method).toBe('MTN_MOMO');
+    expect(JSON.stringify(data, (_k, v) => (typeof v === 'bigint' ? v.toString() : v))).not.toContain('256700000000');
+    const s2 = setup();
+    await s2.svc.initiate('b1', 'o1', 'a1', { method: 'BITCOIN' });
+    expect(s2.prisma.payment.create.mock.calls[0][0].data.method).toBeNull();
+  });
   it('refuses other buyers, paid orders and foreign addresses', async () => {
     await expect(setup().svc.initiate('other', 'o1', 'a1')).rejects.toMatchObject({ code: 'NOT_FOUND' });
     await expect(setup({ order: order({ status: 'PAID' }) }).svc.initiate('b1', 'o1', 'a1')).rejects.toMatchObject({ code: 'ORDER_INVALID_STATE' });

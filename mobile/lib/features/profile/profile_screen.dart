@@ -34,6 +34,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
   final _name = TextEditingController();
   final _business = TextEditingController();
   final _taxId = TextEditingController();
+  final _licence = TextEditingController();
   final _city = TextEditingController();
   final _bio = TextEditingController();
   final _languages = <String>{};
@@ -54,7 +55,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
 
   @override
   void dispose() {
-    for (final c in [_name, _business, _taxId, _city, _bio, _contact, _transit]) {
+    for (final c in [_name, _business, _taxId, _licence, _city, _bio, _contact, _transit]) {
       c.dispose();
     }
     super.dispose();
@@ -66,6 +67,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
     _name.text = p['displayName'] ?? '';
     _business.text = p['businessName'] ?? '';
     _taxId.text = p['taxId'] ?? '';
+    _licence.text = p['licenceRef'] ?? '';
     _city.text = p['city'] ?? '';
     _bio.text = p['bio'] ?? '';
     _languages
@@ -132,6 +134,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
         'displayName': _name.text.trim(),
         if (_opt(_business) != null) 'businessName': _opt(_business),
         if (widget.role == Role.buyerBusiness && _opt(_taxId) != null) 'taxId': _opt(_taxId),
+        if ((widget.role == Role.agent || widget.role == Role.supplier) && _opt(_licence) != null) 'licenceRef': _opt(_licence),
         'countryCode': _country,
         if (_opt(_city) != null) 'city': _opt(_city),
         if (_opt(_bio) != null) 'bio': _opt(_bio),
@@ -290,6 +293,10 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                         // A business buyer is identified by its business; providers may leave it empty.
                         validator: widget.role == Role.buyerBusiness ? (v) => (v ?? '').trim().length < 2 ? l.required : null : null,
                       ),
+                    ],
+                    if (widget.role == Role.agent || widget.role == Role.supplier) ...[
+                      const SizedBox(height: 12),
+                      TextFormField(controller: _licence, maxLength: 40, decoration: InputDecoration(labelText: l.licenceRef, helperText: l.licenceRefHelp)),
                     ],
                     if (widget.role == Role.buyerBusiness) ...[
                       const SizedBox(height: 12),

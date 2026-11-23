@@ -53,6 +53,10 @@ describe('ProfilesService business buyers', () => {
     await expect(svc.upsert('u', 'BUYER_BUSINESS', { ...base, businessName: 'Otieno Traders Ltd', taxId: 'P051234567Z' })).resolves.toMatchObject({ businessName: 'Otieno Traders Ltd', taxId: 'P051234567Z' });
     await expect(svc.upsert('u', 'BUYER_BUSINESS', { ...base, businessName: 'Otieno Traders Ltd' })).resolves.toBeDefined();
   });
+  it('keeps a supplier licence number and refuses it from a buyer', async () => {
+    await expect(setup().svc.upsert('u', 'SUPPLIER', { ...base, licenceRef: 'GD-2019-004411' })).resolves.toMatchObject({ licenceRef: 'GD-2019-004411' });
+    await expect(setup().svc.upsert('u', 'BUYER_INDIVIDUAL', { ...base, licenceRef: 'GD-2019-004411' })).rejects.toMatchObject({ code: 'VALIDATION_FAILED' });
+  });
   it('refuses a tax number from an individual buyer', async () => {
     await expect(setup().svc.upsert('u', 'BUYER_INDIVIDUAL', { ...base, taxId: 'P051234567Z' })).rejects.toMatchObject({ code: 'VALIDATION_FAILED' });
   });

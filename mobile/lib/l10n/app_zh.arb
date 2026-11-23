@@ -912,5 +912,7 @@
   "markPurchased": "标记为已采购",
   "markInspected": "标记为已检验",
   "stageNote": "做了什么（发票号、已检数量等）",
-  "stageEvidenceHint": "添加说明、照片，或两者都加。"
+  "stageEvidenceHint": "添加说明、照片，或两者都加。",
+  "licenceRef": "营业执照号码",
+  "licenceRefHelp": "选填，仅平台审核人员可见。"
 }

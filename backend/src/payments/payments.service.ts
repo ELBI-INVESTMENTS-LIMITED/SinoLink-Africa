@@ -11,6 +11,8 @@ import { EscrowService } from './escrow.service';
 import { GatewayEvent, PaymentGateway, StubPaymentGateway } from './gateway';
 import { applyGatewayEvent, PaymentStatus } from './payment-state';
 
+const PAYMENT_METHODS = ['MTN_MOMO', 'AIRTEL_MONEY', 'MPESA', 'CARD', 'BANK_TRANSFER'];
+
 @Injectable()
 export class PaymentsService {
   private readonly log = new Logger('Payments');
@@ -28,7 +30,7 @@ export class PaymentsService {
   // the provider only once payment is captured (BRL-14).
   // `method` and `phone` say how the buyer wants to pay (Mobile Money). They go to the gateway only: the number is a
   // personal detail, so it is not stored or logged here.
-  async initiate(buyerId: string, orderId: string, addressId: string, _how: { method?: string; phone?: string } = {}) {
+  async initiate(buyerId: string, orderId: string, addressId: string, how: { method?: string; phone?: string } = {}) {
     const order = await this.prisma.order.findUnique({ where: { id: orderId } });
     if (!order || order.buyerId !== buyerId) throw new AppError('NOT_FOUND', 'Order not found.', 404);
     if (order.status !== 'AWAITING_PAYMENT') throw new AppError('ORDER_INVALID_STATE', 'This order cannot be paid.', 409);
@@ -40,7 +42,8 @@ export class PaymentsService {
     void _id; void _u; void _c;
     await this.prisma.$transaction(async (tx) => {
       await tx.order.update({ where: { id: orderId }, data: { shippingAddress: snapshot } });
-      await tx.payment.create({ data: { orderId, gatewayRef, amountMinor: order.buyerTotalMinor, currency: order.buyerCurrency } });
+      const method = how.method && PAYMENT_METHODS.includes(how.method) ? how.method : null;
+      await tx.payment.create({ data: { orderId, gatewayRef, method, amountMinor: order.buyerTotalMinor, currency: order.buyerCurrency } });
     });
     // Demonstration mode (DEMO_PAYMENTS=true), only while the stub gateway stands in for a real provider: the payment is
     // confirmed at once through the same signed-webhook path a real gateway would use, so a demo shows the whole order

@@ -7,7 +7,7 @@ import { decodeCursor, toPage } from '../common/pagination';
 import { ConfigStore } from '../config/config-store.module';
 import { OutboxService } from '../events/outbox.service';
 import { PrismaService } from '../prisma/prisma.module';
-import { AuditQuery, CreateAdminDto, ALL_ADMIN_ROLES, OrderListQuery, SetStatusDto, UserListQuery } from './admin.dto';
+import { ActivityListQuery, AuditQuery, CreateAdminDto, ALL_ADMIN_ROLES, OrderListQuery, SetStatusDto, UserListQuery } from './admin.dto';
 
 export interface Actor {
   id: string;
@@ -50,6 +50,17 @@ export class AdminService {
     const alerts: { id: string; level: 'warn' | 'error' | 'info'; text: string; at: string }[] = [];
     const now = new Date().toISOString();
     if (failedOutbox) alerts.push({ id: 'outbox-failed', level: 'error', text: `${failedOutbox} domain events failed after repeated retries`, at: now });
+    // FR-ADM-08: things that need a person, beyond the event queue.
+    const stuckSince = new Date(Date.now() - 30 * 60_000);
+    const lateSince = new Date(Date.now() - 24 * 3_600_000);
+    const [stuckPayments, openExceptions, lateDisputes] = await Promise.all([
+      this.prisma.payment.count({ where: { status: 'INITIATED', createdAt: { lte: stuckSince } } }),
+      this.prisma.opsException.count({ where: { status: 'OPEN' } }),
+      this.prisma.dispute.count({ where: { status: { in: ['OPEN', 'UNDER_REVIEW', 'AWAITING_INFO'] }, firstResponseAt: null, createdAt: { lte: lateSince } } }),
+    ]);
+    if (stuckPayments) alerts.push({ id: 'payments-stuck', level: 'warn', text: `${stuckPayments} payments have waited over 30 minutes for the gateway to confirm`, at: now });
+    if (openExceptions) alerts.push({ id: 'ops-exceptions', level: 'error', text: `${openExceptions} payment or audit differences need a decision (see Exceptions)`, at: now });
+    if (lateDisputes) alerts.push({ id: 'disputes-late', level: 'warn', text: `${lateDisputes} disputes have had no response from us for over 24 hours`, at: now });
     if (outboxBacklog > 100) alerts.push({ id: 'outbox-backlog', level: 'warn', text: `Event queue backlog: ${outboxBacklog} unpublished`, at: now });
     return {
       kpis: {
@@ -112,6 +123,52 @@ export class AdminService {
     const page = toPage(rows, limit);
     const names = await this.namesFor(page.items);
     return { ...page, items: page.items.map((o) => ({ ...o, ...names(o) })) };
+  }
+
+  // FR-ADM-03: read-only monitoring lists. No buyer or provider contact details; names only.
+  async listRequests(q: ActivityListQuery) {
+    const limit = q.limit ?? 20;
+    const after = decodeCursor(q.cursor);
+    const rows = await this.prisma.sourcingRequest.findMany({
+      where: q.status ? { status: q.status as never } : {},
+      select: { id: true, title: true, status: true, quantity: true, destinationCountry: true, buyerId: true, createdAt: true, _count: { select: { quotations: true } } },
+      orderBy: [{ createdAt: 'desc' }, { id: 'desc' }], take: limit + 1, ...(after ? { cursor: { id: after }, skip: 1 } : {}),
+    });
+    const page = toPage(rows, limit);
+    const n = await this.displayNames(page.items.map((r) => r.buyerId));
+    return { ...page, items: page.items.map(({ _count, buyerId, ...r }) => ({ ...r, buyer: n(buyerId), quotations: _count.quotations })) };
+  }
+
+  async listQuotations(q: ActivityListQuery) {
+    const limit = q.limit ?? 20;
+    const after = decodeCursor(q.cursor);
+    const rows = await this.prisma.quotation.findMany({
+      where: q.status ? { status: q.status as never } : {},
+      select: { id: true, requestId: true, providerId: true, status: true, currentVersion: true, createdAt: true, request: { select: { title: true } } },
+      orderBy: [{ createdAt: 'desc' }, { id: 'desc' }], take: limit + 1, ...(after ? { cursor: { id: after }, skip: 1 } : {}),
+    });
+    const page = toPage(rows, limit);
+    const n = await this.displayNames(page.items.map((r) => r.providerId));
+    return { ...page, items: page.items.map(({ request, providerId, ...r }) => ({ ...r, requestTitle: request.title, provider: n(providerId) })) };
+  }
+
+  async listShipments(q: ActivityListQuery) {
+    const limit = q.limit ?? 20;
+    const after = decodeCursor(q.cursor);
+    const rows = await this.prisma.shipment.findMany({
+      where: q.status ? { status: q.status } : {},
+      select: { id: true, orderId: true, carrier: true, mode: true, trackingRef: true, status: true, eta: true, logisticsPartnerId: true, createdAt: true, order: { select: { reference: true } } },
+      orderBy: [{ createdAt: 'desc' }, { id: 'desc' }], take: limit + 1, ...(after ? { cursor: { id: after }, skip: 1 } : {}),
+    });
+    const page = toPage(rows, limit);
+    const n = await this.displayNames(page.items.map((r) => r.logisticsPartnerId).filter((x): x is string => !!x));
+    return { ...page, items: page.items.map(({ order, logisticsPartnerId, ...r }) => ({ ...r, orderReference: order.reference, partner: logisticsPartnerId ? n(logisticsPartnerId) : null })) };
+  }
+
+  private async displayNames(ids: string[]) {
+    const rows = ids.length ? await this.prisma.profile.findMany({ where: { userId: { in: [...new Set(ids)] } }, select: { userId: true, displayName: true } }) : [];
+    const m = new Map(rows.map((r) => [r.userId, r.displayName]));
+    return (id: string) => m.get(id) ?? id.slice(0, 8);
   }
 
   async getOrder(id: string) {
