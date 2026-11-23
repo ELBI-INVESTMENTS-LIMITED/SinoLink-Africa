@@ -1,4 +1,4 @@
-# Requirements coverage
+| NFR-MNT-01 | Partly | Measured on 23 Nov 2026: backend 78% of lines, 77% of statements, 69% of branches, 61% of functions (610 tests); the 80% target is not yet met overall || NFR-PERF-03 | Built | The phone scales photos to 1600 px and re-encodes them before upload, and the server re-encodes again || FR-ADM-05 | Built | Fee tiers by category, provider type and effective dates (config key fee.tiers); the most specific tier in force wins, else the base fee. Edited in the Configuration page as JSON || FR-REV-06 | Built | The reviewed provider replies once, in public; the reviewer is notified; removal of the review hides the reply || FR-NOT-06 | Built | Admin Messages page: every notification in English and Chinese can be reworded, and the original put back; changes audited || FR-MSG-04 | Built | Sent, Delivered (the other person opened the conversation) and Read ticks on your messages; Read updates live. Delivery is not confirmed while their app is closed || FR-QUO-10 | Built | Up to 5 photos or proforma-invoice PDFs per quotation version, scanned; the buyer opens them from the quotation |# Requirements coverage
 
 Every functional requirement (FR) and non-functional requirement (NFR) in the SRS, with where it stands. Written on 23 November 2026 from the code, not from memory.
 
@@ -11,8 +11,8 @@ Every functional requirement (FR) and non-functional requirement (NFR) in the SR
 
 | | Total | Built | Waiting on outside | Partly | Not built |
 |---|---|---|---|---|---|
-| Functional (FR) | 135 | 113 | 4 | 11 | 7 |
-| Non-functional (NFR) | 32 | 10 | 2 | 16 | 4 |
+| Functional (FR) | 135 | 118 | 4 | 8 | 5 |
+| Non-functional (NFR) | 32 | 11 | 2 | 15 | 4 |
 
 ## User groups
 

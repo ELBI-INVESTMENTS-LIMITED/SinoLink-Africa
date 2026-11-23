@@ -154,3 +154,32 @@ describe('blocking and reporting (FR-MSG-06)', () => {
     await expect(setup().svc.report('stranger', 't1', 'Something wrong here')).rejects.toMatchObject({ code: 'NOT_FOUND' });
   });
 });
+
+describe('delivered and read ticks (FR-MSG-04)', () => {
+  const msg = (o: any = {}) => ({ id: 'm1', threadId: 't1', senderId: 'b1', body: 'hi', attachmentKey: null, attachmentKeys: [], createdAt: new Date('2026-11-01T10:00:00Z'), deliveredAt: null, flagged: false, ...o });
+  function withMessages(rows: any[], peerRead: Date | null) {
+    const s = setup();
+    s.prisma.message.findMany = jest.fn<Fn>().mockResolvedValue(rows);
+    s.prisma.message.updateMany = jest.fn<Fn>().mockResolvedValue({ count: 0 });
+    s.prisma.threadRead.findUnique = jest.fn<Fn>().mockResolvedValue(peerRead ? { lastReadAt: peerRead } : null);
+    return s;
+  }
+  it('shows the sender Sent, Delivered or Read, and shows nothing on the other person\'s messages', async () => {
+    const rows = [msg({ id: 'a' }), msg({ id: 'b', deliveredAt: new Date() }), msg({ id: 'c', senderId: 'p1' })];
+    const r = await withMessages(rows, null).svc.messages('b1', 't1', 20);
+    expect(r.items.map((m: any) => m.status)).toEqual(['SENT', 'DELIVERED', undefined]);
+    const read = await withMessages([msg()], new Date('2026-11-01T10:05:00Z')).svc.messages('b1', 't1', 20);
+    expect(read.items[0].status).toBe('READ');
+  });
+  it('opening the conversation marks the other side\'s messages delivered', async () => {
+    const s = withMessages([], null);
+    await s.svc.messages('b1', 't1', 20);
+    expect(s.prisma.message.updateMany).toHaveBeenCalledWith({ where: { threadId: 't1', senderId: { not: 'b1' }, deliveredAt: null }, data: { deliveredAt: expect.any(Date) } });
+  });
+  it('reading tells the sender live', async () => {
+    const s = setup();
+    s.prisma.message.updateMany = jest.fn<Fn>().mockResolvedValue({ count: 1 });
+    await s.svc.markRead('p1', 't1');
+    expect(s.gateway.emitToUser).toHaveBeenCalledWith('b1', 'read', expect.objectContaining({ threadId: 't1' }));
+  });
+});

@@ -1,4 +1,4 @@
-import { IsEmail, IsIn, IsObject, IsOptional, IsString, Length, MinLength } from 'class-validator';
+import { IsBoolean, IsEmail, IsIn, IsObject, IsOptional, IsString, Length, MinLength } from 'class-validator';
 import { PageQuery } from '../common/pagination';
 
 export const ADMIN_ROLES = ['ADMIN_SUPER', 'ADMIN_SUPPORT', 'ADMIN_FINANCE', 'ADMIN_COMPLIANCE', 'ADMIN_ANALYST'] as const;
@@ -18,6 +18,16 @@ export class OrderListQuery extends PageQuery {
 // FR-ADM-03: read-only lists of requests, quotations and shipments, filtered by status.
 export class ActivityListQuery extends PageQuery {
   @IsOptional() @IsString() status?: string;
+}
+
+// FR-NOT-06: reword one message, or put the original back.
+export class TemplateDto {
+  @IsString() type: string;
+  @IsIn(['BUYER', 'PROVIDER', 'USER']) audience: 'BUYER' | 'PROVIDER' | 'USER';
+  @IsIn(['en', 'zh']) locale: 'en' | 'zh';
+  @IsOptional() @IsString() @Length(1, 120) title?: string;
+  @IsOptional() @IsString() @Length(1, 500) body?: string;
+  @IsOptional() @IsBoolean() reset?: boolean;
 }
 
 export class SetStatusDto {

@@ -72,3 +72,16 @@ describe('retry schedule', () => {
     expect(nextAttemptAt(MAX_ATTEMPTS, now)).toBeNull();
   });
 });
+
+describe('reworded messages (FR-NOT-06)', () => {
+  it('uses an administrator\'s wording for that audience and language, and the original everywhere else', () => {
+    const overrides = { 'order.shipped': { BUYER: { en: { title: 'On its way', body: 'Your parcel left the warehouse.' } } } };
+    expect(renderEvent('order.shipped', 'BUYER', 'en', overrides)).toMatchObject({ title: 'On its way', body: 'Your parcel left the warehouse.' });
+    expect(renderEvent('order.shipped', 'BUYER', 'zh', overrides)).toEqual(renderEvent('order.shipped', 'BUYER', 'zh'));
+    expect(renderEvent('order.shipped', 'BUYER', 'en')!.title).not.toBe('On its way');
+  });
+  it('ignores a half-filled override', () => {
+    const half = { 'order.shipped': { BUYER: { en: { title: 'Only a title', body: '' } } } };
+    expect(renderEvent('order.shipped', 'BUYER', 'en', half)).toEqual(renderEvent('order.shipped', 'BUYER', 'en'));
+  });
+});

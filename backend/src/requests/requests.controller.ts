@@ -125,6 +125,12 @@ class QuotationDto {
   @IsInt() @Min(1) @Max(365) leadTimeDays: number;
   @IsString() validUntil: string;
   @IsOptional() @IsString() @Length(0, 1000) note?: string;
+  @IsOptional() @IsArray() @ArrayMaxSize(5) @IsString({ each: true }) attachmentKeys?: string[];
+}
+
+class QuoteFileDto {
+  @IsIn(['image/jpeg', 'image/png', 'application/pdf']) contentType: string;
+  @IsInt() @Min(1) @Max(10 * 1024 * 1024) sizeBytes: number;
 }
 
 // FR-REQ-09: the provider's inbox can be narrowed by category, destination, quantity and age.
@@ -159,6 +165,12 @@ export class InboxController {
   @HttpCode(204)
   async decline(@Req() req: any, @Param('requestId') id: string) {
     await this.requests.decline(req.user.sub, id);
+  }
+
+  @Post('quotation-files/upload-url')
+  @UseGuards(KycApprovedGuard)
+  quoteFileUrl(@Req() req: any, @Body() dto: QuoteFileDto) {
+    return this.quotations.attachmentUpload(req.user.sub, dto.contentType, dto.sizeBytes);
   }
 
   @Post(':requestId/quotation')

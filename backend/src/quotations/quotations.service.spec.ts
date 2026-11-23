@@ -1,10 +1,11 @@
 import { jest } from '@jest/globals';
+import { pickFeeTier } from './quotation-calc';
 import { QuotationsService } from './quotations.service';
 
 type Fn = (...a: any[]) => Promise<any>;
 const future = (days: number) => new Date(Date.now() + days * 86_400_000);
 
-function setup(o: { request?: any; existing?: any; fx?: any; quotation?: any; version?: any; claim?: number; fee?: any; priorAsk?: any; asks?: any[] } = {}) {
+function setup(o: { request?: any; existing?: any; fx?: any; quotation?: any; version?: any; claim?: number; fee?: any; priorAsk?: any; asks?: any[]; tiers?: any[] } = {}) {
   const prisma: any = {
     requestRecipient: { findUnique: jest.fn<Fn>().mockResolvedValue({ declinedAt: null }) },
     sourcingRequest: {
@@ -30,14 +31,17 @@ function setup(o: { request?: any; existing?: any; fx?: any; quotation?: any; ve
     },
     profile: { findMany: jest.fn<Fn>().mockResolvedValue([{ userId: 'p1', displayName: 'Shenzhen Solar', countryCode: 'CN' }]) },
     reputation: { findMany: jest.fn<Fn>().mockResolvedValue([]) },
+    user: { findUnique: jest.fn<Fn>().mockResolvedValue({ role: 'SUPPLIER' }) },
     order: { create: jest.fn<Fn>().mockResolvedValue({ id: 'o1' }) },
     $queryRaw: jest.fn<Fn>().mockResolvedValue([{ n: 42n }]),
     $transaction: (fn: (t: unknown) => unknown) => fn(prisma),
   };
   const audit: any = { record: jest.fn<Fn>() };
   const outbox: any = { enqueue: jest.fn<Fn>() };
-  const config: any = { get: jest.fn<Fn>().mockResolvedValue(o.fee ?? { bps: 300 }) };
-  return { svc: new QuotationsService(prisma, audit, outbox, config), prisma, outbox };
+  const config: any = { get: jest.fn<Fn>().mockImplementation(async (k: string) => (k === 'fee.tiers' ? o.tiers ?? [] : o.fee ?? { bps: 300 })) };
+  const storage: any = { presignUpload: jest.fn<Fn>().mockResolvedValue({ url: 'https://up' }), presignDownload: jest.fn<Fn>().mockResolvedValue('https://dl'), head: jest.fn<Fn>().mockResolvedValue(true), read: jest.fn<Fn>().mockResolvedValue(Buffer.from('%PDF-1.4')), write: jest.fn<Fn>() };
+  const scanner: any = { scan: jest.fn<Fn>().mockResolvedValue('CLEAN') };
+  return { svc: new QuotationsService(prisma, audit, outbox, config, storage, scanner), prisma, outbox, storage };
 }
 
 const input = { currency: 'USD', itemMinor: '10000', shippingMinor: '2000', otherMinor: '0', leadTimeDays: 7, validUntil: future(10).toISOString() };
@@ -74,6 +78,55 @@ describe('QuotationsService.submit', () => {
     const r = await svc.submit('p1', 'r1', input);
     expect(r.buyerTotalMinor).toBe(12_360n * 130n);
     expect(prisma.quotationVersion.create.mock.calls[0][0].data.fxRate).toBe('130.0000000000');
+  });
+});
+
+describe('fee tiers (FR-ADM-05)', () => {
+  it('charges the tier for the category and provider type while it is in force', async () => {
+    const tiers = [{ categoryId: 'cat1', providerRole: 'SUPPLIER', bps: 100 }];
+    const { svc, prisma } = setup({ tiers, request: { id: 'r1', buyerId: 'b1', status: 'OPEN', currency: 'USD', categoryId: 'cat1' } });
+    await svc.submit('p1', 'r1', input);
+    expect(prisma.quotationVersion.create.mock.calls[0][0].data.feeBps).toBe(100);
+  });
+  it('picks the most specific tier, ignores ones outside their dates, and falls back to the base fee', () => {
+    const now = new Date('2026-11-23T00:00:00Z');
+    const tiers = [
+      { bps: 250 },
+      { providerRole: 'SUPPLIER', bps: 200 },
+      { categoryId: 'c1', bps: 150 },
+      { categoryId: 'c1', providerRole: 'SUPPLIER', bps: 100 },
+      { categoryId: 'c1', providerRole: 'SUPPLIER', bps: 50, effectiveFrom: '2027-01-01' },
+      { categoryId: 'c2', bps: 10, effectiveTo: '2026-06-01' },
+    ];
+    expect(pickFeeTier(tiers, { categoryId: 'c1', providerRole: 'SUPPLIER', at: now })!.bps).toBe(100);
+    expect(pickFeeTier(tiers, { categoryId: 'c1', providerRole: 'AGENT', at: now })!.bps).toBe(150);
+    expect(pickFeeTier(tiers, { categoryId: 'c9', providerRole: 'SUPPLIER', at: now })!.bps).toBe(200);
+    expect(pickFeeTier(tiers, { categoryId: 'c2', providerRole: 'AGENT', at: now })!.bps).toBe(250);
+    expect(pickFeeTier(tiers, { categoryId: 'c1', providerRole: 'SUPPLIER', at: new Date('2027-02-01') })!.bps).toBe(50);
+    expect(pickFeeTier([], { categoryId: 'c1' })).toBeNull();
+  });
+});
+
+describe('QuotationsService attachments (FR-QUO-10)', () => {
+  it('hands out an upload slot only for JPG, PNG and PDF within 10 MB', async () => {
+    const { svc } = setup();
+    const r = await svc.attachmentUpload('p1', 'application/pdf', 1000);
+    expect(r.key).toMatch(/^quotations\/p1\/.+\.pdf$/);
+    await expect(svc.attachmentUpload('p1', 'application/zip', 1000)).rejects.toMatchObject({ code: 'VALIDATION_FAILED' });
+    await expect(svc.attachmentUpload('p1', 'image/png', 11 * 1024 * 1024)).rejects.toMatchObject({ code: 'VALIDATION_FAILED' });
+  });
+  it('keeps a proforma PDF with the version', async () => {
+    const { svc, prisma } = setup();
+    await svc.submit('p1', 'r1', { ...input, attachmentKeys: ['quotations/p1/a.pdf'] });
+    expect(prisma.quotationVersion.create.mock.calls[0][0].data.attachmentKeys).toEqual(['quotations/p1/a.pdf']);
+  });
+  it('refuses another provider\'s file, too many files, and a fake PDF', async () => {
+    await expect(setup().svc.submit('p1', 'r1', { ...input, attachmentKeys: ['quotations/p2/a.pdf'] })).rejects.toMatchObject({ code: 'VALIDATION_FAILED' });
+    const many = Array.from({ length: 6 }, (_, i) => `quotations/p1/${i}.pdf`);
+    await expect(setup().svc.submit('p1', 'r1', { ...input, attachmentKeys: many })).rejects.toMatchObject({ code: 'VALIDATION_FAILED' });
+    const s = setup();
+    s.storage.read.mockResolvedValue(Buffer.from('not a pdf'));
+    await expect(s.svc.submit('p1', 'r1', { ...input, attachmentKeys: ['quotations/p1/a.pdf'] })).rejects.toMatchObject({ code: 'UPLOAD_REJECTED' });
   });
 });
 

@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:url_launcher/url_launcher.dart';
 import '../../core/money.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/theme/widgets.dart';
@@ -118,6 +119,20 @@ class _QuoteDetailScreenState extends ConsumerState<QuoteDetailScreen> {
             if ((q['note'] as String?)?.trim().isNotEmpty == true) ...[
               const SizedBox(height: 12),
               PCard(child: Text(q['note'] as String)),
+            ],
+            if ((q['attachments'] as List?)?.isNotEmpty == true) ...[
+              const SizedBox(height: 12),
+              Eyebrow(l.quoteFiles),
+              const SizedBox(height: 6),
+              for (final a in q['attachments'] as List)
+                PCard(
+                  onTap: () => launchUrl(Uri.parse((a as Map)['url'] as String), mode: LaunchMode.externalApplication),
+                  child: Row(children: [
+                    Icon((a as Map)['kind'] == 'pdf' ? Icons.picture_as_pdf_outlined : Icons.image_outlined),
+                    const SizedBox(width: 10),
+                    Text(a['kind'] == 'pdf' ? l.quoteFilePdf : l.quoteFilePhoto),
+                  ]),
+                ),
             ],
             const SizedBox(height: 12),
             OutlinedButton(

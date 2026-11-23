@@ -3,9 +3,10 @@ import { Prisma } from '@prisma/client';
 import { AppError } from '../common/app-error';
 import { decodeCursor, toPage } from '../common/pagination';
 import { DomainEvent, EventBus } from '../events/event-bus';
+import { ConfigStore } from '../config/config-store.module';
 import { PrismaService } from '../prisma/prisma.module';
 import {
-  CATEGORIES, CHANNELS, Category, Channel, DEFAULT_CHANNELS, enabledChannels, EVENT_TYPES, recipientsFor, renderEvent,
+  CATEGORIES, CHANNELS, TemplateOverrides, Category, Channel, DEFAULT_CHANNELS, enabledChannels, EVENT_TYPES, recipientsFor, renderEvent,
 } from './event-notifications';
 
 // Turns domain events into in-app notifications and queued deliveries (FR-NOT). Runs from the outbox relay, which
@@ -14,7 +15,7 @@ import {
 export class NotificationCentre implements OnModuleInit {
   private readonly log = new Logger('Notifications');
 
-  constructor(private prisma: PrismaService, private bus: EventBus) {}
+  constructor(private prisma: PrismaService, private bus: EventBus, private config: ConfigStore) {}
 
   onModuleInit() {
     for (const type of EVENT_TYPES) this.bus.on(type, async (e) => void (await this.handle(e)));
@@ -30,7 +31,7 @@ export class NotificationCentre implements OnModuleInit {
       });
       if (!user || user.status === 'DEACTIVATED') continue;
       const locale = user.profile?.locale === 'zh' ? 'zh' : 'en';
-      const text = renderEvent(event.type, r.audience, locale);
+      const text = renderEvent(event.type, r.audience, locale, await this.config.get<TemplateOverrides>('notifications.templates', {}));
       if (!text) continue;
 
       const saved = await this.prisma.notificationPreference.findMany({ where: { userId: user.id, category: text.category } });

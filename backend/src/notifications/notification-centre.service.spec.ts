@@ -22,7 +22,7 @@ function setup(o: { user?: any; prefs?: any[]; tokens?: any[]; dupe?: boolean } 
     },
   };
   const bus: any = { on: jest.fn() };
-  return { svc: new NotificationCentre(prisma, bus), prisma, bus };
+  return { svc: new NotificationCentre(prisma, bus, { get: jest.fn<(...a: any[]) => Promise<any>>().mockImplementation(async (_k: string, d: any) => d) } as any), prisma, bus };
 }
 
 const ev = (type: string, payload: any, id = 'e1') => ({ id, type, payload });

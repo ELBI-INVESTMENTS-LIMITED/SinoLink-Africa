@@ -12,6 +12,10 @@ class ReviewDto {
   @IsOptional() @IsInt() @Min(1) @Max(5) logisticsRating?: number; // buyers only, when a logistics partner was used (FR-LOG-07)
 }
 
+class ReplyDto {
+  @IsString() @Length(2, 1000) reply: string;
+}
+
 class LogisticsRatingDto {
   @IsInt() @Min(1) @Max(5) rating: number;
 }
@@ -70,6 +74,13 @@ export class ReviewsController {
   @Get('orders/:id/review')
   forOrder(@Req() req: any, @Param('id') id: string) {
     return this.reviews.forOrder(req.user.sub, id);
+  }
+
+  @Post('reviews/:id/reply')
+  @HttpCode(200)
+  @Roles('AGENT', 'SUPPLIER')
+  reply(@Req() req: any, @Param('id') id: string, @Body() dto: ReplyDto) {
+    return this.reviews.reply(req.user.sub, id, dto.reply);
   }
 
   @Get('providers/:id/reviews')

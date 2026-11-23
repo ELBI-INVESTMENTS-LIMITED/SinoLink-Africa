@@ -144,6 +144,17 @@ class ReviewCard extends StatelessWidget {
           Expanded(child: Text([if (review['reviewer'] != null) review['reviewer'] as String, (review['createdAt'] as String).substring(0, 10)].join(' · '), style: const TextStyle(fontSize: 13, color: AppColors.muted))),
         ]),
         if (comment != null && comment.isNotEmpty) ...[const SizedBox(height: 6), Text(comment)],
+        if ((review['reply'] as String?)?.isNotEmpty == true)
+          Container(
+            margin: const EdgeInsets.only(top: 8),
+            padding: const EdgeInsets.all(10),
+            decoration: BoxDecoration(color: AppColors.infoTint, borderRadius: BorderRadius.circular(10)),
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text(AppLocalizations.of(context).reviewTheirReply, style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: AppColors.info)),
+              const SizedBox(height: 2),
+              Text(review['reply'] as String),
+            ]),
+          ),
       ]),
     );
   }

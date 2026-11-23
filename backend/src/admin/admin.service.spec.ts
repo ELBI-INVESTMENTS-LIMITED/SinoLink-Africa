@@ -75,3 +75,29 @@ describe('AdminService monitoring lists (FR-ADM-03)', () => {
     expect((await s.listShipments({ limit: 20 } as any)).items[0]).toMatchObject({ orderReference: 'SLA-202611-000007', partner: 'Swift Freight', status: 'IN_TRANSIT' });
   });
 });
+
+describe('AdminService templates (FR-NOT-06)', () => {
+  function mkT(existing: any = {}) {
+    const store = { get: jest.fn<(...a: any[]) => Promise<any>>().mockResolvedValue(existing), invalidate: jest.fn() };
+    const tx = { configSetting: { findUnique: jest.fn<(...a: any[]) => Promise<any>>().mockResolvedValue(null), create: jest.fn<(...a: any[]) => Promise<any>>().mockResolvedValue({}), update: jest.fn() } };
+    const prisma: any = { $transaction: (fn: (t: unknown) => unknown) => fn(tx) };
+    const svc = new AdminService(prisma, { record: jest.fn() } as any, store as any, { enqueue: jest.fn() } as any);
+    return { svc, tx };
+  }
+  const actor = { id: 'a', role: 'ADMIN_SUPER' };
+  it('saves reworded text in the config store and lists it as custom', async () => {
+    const { svc, tx } = mkT();
+    await svc.setTemplate(actor, { type: 'order.shipped', audience: 'BUYER', locale: 'en', title: '  On its way ', body: 'Left the warehouse.' });
+    expect(tx.configSetting.create.mock.calls[0][0].data.value).toEqual({ 'order.shipped': { BUYER: { en: { title: 'On its way', body: 'Left the warehouse.' } } } });
+    const listed = await mkT({ 'order.shipped': { BUYER: { en: { title: 'On its way', body: 'x' } } } }).svc.listTemplates();
+    expect(listed.find((t) => t.type === 'order.shipped' && t.audience === 'BUYER' && t.locale === 'en')).toMatchObject({ title: 'On its way', custom: true });
+    expect(listed.find((t) => t.type === 'order.shipped' && t.audience === 'BUYER' && t.locale === 'zh')!.custom).toBe(false);
+  });
+  it('puts the original back, and refuses unknown messages and empty text', async () => {
+    const { svc, tx } = mkT({ 'order.shipped': { BUYER: { en: { title: 'a', body: 'b' } } } });
+    await svc.setTemplate(actor, { type: 'order.shipped', audience: 'BUYER', locale: 'en', reset: true } as any);
+    expect(tx.configSetting.create.mock.calls[0][0].data.value['order.shipped'].BUYER).toEqual({});
+    await expect(svc.setTemplate(actor, { type: 'nope', audience: 'BUYER', locale: 'en', title: 'a', body: 'b' })).rejects.toMatchObject({ code: 'NOT_FOUND' });
+    await expect(svc.setTemplate(actor, { type: 'order.shipped', audience: 'BUYER', locale: 'en', title: ' ', body: 'b' })).rejects.toMatchObject({ code: 'VALIDATION_FAILED' });
+  });
+});

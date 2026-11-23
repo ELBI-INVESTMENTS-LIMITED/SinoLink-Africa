@@ -16,6 +16,7 @@ import Payments from './pages/Payments'
 import Exceptions from './pages/Exceptions'
 import Reviews from './pages/Reviews'
 import Activity from './pages/Activity'
+import Messages from './pages/Messages'
 import Orders from './pages/Orders'
 import MessageReports from './pages/MessageReports'
 import Listings from './pages/Listings'
@@ -37,6 +38,7 @@ export default function App() {
               <Route path="exceptions" element={<Exceptions />} />
               <Route path="reviews" element={<Reviews />} />
               <Route path="activity" element={<Activity />} />
+              <Route path="messages" element={<Messages />} />
               <Route path="disputes" element={<Disputes />} />
               <Route path="message-reports" element={<MessageReports />} />
               <Route path="listings" element={<Listings />} />

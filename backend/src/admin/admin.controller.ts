@@ -8,7 +8,7 @@ import { Actor, AdminService } from './admin.service';
 import { KycAdminService } from './kyc-admin.service';
 import { isResource, MasterDataService } from './master-data.service';
 import { KycDecisionDto, KycListQuery } from './kyc.dto';
-import { ActivityListQuery, ALL_ADMIN_ROLES, AuditQuery, CreateAdminDto, OrderListQuery, SetConfigDto, SetStatusDto, UserListQuery } from './admin.dto';
+import { TemplateDto, ActivityListQuery, ALL_ADMIN_ROLES, AuditQuery, CreateAdminDto, OrderListQuery, SetConfigDto, SetStatusDto, UserListQuery } from './admin.dto';
 
 const actor = (req: any): Actor => ({
   id: req.user.sub,
@@ -110,6 +110,18 @@ export class AdminController {
   @Roles('ADMIN_SUPER')
   config() {
     return this.admin.listConfig();
+  }
+
+  @Get('notification-templates')
+  @Roles('ADMIN_SUPER')
+  templates() {
+    return this.admin.listTemplates();
+  }
+
+  @Put('notification-templates')
+  @Roles('ADMIN_SUPER')
+  setTemplate(@Req() req: any, @Body() dto: TemplateDto) {
+    return this.admin.setTemplate(actor(req), dto);
   }
 
   @Put('config/:key')

@@ -20,6 +20,7 @@ const NAV: { to: string; label: string; icon: string; end?: boolean; roles?: str
   { to: '/message-reports', label: 'Message reports', icon: 'flag', roles: ['ADMIN_SUPER', 'ADMIN_SUPPORT'] },
   { to: '/listings', label: 'Listings', icon: 'tag', roles: ['ADMIN_SUPER', 'ADMIN_SUPPORT'] },
   { to: '/master', label: 'Master data', icon: 'database' },
+  { to: '/messages', label: 'Messages', icon: 'chat', roles: ['ADMIN_SUPER'] },
   { to: '/config', label: 'Configuration', icon: 'sliders', roles: ['ADMIN_SUPER'] },
   { to: '/reports', label: 'Reports', icon: 'chart' },
   { to: '/audit', label: 'Audit trail', icon: 'history', roles: ['ADMIN_SUPER', 'ADMIN_COMPLIANCE'] },

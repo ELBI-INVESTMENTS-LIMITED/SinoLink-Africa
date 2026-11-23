@@ -67,3 +67,33 @@ export function computeQuote(i: QuoteInput): QuoteTotals {
   const totalMinor = subtotalMinor + feeMinor;
   return { subtotalMinor, feeMinor, totalMinor, buyerTotalMinor: i.fx ? convertMinor(totalMinor, i.fx) : null };
 }
+
+// FR-ADM-05: fee tiers. Finance can set a different fee for a category, a provider type, or both, each with its own
+// dates. The most specific tier that is in force wins; with none, the base rule applies.
+export interface FeeTier {
+  categoryId?: string;
+  providerRole?: string;
+  bps: number;
+  minMinor?: string | number;
+  maxMinor?: string | number;
+  effectiveFrom?: string;
+  effectiveTo?: string;
+}
+
+export function pickFeeTier(tiers: FeeTier[], ctx: { categoryId?: string | null; providerRole?: string | null; at?: Date }): FeeTier | null {
+  const at = ctx.at ?? new Date();
+  let best: { tier: FeeTier; score: number } | null = null;
+  for (const t of tiers ?? []) {
+    if (t.effectiveFrom && new Date(t.effectiveFrom) > at) continue;
+    if (t.effectiveTo && new Date(t.effectiveTo) <= at) continue;
+    if (t.categoryId && t.categoryId !== ctx.categoryId) continue;
+    if (t.providerRole && t.providerRole !== ctx.providerRole) continue;
+    const score = (t.categoryId ? 2 : 0) + (t.providerRole ? 1 : 0);
+    // On a tie, the tier that came into force most recently wins.
+    const newer = best && score === best.score && new Date(t.effectiveFrom ?? 0) > new Date(best.tier.effectiveFrom ?? 0);
+    if (!best || score > best.score || newer) best = { tier: t, score };
+  }
+  return best?.tier ?? null;
+}
+
+export const tierToRule = (t: FeeTier): FeeRule => ({ bps: t.bps, minMinor: BigInt(t.minMinor ?? 0), maxMinor: t.maxMinor === undefined ? undefined : BigInt(t.maxMinor) });

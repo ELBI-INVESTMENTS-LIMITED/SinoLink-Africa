@@ -13,3 +13,4 @@ void main() {
     expect(contentTypeFor('id.pdf', allowPdf: true), 'application/pdf');
   });
 }
+

@@ -1,7 +1,9 @@
 import 'package:dio/dio.dart';
+import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/api/api_client.dart';
+import '../../core/api/presigned_upload.dart';
 import '../../core/money.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/theme/widgets.dart';
@@ -40,6 +42,15 @@ class _QuoteFormScreenState extends ConsumerState<QuoteFormScreen> {
   DateTime _validUntil = DateTime.now().add(const Duration(days: 7));
   bool _busy = false;
   Json? _result;
+  final _files = <PlatformFile>[]; // photos and a proforma invoice (FR-QUO-10)
+
+  Future<void> _pickFiles() async {
+    final res = await FilePicker.pickFiles(type: FileType.custom, allowedExtensions: const ['jpg', 'jpeg', 'png', 'pdf'], allowMultiple: true, withData: true);
+    if (res == null) return;
+    setState(() => _files
+      ..addAll(res.files.where((f) => f.bytes != null && f.size <= 10 * 1024 * 1024))
+      ..removeRange(_files.length > 5 ? 5 : _files.length, _files.length));
+  }
 
   @override
   void initState() {
@@ -78,7 +89,16 @@ class _QuoteFormScreenState extends ConsumerState<QuoteFormScreen> {
     if (item == null || shipping == null || other == null) return;
     setState(() => _busy = true);
     try {
-      final r = await ref.read(dioProvider).post(
+      final dio = ref.read(dioProvider);
+      final keys = <String>[];
+      for (final f in _files) {
+        final type = contentTypeFor(f.name, allowPdf: true);
+        if (type == null) continue;
+        final u = await dio.post('/inbox/quotation-files/upload-url', data: {'contentType': type, 'sizeBytes': f.size});
+        await uploadPresigned(upload: Map<String, dynamic>.from(u.data['upload'] as Map), bytes: f.bytes!, filename: f.name, contentType: type);
+        keys.add(u.data['key'] as String);
+      }
+      final r = await dio.post(
         '/inbox/${widget.request['id']}/quotation',
         options: idempotent(),
         data: {
@@ -90,6 +110,7 @@ class _QuoteFormScreenState extends ConsumerState<QuoteFormScreen> {
           // End of the chosen day, so "valid until Friday" includes Friday.
           'validUntil': DateTime(_validUntil.year, _validUntil.month, _validUntil.day, 23, 59).toUtc().toIso8601String(),
           if (_note.text.trim().isNotEmpty) 'note': _note.text.trim(),
+          if (keys.isNotEmpty) 'attachmentKeys': keys,
         },
       );
       ref.invalidate(myQuotationsProvider);
@@ -153,6 +174,12 @@ class _QuoteFormScreenState extends ConsumerState<QuoteFormScreen> {
           LabeledField(label: l.validUntil, controller: TextEditingController(text: _validUntil.toIso8601String().substring(0, 10)), readOnly: true, onTap: _pickDate, suffixIcon: const Icon(Icons.calendar_today_outlined)),
           const SizedBox(height: 14),
           LabeledField(label: l.noteOptional, controller: _note, maxLines: 3, maxLength: 1000),
+          const SizedBox(height: 8),
+          Wrap(spacing: 8, runSpacing: 4, children: [
+            for (final f in _files) InputChip(label: Text(f.name, overflow: TextOverflow.ellipsis), onDeleted: _busy ? null : () => setState(() => _files.remove(f))),
+          ]),
+          if (_files.length < 5) Align(alignment: Alignment.centerLeft, child: TextButton.icon(onPressed: _busy ? null : _pickFiles, icon: const Icon(Icons.attach_file), label: Text(l.quoteAttach))),
+          Text(l.quoteAttachHint, style: const TextStyle(fontSize: 13, color: AppColors.muted)),
           const SizedBox(height: 8),
           Container(
             padding: const EdgeInsets.all(16),
