@@ -13,6 +13,8 @@ import 'orders_repository.dart';
 String orderStatusLabel(AppLocalizations l, String s) => switch (s) {
       'AWAITING_PAYMENT' => l.orderAwaitingPayment,
       'PAID' => l.orderPaid,
+      'PURCHASED' => l.orderPurchased,
+      'INSPECTION' => l.orderInspection,
       'SHIPPED' => l.orderShipped,
       'DELIVERED' => l.orderDelivered,
       'COMPLETED' => l.orderCompleted,

@@ -6,6 +6,7 @@ import { JwtGuard, Roles } from '../auth/jwt.guard';
 import { Idempotent } from '../common/idempotency.interceptor';
 import { PageQuery } from '../common/pagination';
 import { DISPUTE_CATEGORIES, DisputeCategory, DisputesService } from '../disputes/disputes.service';
+import { FULFILMENT_STAGES, FulfilmentStage } from './order-state';
 import { MAX_EVIDENCE_BYTES, OrdersService } from './orders.service';
 import { SHIPMENT_MODES, ShipmentMode, TRACKING_STATUSES, TrackingStatus } from './shipment-state';
 
@@ -13,6 +14,12 @@ class PayDto {
   @IsUUID() addressId: string;
   @IsOptional() @IsIn(['MTN_MOMO', 'AIRTEL_MONEY', 'MPESA', 'CARD', 'BANK_TRANSFER']) method?: string;
   @IsOptional() @Matches(/^\+\d{8,15}$/, { message: 'Enter the Mobile Money number with its country code, like +256700000000.' }) phone?: string;
+}
+
+class StageDto {
+  @IsIn(FULFILMENT_STAGES) stage: FulfilmentStage;
+  @IsOptional() @IsString() @Length(0, 500) note?: string;
+  @IsOptional() @IsString() evidenceKey?: string;
 }
 
 class ShipDto {
@@ -105,6 +112,15 @@ export class OrdersController {
   @Roles('AGENT', 'SUPPLIER')
   evidenceUrl(@Req() req: any, @Param('id') id: string, @Body() dto: EvidenceUploadDto) {
     return this.orders.evidenceUpload(req.user.sub, id, dto.contentType, dto.sizeBytes);
+  }
+
+  // FR-ORD-02, FR-ORD-05: record that the goods were purchased, then inspected, with a note or photo as evidence.
+  @Post(':id/stage')
+  @Idempotent()
+  @Roles('AGENT', 'SUPPLIER')
+  @HttpCode(200)
+  stage(@Req() req: any, @Param('id') id: string, @Body() dto: StageDto) {
+    return this.orders.markStage(req.user.sub, id, dto.stage, dto);
   }
 
   @Post(':id/ship')

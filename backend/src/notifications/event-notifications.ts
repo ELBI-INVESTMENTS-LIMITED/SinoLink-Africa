@@ -98,6 +98,14 @@ export const RULES: Record<string, Rule> = {
       PROVIDER: same('Order cancelled', 'This order was cancelled.', '订单已取消', '该订单已取消。'),
     },
   },
+  'order.purchased': {
+    category: 'ORDERS', recipients: buyer,
+    copy: { BUYER: same('Your goods were purchased', 'The provider bought your goods. They will be inspected before shipping.', '货物已采购', '服务商已采购您的货物，发货前将进行检验。') },
+  },
+  'order.inspected': {
+    category: 'ORDERS', recipients: buyer,
+    copy: { BUYER: same('Your goods were inspected', 'The provider inspected your goods. They are being prepared to ship.', '货物已检验', '服务商已检验您的货物，正在准备发货。') },
+  },
   'dispute.opened': {
     category: 'ORDERS', recipients: both,
     copy: {

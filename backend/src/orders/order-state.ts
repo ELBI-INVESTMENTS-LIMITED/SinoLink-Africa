@@ -36,6 +36,10 @@ const ALLOWED: Partial<Record<OrderAction, OrderActor[]>> = {
 };
 export const actorMay = (actor: OrderActor, action: OrderAction) => ALLOWED[action]?.includes(actor) ?? false;
 
+// Steps inside the paid stage, before the order ships (FR-ORD-02). They do not change the order's status.
+export const FULFILMENT_STAGES = ['PURCHASED', 'INSPECTION'] as const;
+export type FulfilmentStage = (typeof FULFILMENT_STAGES)[number];
+
 export const DEFAULT_AUTO_COMPLETE_DAYS = 7;
 export const DEFAULT_UNPAID_TIMEOUT_HOURS = 72;
 

@@ -18,7 +18,7 @@ class TimelineStep {
 }
 
 /// The normal life of an order, in order.
-const orderPath = ['AWAITING_PAYMENT', 'PAID', 'SHIPPED', 'DELIVERED', 'COMPLETED'];
+const orderPath = ['AWAITING_PAYMENT', 'PAID', 'PURCHASED', 'INSPECTION', 'SHIPPED', 'DELIVERED', 'COMPLETED'];
 
 /// Done, current and upcoming steps (design BA-13). An order that left the normal path (disputed, cancelled, refunded)
 /// shows the steps it did reach, then where it ended up.
@@ -30,7 +30,16 @@ List<TimelineStep> timelineSteps(String status, List<Json> history) {
   DateTime? when(String s) => reached[s] == null ? null : DateTime.tryParse(reached[s]!['createdAt'] as String);
   String? note(String s) => reached[s]?['note'] as String?;
 
-  final index = orderPath.indexOf(status);
+  // Purchased and Inspection are steps inside the paid stage (FR-ORD-02): while the order is paid, the latest one recorded is current.
+  var effective = status;
+  if (status == 'PAID') {
+    if (reached.containsKey('INSPECTION')) {
+      effective = 'INSPECTION';
+    } else if (reached.containsKey('PURCHASED')) {
+      effective = 'PURCHASED';
+    }
+  }
+  final index = orderPath.indexOf(effective);
   if (index >= 0) {
     return [
       for (var i = 0; i < orderPath.length; i++)

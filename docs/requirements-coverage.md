@@ -11,7 +11,7 @@ Every functional requirement (FR) and non-functional requirement (NFR) in the SR
 
 | | Total | Built | Waiting on outside | Partly | Not built |
 |---|---|---|---|---|---|
-| Functional (FR) | 135 | 108 | 4 | 16 | 7 |
+| Functional (FR) | 135 | 109 | 4 | 15 | 7 |
 | Non-functional (NFR) | 32 | 10 | 2 | 15 | 5 |
 
 ## User groups
@@ -128,10 +128,10 @@ Every functional requirement (FR) and non-functional requirement (NFR) in the SR
 | ID | Status | Note |
 |---|---|---|
 | FR-ORD-01 | Built | Every order gets SLA-YYYYMM-NNNNNN from a database sequence; shown in the app, admin site and receipts |
-| FR-ORD-02 | Partly | Eight order states; Purchased and Inspection are not separate steps |
+| FR-ORD-02 | Partly | Purchased and Inspection are now steps inside the paid stage (recorded by the provider, not forced before shipping). Request stages, then in transit, customs and out for delivery, live in the request and shipment timelines, not in one 14-step list |
 | FR-ORD-03 | Built | State machine with roles per action |
 | FR-ORD-04 | Built | Every change recorded with actor, time and note; not editable |
-| FR-ORD-05 | Partly | Evidence required when shipping and delivering, not at Purchased or Inspection |
+| FR-ORD-05 | Built | A note or photo is required at Purchased, Inspection and Shipped; delivery needs the buyer code |
 | FR-ORD-06 | Built | Buyer dashboard with filters and detail |
 | FR-ORD-07 | Built | Provider order list with the actions allowed at each stage |
 | FR-ORD-08 | Built | Buyer confirms receipt; auto-complete after 7 days; delivery code |
