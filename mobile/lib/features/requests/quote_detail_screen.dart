@@ -126,7 +126,7 @@ class _QuoteDetailScreenState extends ConsumerState<QuoteDetailScreen> {
               const SizedBox(height: 6),
               for (final a in q['attachments'] as List)
                 PCard(
-                  onTap: () => launchUrl(Uri.parse((a as Map)['url'] as String), mode: LaunchMode.externalApplication),
+                  onTap: () => launchUrl(Uri.parse(a['url'] as String), mode: LaunchMode.externalApplication),
                   child: Row(children: [
                     Icon((a as Map)['kind'] == 'pdf' ? Icons.picture_as_pdf_outlined : Icons.image_outlined),
                     const SizedBox(width: 10),

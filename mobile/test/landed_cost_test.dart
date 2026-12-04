@@ -11,7 +11,7 @@ void main() {
   });
 
   testWidgets('the total follows what the buyer types', (tester) async {
-    await tester.pumpWidget(MaterialApp(localizationsDelegates: AppLocalizations.localizationsDelegates, supportedLocales: AppLocalizations.supportedLocales, home: const LandedCostScreen(currency: 'KES')));
+    await tester.pumpWidget(const MaterialApp(localizationsDelegates: AppLocalizations.localizationsDelegates, supportedLocales: AppLocalizations.supportedLocales, home: LandedCostScreen(currency: 'KES')));
     await tester.enterText(find.byType(TextField).at(0), '2500');
     await tester.enterText(find.byType(TextField).at(1), '500');
     await tester.pump();
