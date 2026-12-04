@@ -1,3 +1,4 @@
+# SUPERSEDED: hosting moved to Railway, see docs/deploy-railway.md. Kept for reference until the Render services are shut down.
 # Render Blueprint: API, admin console, Postgres and Key Value (Redis).
 # Everything is on Render's free plans: web services sleep after 15 minutes idle (first request takes ~1 minute), the free
 # Postgres is deleted 30 days after creation, and background jobs only run while the API is awake.
