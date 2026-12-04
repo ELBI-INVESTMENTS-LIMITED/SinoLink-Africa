@@ -4,7 +4,7 @@ import * as argon2 from 'argon2';
 // Creates the first Super Administrator (FR-AUTH-08). Idempotent.
 // Usage: SEED_ADMIN_EMAIL=... SEED_ADMIN_PASSWORD=... npm run seed:admin   (after `npm run build`)
 async function main() {
-  const email = process.env.SEED_ADMIN_EMAIL;
+  const email = process.env.SEED_ADMIN_EMAIL?.trim().toLowerCase();
   const password = process.env.SEED_ADMIN_PASSWORD;
   if (!email || !password || password.length < 12) {
     throw new Error('Set SEED_ADMIN_EMAIL and SEED_ADMIN_PASSWORD (min 12 characters).');
