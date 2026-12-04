@@ -77,6 +77,13 @@ describe('signing in (FR-AUTH-03, FR-AUTH-06)', () => {
     expect(r.refreshToken).toMatch(/^sess1\.[0-9a-f]{64}$/);
     expect(s.prisma.session.create.mock.calls[0][0].data.refreshHash).toBe(sha(r.refreshToken.split('.')[1]));
   });
+  it('finds an account whose email differs only in capitals or stray spaces', async () => {
+    const s = setup();
+    s.prisma.user.findUnique.mockImplementation(async (a: any) => (a.where.email === 'a@x.com' ? { id: 'u1', role: 'SUPPLIER', status: 'ACTIVE', passwordHash: hash, email: 'a@x.com', totpEnabledAt: null } : null));
+    const r: any = await s.svc.login({ identifier: ' A@X.com ', password: 'correct horse battery', device: 'S10' });
+    expect(r.accessToken).toBeDefined();
+  });
+
   it('answers a wrong password and an unknown account the same way, and counts the failures', async () => {
     const s = setup();
     await expect(s.svc.login({ identifier: 'a@x.com', password: 'wrong' })).rejects.toThrow('Invalid credentials');

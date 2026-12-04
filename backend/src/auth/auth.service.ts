@@ -82,8 +82,13 @@ export class AuthService {
     return (await this.redis.set(this.resendKey(identifier), '1', 'EX', this.num('OTP_RESEND_SECONDS', 60), 'NX')) === 'OK';
   }
 
-  private findByIdentifier(identifier: string) {
-    return this.prisma.user.findUnique({ where: isEmail(identifier) ? { email: identifier } : { phone: identifier } });
+  // An email is matched as typed first (accounts made before emails were lower-cased), then in lower case without stray spaces.
+  private async findByIdentifier(identifier: string) {
+    if (!isEmail(identifier.trim())) return this.prisma.user.findUnique({ where: { phone: identifier } });
+    const exact = await this.prisma.user.findUnique({ where: { email: identifier } });
+    if (exact) return exact;
+    const tidy = identifier.trim().toLowerCase();
+    return tidy === identifier ? null : this.prisma.user.findUnique({ where: { email: tidy } });
   }
 
   async verifyOtp(dto: VerifyOtpDto) {
