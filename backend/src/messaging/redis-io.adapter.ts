@@ -11,7 +11,11 @@ export class RedisIoAdapter extends IoAdapter {
   constructor(app: INestApplication) {
     super(app);
     const pub = app.get(RedisService);
-    this.adapter = createAdapter(pub, pub.duplicate());
+    // A duplicate does not inherit the original's error listener, and an unhandled error stops the whole API. The original
+    // already logs connection problems, so the duplicate only needs to stay quiet and keep retrying.
+    const sub = pub.duplicate();
+    sub.on('error', () => undefined);
+    this.adapter = createAdapter(pub, sub);
   }
 
   createIOServer(port: number, options?: ServerOptions) {
