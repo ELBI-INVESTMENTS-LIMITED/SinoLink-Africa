@@ -106,7 +106,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
   Future<void> _deleteAccount() async {
     final l = AppLocalizations.of(context);
     final password = await showDialog<String>(context: context, builder: (_) => _PasswordDialog(l: l));
-    if (password == null) return;
+    if (password == null || !mounted) return;
     final nav = Navigator.of(context);
     final messenger = ScaffoldMessenger.of(context);
     setState(() => _busy = true);
