@@ -9,6 +9,7 @@ function setup(opts: { addresses?: any[]; user?: any; kyc?: any; head?: any; sca
   const prisma: any = {
     country: { findFirst: jest.fn<Fn>().mockResolvedValue({ code: 'KE' }), count: jest.fn<Fn>().mockImplementation(async (a: any) => a.where.code.in.length) },
     currency: { findFirst: jest.fn<Fn>().mockResolvedValue(opts.currency === false ? null : { code: 'UGX' }) },
+    city: { findMany: jest.fn<Fn>().mockResolvedValue([{ name: 'Kampala' }, { name: 'Entebbe' }]) },
     category: { findMany: jest.fn<Fn>().mockResolvedValue([{ id: 'c1', nameEn: 'Lighting', nameZh: '照明', parentId: null }]) },
     profile: {
       findUnique: jest.fn<Fn>().mockResolvedValue({ userId: 'u', avatarKey: null }),
@@ -88,6 +89,23 @@ describe('ProfilesService categories', () => {
     const q = prisma.category.findMany.mock.calls[0][0];
     expect(q.where).toEqual({ active: true });
     expect(q.orderBy).toEqual([{ sortOrder: 'asc' }, { nameEn: 'asc' }]);
+  });
+});
+
+describe('ProfilesService cities (profile dropdown)', () => {
+  it('lists the active cities of one country, bigger cities first', async () => {
+    const { svc, prisma } = setup();
+    expect(await svc.cities(' ug ')).toEqual([{ name: 'Kampala' }, { name: 'Entebbe' }]);
+    const q = prisma.city.findMany.mock.calls[0][0];
+    expect(q.where).toEqual({ countryCode: 'UG', active: true });
+    expect(q.orderBy).toEqual([{ sortOrder: 'asc' }, { name: 'asc' }]);
+  });
+  it('answers an empty list without touching the database for a missing or malformed country', async () => {
+    const { svc, prisma } = setup();
+    expect(await svc.cities()).toEqual([]);
+    expect(await svc.cities('Uganda')).toEqual([]);
+    expect(await svc.cities('1; --')).toEqual([]);
+    expect(prisma.city.findMany).not.toHaveBeenCalled();
   });
 });
 

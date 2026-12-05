@@ -1,4 +1,4 @@
-import { Body, Controller, Delete, Get, HttpCode, Param, Post, Put, Req, UseGuards } from '@nestjs/common';
+import { Body, Controller, Delete, Get, HttpCode, Param, Post, Put, Query, Req, UseGuards } from '@nestjs/common';
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 import { ArrayMaxSize, IsArray, IsBoolean, IsIn, IsInt, IsNotEmpty, IsOptional, IsString, Length, Matches, Max, Min } from 'class-validator';
 import { JwtGuard, Roles } from '../auth/jwt.guard';
@@ -72,6 +72,11 @@ export class ProfilesController {
   @Get('countries')
   countries() {
     return this.profiles.countries();
+  }
+
+  @Get('cities')
+  cities(@Query('country') country?: string) {
+    return this.profiles.cities(country);
   }
 
   @Get('currencies')

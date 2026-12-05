@@ -17,6 +17,9 @@ const RESOURCES: Resource[] = [
   { key: 'countries', title: 'Countries', pk: 'code', fields: [
     { name: 'code', label: 'Code', required: true }, { name: 'name', label: 'Name', required: true },
     { name: 'dialCode', label: 'Dial code' }, { name: 'active', label: 'Active', kind: 'bool' }] },
+  { key: 'cities', title: 'Cities', pk: 'id', fields: [
+    { name: 'countryCode', label: 'Country code', required: true }, { name: 'name', label: 'City', required: true },
+    { name: 'sortOrder', label: 'Order', kind: 'number' }, { name: 'active', label: 'Active', kind: 'bool' }] },
   { key: 'currencies', title: 'Currencies', pk: 'code', fields: [
     { name: 'code', label: 'Code', required: true }, { name: 'name', label: 'Name', required: true },
     { name: 'minorUnit', label: 'Minor unit', kind: 'number' }, { name: 'active', label: 'Active', kind: 'bool' }] },

@@ -36,6 +36,12 @@ final countriesProvider = FutureProvider<List<Json>>((ref) async {
   return [for (final c in r.data as List) Map<String, dynamic>.from(c as Map)];
 });
 
+/// The cities offered for one country (ISO code); empty when the country has no list, and the form then asks for text.
+final citiesProvider = FutureProvider.family<List<String>, String>((ref, code) async {
+  final r = await ref.watch(dioProvider).get('/cities', queryParameters: {'country': code});
+  return [for (final c in r.data as List) (c as Map)['name'] as String];
+});
+
 final addressesProvider = FutureProvider<List<Json>>((ref) async {
   ref.watch(authProvider.select((a) => a.epoch));
   final r = await ref.watch(dioProvider).get('/addresses');

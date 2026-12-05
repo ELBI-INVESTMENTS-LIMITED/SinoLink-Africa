@@ -9,6 +9,7 @@ import { Actor } from './admin.service';
 const RESOURCES = {
   categories: { model: 'category', pk: 'id', fields: ['parentId', 'nameEn', 'nameZh', 'active', 'sortOrder'], order: { sortOrder: 'asc' } },
   countries: { model: 'country', pk: 'code', fields: ['code', 'name', 'dialCode', 'active'], order: { code: 'asc' } },
+  cities: { model: 'city', pk: 'id', fields: ['countryCode', 'name', 'active', 'sortOrder'], order: { name: 'asc' } },
   currencies: { model: 'currency', pk: 'code', fields: ['code', 'name', 'minorUnit', 'active'], order: { code: 'asc' } },
   checklists: { model: 'kycChecklistItem', pk: 'id', fields: ['role', 'country', 'docType', 'required', 'sortOrder', 'active'], order: { sortOrder: 'asc' } },
   'fx-rates': { model: 'fxRate', pk: 'id', fields: ['base', 'quote', 'rate', 'asOf', 'source'], order: { asOf: 'desc' } },

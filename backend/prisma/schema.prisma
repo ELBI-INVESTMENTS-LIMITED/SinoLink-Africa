@@ -204,6 +204,18 @@ model Country {
   active   Boolean @default(true)
 }
 
+// Cities offered on the profile form, per country; administrators maintain them in Master data.
+model City {
+  id          String  @id @default(uuid())
+  countryCode String
+  name        String
+  active      Boolean @default(true)
+  sortOrder   Int     @default(0)
+
+  @@unique([countryCode, name])
+  @@index([countryCode])
+}
+
 model Currency {
   code      String  @id // ISO 4217
   name      String
