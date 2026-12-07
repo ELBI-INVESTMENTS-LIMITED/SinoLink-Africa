@@ -36,6 +36,7 @@ export class ReportsService {
     const exps = new Map((await this.prisma.currency.findMany({ select: { code: true, minorUnit: true } })).map((c) => [c.code, c.minorUnit]));
     const money = (minor: unknown, currency: string) => minorToDecimal(String(minor ?? 0).split('.')[0], exps.get(currency) ?? 2);
 
+    if (id === 'audit') await this.audit.flush(); // entries not yet chained belong in the export too
     const { rows, note } = await def.run({ db: this.prisma, period, money });
     const truncated = rows.length > MAX_ROWS;
     return {

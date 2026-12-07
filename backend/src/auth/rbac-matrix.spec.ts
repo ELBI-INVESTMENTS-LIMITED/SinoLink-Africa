@@ -210,6 +210,7 @@ describe('role-by-endpoint matrix', () => {
   it('payouts are a finance duty', () => {
     expect(matrix(PayoutsAdminController)).toEqual({
       'GET /admin/payouts': ['ADMIN_SUPER', 'ADMIN_FINANCE'],
+      'POST /admin/payouts/:id/approve': ['ADMIN_SUPER', 'ADMIN_FINANCE'],
       'POST /admin/payouts/:id/paid': ['ADMIN_SUPER', 'ADMIN_FINANCE'],
     });
   });

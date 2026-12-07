@@ -27,6 +27,13 @@ export class PayoutsAdminController {
     return this.payouts.list(q.status, q.limit ?? 20, q.cursor);
   }
 
+  @Post(':id/approve')
+  @Idempotent()
+  @HttpCode(200)
+  approve(@Req() req: any, @Param('id') id: string) {
+    return this.payouts.approve(req.user.sub, req.user.role, id);
+  }
+
   @Post(':id/paid')
   @Idempotent()
   @HttpCode(200)

@@ -208,7 +208,7 @@ Every functional requirement (FR) and non-functional requirement (NFR) in the SR
 | FR-ADM-01 | Built | Dashboard metrics |
 | FR-ADM-02 | Built | Search users, suspend, restore, deactivate with a reason |
 | FR-ADM-03 | Built | Admin Activity page lists requests, quotations and shipments, alongside orders, listings, disputes and payouts |
-| FR-ADM-04 | Built | Payouts, escrow and a reconciliation Exceptions page |
+| FR-ADM-04 | Built | Payouts, escrow and a reconciliation Exceptions page. A payout at or above the amount set under `payout.dualApproval` needs a second finance administrator to approve it, and a different one to pay it |
 | FR-ADM-05 | Built | Fee tiers by category, provider type and effective dates (config key fee.tiers, as {"tiers": [...]}); the most specific tier in force wins, else the base fee. Edited on the Configuration page |
 | FR-ADM-06 | Built | Categories, countries, currencies, rates, checklists, fee components |
 | FR-ADM-07 | Built | Five administrator roles with distinct permissions |
@@ -232,7 +232,7 @@ Every functional requirement (FR) and non-functional requirement (NFR) in the SR
 |---|---|---|
 | FR-AUD-01 | Built | Audit record for sign-in, KYC, quotations, payments, status changes, admin actions, data export and deletion |
 | FR-AUD-02 | Built | Actor, role, action, entity, before and after, IP, device, time, correlation id |
-| FR-AUD-03 | Built | Admins search and export |
+| FR-AUD-03 | Built | Admins search the trail, and the super administrator and compliance can export it for a period as CSV, XLSX or PDF (Audit page); each export is itself recorded |
 | FR-AUD-04 | Built | Append-only hash chain, verified daily |
 | FR-AUD-05 | Built | Audit records kept for the configurable period (default 7 years, pending legal confirmation); never purged automatically |
 

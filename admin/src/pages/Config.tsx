@@ -68,6 +68,7 @@ export default function Config() {
         <button className="btn" disabled={save.isPending}>Save rules</button>
       </form>
       <form className="card" onSubmit={submit}>
+        <p className="muted">Large payouts need a second finance administrator. Set the amounts, in each currency's smallest unit, under the key <code>payout.dualApproval</code>, for example <code>{'{ "USD": 500000, "default": 2000000 }'}</code>. A currency with no figure and no default is paid on one approval. Until you set it, USD from 5,000 and CNY from 35,000 need two.</p>
         <div className="field"><label htmlFor="ck">Key</label><input id="ck" required pattern="[a-z0-9._-]+" title="lowercase letters, digits, . _ -" value={key} onChange={(e) => setKey(e.target.value)} /></div>
         <div className="field"><label htmlFor="cv">Value (JSON object)</label><textarea id="cv" rows={5} value={json} onChange={(e) => setJson(e.target.value)} spellCheck={false} /></div>
         {(parseError || save.error) && <p className="error" role="alert">{parseError || save.error?.message}</p>}

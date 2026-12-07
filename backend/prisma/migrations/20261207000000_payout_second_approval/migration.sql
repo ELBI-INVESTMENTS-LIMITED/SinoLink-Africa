@@ -1,0 +1,1 @@
+ALTER TABLE "Payout" ADD COLUMN "approvedBy" TEXT, ADD COLUMN "approvedAt" TIMESTAMP(3);
