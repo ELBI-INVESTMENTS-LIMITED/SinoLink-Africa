@@ -388,9 +388,18 @@ class _OrderDetailScreenState extends ConsumerState<OrderDetailScreen> {
   Future<void> _track() async {
     final draft = await askTracking(context);
     if (draft == null) return;
+    final path = '/orders/${widget.id}/tracking';
     await _run((dio) async {
-      final key = await _uploadEvidence(dio, draft.photo);
-      return dio.post('/orders/${widget.id}/tracking', data: trackingBody(draft, key));
+      try {
+        final key = await _uploadEvidence(dio, draft.photo);
+        return await dio.post(path, data: trackingBody(draft, key));
+      } on DioException catch (e) {
+        if (!isOffline(e)) rethrow;
+        // No signal (NFR-USA-02): keep the step on the phone; it is posted, with the time it happened, when back online.
+        await keepTrackingOffline(ref.read(offlineQueueProvider), path, draft);
+        if (mounted) _toast(AppLocalizations.of(context).trackingKeptOffline);
+        return null;
+      }
     });
   }
 

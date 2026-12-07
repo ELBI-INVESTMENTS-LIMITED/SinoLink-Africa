@@ -4,8 +4,9 @@ import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'api/api_client.dart';
 
 /// Things the person did while the phone had no connection, kept on the phone until they can be sent (NFR-USA-02).
-/// Only a new request, saved as a draft, is queued: it is safe to send late, and the person publishes it when they are
-/// ready. The queue is emptied when the person signs out, so it never goes out under someone else's account.
+/// Two kinds are queued, both safe to send late: a new request, saved as a draft (the person publishes it when ready),
+/// and a shipment tracking step, which carries the time it happened. The queue is emptied when the person signs out, so
+/// it never goes out under someone else's account.
 abstract class QueueStore {
   Future<String?> read();
   Future<void> write(String value);
@@ -58,6 +59,14 @@ class OfflineQueue {
     await _store.write(jsonEncode(all));
   }
 
+  /// Keeps a shipment tracking step to be posted to [path] later. [body] carries `occurredAt`, the time it happened,
+  /// so the timeline shows when the parcel really moved and not when the phone found a signal.
+  Future<void> addTracking(String path, Map<String, dynamic> body) async {
+    final all = await _load();
+    all.add({'kind': 'TRACKING', 'path': path, 'body': body, 'at': DateTime.now().toIso8601String()});
+    await _store.write(jsonEncode(all));
+  }
+
   Future<void> clear() => _store.clear();
 
   /// Sends what is waiting, oldest first. Stops at the first item the network still cannot take; an item the server
@@ -77,6 +86,7 @@ class OfflineQueue {
         }
         try {
           if (item['kind'] == 'REQUEST_DRAFT') await dio.post('/requests', data: item['body']);
+          if (item['kind'] == 'TRACKING') await dio.post(item['path'] as String, data: item['body']);
           sent++;
         } on DioException catch (e) {
           if (isOffline(e)) {

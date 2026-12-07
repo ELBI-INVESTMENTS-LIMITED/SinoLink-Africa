@@ -1,6 +1,7 @@
 import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../core/api/api_client.dart' show isOffline;
 import '../../core/theme/app_theme.dart';
 import '../../core/theme/widgets.dart';
 import '../../l10n/app_localizations.dart';
@@ -85,8 +86,14 @@ class _JobScreenState extends ConsumerState<JobScreen> {
       await dio.post('/logistics/jobs/${widget.orderId}/tracking', data: trackingBody(draft, key));
       ref.invalidate(jobProvider(widget.orderId));
       ref.invalidate(jobsProvider);
-    } on DioException {
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(l.saveFailed)));
+    } on DioException catch (e) {
+      if (isOffline(e)) {
+        // No signal (NFR-USA-02): keep the step on the phone; it is posted, with the time it happened, when back online.
+        await keepTrackingOffline(ref.read(offlineQueueProvider), '/logistics/jobs/${widget.orderId}/tracking', draft);
+        if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(l.trackingKeptOffline)));
+      } else if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(l.saveFailed)));
+      }
     } finally {
       if (mounted) setState(() => _busy = false);
     }
