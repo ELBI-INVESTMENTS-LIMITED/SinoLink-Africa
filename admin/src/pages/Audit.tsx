@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { useInfiniteQuery, useMutation } from '@tanstack/react-query'
-import { api } from '../lib/api'
+import { api, download } from '../lib/api'
 import { Chip, Hero, PageHead, Stat } from '../components/ui'
 
 interface Entry { seq: string; ts: string; actorId: string | null; actorRole: string | null; action: string; entityType: string; entityId: string | null; correlationId: string | null }
@@ -24,6 +24,16 @@ export default function Audit() {
     getNextPageParam: (last) => last.next_cursor ?? undefined,
   })
   const verify = useMutation({ mutationFn: () => api<{ ok: boolean; brokenAt: string | null }>('/admin/audit/verify') })
+  const [from, setFrom] = useState('')
+  const [to, setTo] = useState('')
+  const save = useMutation({
+    mutationFn: (format: string) => {
+      const p = new URLSearchParams({ format })
+      if (from) p.set('from', from)
+      if (to) p.set('to', to)
+      return download(`/admin/reports/audit?${p}`)
+    },
+  })
   const rows = list.data?.pages.flatMap((p) => p.items) ?? []
 
   const system = rows.filter((r) => !r.actorRole).length
@@ -42,6 +52,18 @@ export default function Audit() {
         </Hero>
       )}
       {verify.error && <p className="error" role="alert">{verify.error.message}</p>}
+      <section className="card" style={{ marginBottom: 16 }}>
+        <h3 style={{ marginTop: 0 }}>Export</h3>
+        <p className="muted">Download the audit trail for a period. Leave the dates empty for the default period. Every export is recorded here too.</p>
+        <div className="filters">
+          <input type="date" aria-label="From" value={from} onChange={(e) => setFrom(e.target.value)} />
+          <input type="date" aria-label="To" value={to} onChange={(e) => setTo(e.target.value)} />
+          {(['csv', 'xlsx', 'pdf'] as const).map((f) => (
+            <button key={f} className="btn ghost" disabled={save.isPending} onClick={() => save.mutate(f)}>{f.toUpperCase()}</button>
+          ))}
+        </div>
+        {save.error && <p className="error" role="alert">{save.error.message}</p>}
+      </section>
       <div className="stats">
         <Stat label="Entries shown" value={list.isLoading ? '—' : rows.length} hint="Newest first" icon="history" tone="blue" />
         <Stat label="By the system" value={list.isLoading ? '—' : system} hint="No signed-in person" icon="sliders" tone="violet" />

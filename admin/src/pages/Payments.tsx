@@ -6,7 +6,7 @@ import { Chip, Hero, PageHead, Stat } from '../components/ui'
 
 interface Payout {
   id: string; orderId: string; providerId: string; providerName: string | null; kind?: string; amountMinor: string; currency: string
-  status: string; reference: string | null; createdAt: string; paidAt: string | null
+  status: string; reference: string | null; createdAt: string; paidAt: string | null; needsApproval?: boolean; approvedBy?: string | null
 }
 
 // Finance work queue: providers owed money after an order completes or a dispute is settled for them.
@@ -26,6 +26,11 @@ export default function Payments() {
       body: JSON.stringify({ reference }),
     }),
     onSuccess: () => { setPaying(null); setReference(''); qc.invalidateQueries({ queryKey: ['payouts'] }) },
+  })
+
+  const approve = useMutation({
+    mutationFn: (id: string) => api(`/admin/payouts/${id}/approve`, { method: 'POST', headers: { 'Idempotency-Key': crypto.randomUUID() } }),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['payouts'] }),
   })
 
   const items = data?.items ?? []
@@ -52,6 +57,7 @@ export default function Payments() {
       <section className="card table-card">
         {error && <p className="error" role="alert">{error.message}</p>}
         {paid.error && <p className="error" role="alert">{paid.error.message}</p>}
+        {approve.error && <p className="error" role="alert">{approve.error.message}</p>}
         <table>
           <thead><tr><th>Provider</th><th>Amount</th><th>Created</th><th>{status === 'PAID' ? 'Reference' : ''}</th></tr></thead>
           <tbody>
@@ -67,7 +73,9 @@ export default function Payments() {
                       <button className="btn" disabled={reference.trim().length < 3 || paid.isPending} onClick={() => paid.mutate(p.id)}>Confirm paid</button>
                       <button className="btn ghost" onClick={() => setPaying(null)}>Cancel</button>
                     </span>
-                  ) : <button className="btn ghost" onClick={() => { setPaying(p.id); setReference('') }}>Mark paid</button>}
+                  ) : p.needsApproval && !p.approvedBy ? (
+                    <span className="actions"><Chip tone="orange">Needs a second approver</Chip> <button className="btn ghost" disabled={approve.isPending} onClick={() => approve.mutate(p.id)}>Approve</button></span>
+                  ) : <button className="btn ghost" onClick={() => { setPaying(p.id); setReference('') }}>{p.needsApproval ? 'Approved: mark paid' : 'Mark paid'}</button>}
                 </td>
               </tr>
             ))}

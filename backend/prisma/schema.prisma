@@ -652,6 +652,8 @@ model Payout {
   paidAt      DateTime?
   paidBy      String?
   reference   String? // bank or mobile-money reference entered by finance
+  approvedBy  String? // second finance administrator, required above the configured amount
+  approvedAt  DateTime?
   createdAt   DateTime     @default(now())
 
   @@index([providerId, status])

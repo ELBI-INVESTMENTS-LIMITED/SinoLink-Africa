@@ -38,6 +38,12 @@ describe('access', () => {
   });
 });
 
+describe('the audit trail export (FR-AUD-03)', () => {
+  it('is for the super administrator and compliance only', () => {
+    expect(REPORTS.find((r) => r.id === 'audit')!.roles.sort()).toEqual(['ADMIN_COMPLIANCE', 'ADMIN_SUPER']);
+  });
+});
+
 describe('running a report', () => {
   it('formats money with each currency\'s own decimals', async () => {
     const s = setup([

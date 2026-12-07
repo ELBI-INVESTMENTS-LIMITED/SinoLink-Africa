@@ -109,6 +109,35 @@ export const REPORTS: ReportDefinition[] = [
     },
   },
   {
+    id: 'audit',
+    title: 'Audit trail',
+    description: 'Every recorded action in the period: who did what, to which record, and when. Exporting it is itself recorded.',
+    roles: [SUPER, COMPLIANCE],
+    dated: true,
+    columns: [
+      { key: 'time', label: 'Time (UTC)', type: 'text' },
+      { key: 'actorRole', label: 'Role', type: 'text' },
+      { key: 'actorId', label: 'Actor', type: 'text' },
+      { key: 'action', label: 'Action', type: 'text' },
+      { key: 'entityType', label: 'Entity', type: 'text' },
+      { key: 'entityId', label: 'Entity id', type: 'text' },
+      { key: 'correlationId', label: 'Correlation id', type: 'text' },
+    ],
+    async run({ db, period }) {
+      const rows = await db.$queryRaw<any[]>`
+        SELECT ts, "actorRole", "actorId", action, "entityType", "entityId", "correlationId"
+        FROM "AuditLog"
+        WHERE ts >= ${period.start} AND ts < ${period.endExclusive}
+        ORDER BY seq LIMIT ${cap}`;
+      return {
+        rows: rows.map((r) => ({
+          time: new Date(r.ts).toISOString().slice(0, 19).replace('T', ' '), actorRole: r.actorRole ?? 'system', actorId: r.actorId, action: r.action,
+          entityType: r.entityType, entityId: r.entityId, correlationId: r.correlationId,
+        })),
+      };
+    },
+  },
+  {
     id: 'orders',
     title: 'Orders',
     description: 'Every order placed in the period with its parties, value and current status.',
