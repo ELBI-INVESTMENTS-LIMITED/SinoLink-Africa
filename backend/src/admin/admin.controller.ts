@@ -8,7 +8,7 @@ import { Actor, AdminService } from './admin.service';
 import { KycAdminService } from './kyc-admin.service';
 import { isResource, MasterDataService } from './master-data.service';
 import { KycDecisionDto, KycListQuery } from './kyc.dto';
-import { TemplateDto, ActivityListQuery, ALL_ADMIN_ROLES, AuditQuery, CreateAdminDto, OrderListQuery, SetConfigDto, SetStatusDto, UserListQuery } from './admin.dto';
+import { TemplateDto, ActivityListQuery, ALL_ADMIN_ROLES, AuditQuery, CreateAdminDto, OrderListQuery, SetConfigDto, SetRoleDto, SetStatusDto, UserListQuery } from './admin.dto';
 
 const actor = (req: any): Actor => ({
   id: req.user.sub,
@@ -78,6 +78,13 @@ export class AdminController {
   @Roles('ADMIN_SUPER', 'ADMIN_SUPPORT')
   setStatus(@Req() req: any, @Param('id') id: string, @Body() dto: SetStatusDto) {
     return this.admin.setStatus(actor(req), id, dto);
+  }
+
+  @Post('users/:id/role')
+  @HttpCode(200)
+  @Roles('ADMIN_SUPER')
+  setRole(@Req() req: any, @Param('id') id: string, @Body() dto: SetRoleDto) {
+    return this.admin.setRole(actor(req), id, dto);
   }
 
   // FR-PRF-02: after a first order only an administrator can change a buyer's type.

@@ -2,7 +2,7 @@ import { jest } from '@jest/globals';
 import { AdminService } from './admin.service';
 
 const mk = (target: { role: string; status: string } | null) => {
-  const tx = { user: { update: jest.fn<(...a: any[]) => Promise<any>>().mockResolvedValue({}) }, session: { updateMany: jest.fn() } };
+  const tx = { user: { update: jest.fn<(...a: any[]) => Promise<any>>().mockResolvedValue({}), count: jest.fn<(...a: any[]) => Promise<number>>().mockResolvedValue(1) }, session: { updateMany: jest.fn() } };
   const prisma: any = {
     user: { findUnique: jest.fn<(...a: any[]) => Promise<any>>().mockResolvedValue(target && { id: 't', ...target }) },
     $transaction: (fn: (t: unknown) => unknown) => fn(tx),
@@ -27,6 +27,41 @@ describe('AdminService.setStatus', () => {
     await svc.setStatus({ id: 'a', role: 'ADMIN_SUPPORT' }, 't', dto);
     expect(tx.session.updateMany).toHaveBeenCalled();
     expect(audit.record).toHaveBeenCalledWith(expect.objectContaining({ action: 'USER_STATUS_CHANGED', after: { status: 'SUSPENDED', reason: 'fraud report' } }), tx);
+  });
+});
+
+describe('AdminService.setRole', () => {
+  const asSuper = { id: 'a', role: 'ADMIN_SUPER' };
+  const dto = { role: 'ADMIN_FINANCE' as const, reason: 'moved to finance' };
+
+  it('refuses to change your own role', async () => {
+    await expect(mk(null).svc.setRole(asSuper, 'a', dto)).rejects.toMatchObject({ code: 'SELF_CHANGE' });
+  });
+  it('is for administrator accounts only', async () => {
+    await expect(mk({ role: 'BUYER_INDIVIDUAL', status: 'ACTIVE' }).svc.setRole(asSuper, 't', dto)).rejects.toMatchObject({ code: 'NOT_AN_ADMIN' });
+  });
+  it('changes the role, ends the sessions and audits it with the reason', async () => {
+    const { svc, tx, audit } = mk({ role: 'ADMIN_SUPPORT', status: 'ACTIVE' });
+    await svc.setRole(asSuper, 't', dto);
+    expect(tx.user.update.mock.calls[0][0]).toMatchObject({ where: { id: 't' }, data: { role: 'ADMIN_FINANCE' } });
+    expect(tx.session.updateMany).toHaveBeenCalled();
+    expect(audit.record).toHaveBeenCalledWith(expect.objectContaining({ action: 'ADMIN_ROLE_CHANGED', before: { role: 'ADMIN_SUPPORT' }, after: { role: 'ADMIN_FINANCE', reason: 'moved to finance' } }), tx);
+  });
+  it('does nothing when the role is already that one', async () => {
+    const { svc, tx } = mk({ role: 'ADMIN_FINANCE', status: 'ACTIVE' });
+    await svc.setRole(asSuper, 't', dto);
+    expect(tx.user.update).not.toHaveBeenCalled();
+  });
+  it('will not move the last active Super Administrator', async () => {
+    const { svc, tx } = mk({ role: 'ADMIN_SUPER', status: 'ACTIVE' });
+    tx.user.count.mockResolvedValue(0);
+    await expect(svc.setRole(asSuper, 't', dto)).rejects.toMatchObject({ code: 'LAST_SUPER_ADMIN' });
+    expect(tx.user.update).not.toHaveBeenCalled();
+  });
+  it('moves a Super Administrator when another one remains', async () => {
+    const { svc, tx } = mk({ role: 'ADMIN_SUPER', status: 'ACTIVE' });
+    await svc.setRole(asSuper, 't', dto);
+    expect(tx.user.update).toHaveBeenCalled();
   });
 });
 

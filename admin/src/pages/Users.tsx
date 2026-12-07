@@ -27,6 +27,19 @@ function UserPanel({ id, onClose }: { id: string; onClose: () => void }) {
   const canAct = role === 'ADMIN_SUPER' || role === 'ADMIN_SUPPORT'
   const ready = reason.trim().length >= 5
   const [done, setDone] = useState('')
+  const [newRole, setNewRole] = useState('')
+  const isAdminUser = !!data && ADMIN_ROLES.includes(data.role)
+  const reassign = useMutation({
+    mutationFn: (r: string) => api(`/admin/users/${id}/role`, { method: 'POST', body: JSON.stringify({ role: r, reason: reason.trim() }) }),
+    onMutate: () => setDone(''),
+    onSuccess: (_d, r) => {
+      setReason('')
+      setNewRole('')
+      setDone(`Role changed to ${label(r)}. They are signed out and sign in again with it.`)
+      qc.invalidateQueries({ queryKey: ['user', id] })
+      qc.invalidateQueries({ queryKey: ['users'] })
+    },
+  })
   const change = useMutation({
     mutationFn: (status: string) => api(`/admin/users/${id}/status`, { method: 'POST', body: JSON.stringify({ status, reason: reason.trim() }) }),
     onMutate: () => setDone(''),
@@ -61,6 +74,19 @@ function UserPanel({ id, onClose }: { id: string; onClose: () => void }) {
                 {data.status !== 'DEACTIVATED' && <button className="btn danger" disabled={!ready || change.isPending} onClick={() => change.mutate('DEACTIVATED')}>Deactivate</button>}
               </div>
               {change.error && <p className="error" role="alert">{change.error.message}</p>}
+              {role === 'ADMIN_SUPER' && isAdminUser && (
+                <div className="field" style={{ marginTop: 16 }}>
+                  <label htmlFor="newrole">Administrator role</label>
+                  <select id="newrole" value={newRole || data.role} onChange={(e) => setNewRole(e.target.value)}>
+                    {ADMIN_ROLES.map((r) => <option key={r} value={r}>{label(r)}</option>)}
+                  </select>
+                  <div className="actions" style={{ marginTop: 8 }}>
+                    <button className="btn" disabled={!ready || !newRole || newRole === data.role || reassign.isPending} onClick={() => reassign.mutate(newRole)}>Change role</button>
+                  </div>
+                  <p className="muted" style={{ margin: '6px 0 0' }}>Uses the reason above. The person is signed out and signs in again with the new role.</p>
+                  {reassign.error && <p className="error" role="alert">{reassign.error.message}</p>}
+                </div>
+              )}
               {done && !change.error && <p role="status" style={{ color: 'var(--ok, #15803d)' }}>{done}</p>}
             </form>
           )}
