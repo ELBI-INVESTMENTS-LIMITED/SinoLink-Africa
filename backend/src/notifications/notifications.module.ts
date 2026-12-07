@@ -3,6 +3,7 @@ import { ConfigService } from '@nestjs/config';
 import { Locale, OtpPurpose, renderOtp } from './templates';
 import { SmtpEmailAdapter } from './smtp-email.adapter';
 import { BrevoEmailAdapter } from './brevo-email.adapter';
+import { AfricasTalkingSmsAdapter } from './africastalking-sms.adapter';
 import { EmailAdapter, PushAdapter, SmsAdapter } from './adapters';
 
 export { EmailAdapter, PushAdapter, SmsAdapter };
@@ -20,6 +21,13 @@ export class ConsoleSmsAdapter extends SmsAdapter {
   private readonly log = new Logger('Sms');
   async send(m: { to: string; text: string }) {
     this.log.warn(`[DEV ONLY] to=${m.to} body="${m.text}"`);
+  }
+}
+// In production with no SMS provider set, say so instead of printing codes into the logs.
+@Injectable()
+export class UnconfiguredSmsAdapter extends SmsAdapter {
+  async send(): Promise<void> {
+    throw new Error('No SMS provider is configured (set AT_USERNAME and AT_API_KEY)');
   }
 }
 @Injectable()
@@ -84,7 +92,21 @@ export class NotificationOtpSender extends OtpSender {
         return smtp ? new SmtpEmailAdapter(c) : new ConsoleEmailAdapter();
       },
     },
-    { provide: SmsAdapter, useClass: ConsoleSmsAdapter },
+    {
+      provide: SmsAdapter,
+      inject: [ConfigService],
+      // Africa's Talking when AT_USERNAME and AT_API_KEY are set; else the dev console stub, or an error in production.
+      useFactory: (c: ConfigService): SmsAdapter => {
+        const log = new Logger('Sms');
+        if (c.get('AT_USERNAME') && c.get('AT_API_KEY')) {
+          log.log("using Africa's Talking");
+          return new AfricasTalkingSmsAdapter(c);
+        }
+        const prod = c.get('NODE_ENV') === 'production';
+        log.warn(prod ? 'no SMS provider set: phone codes cannot be sent' : 'no SMS settings: using console stub');
+        return prod ? new UnconfiguredSmsAdapter() : new ConsoleSmsAdapter();
+      },
+    },
     // No push provider: notifications are kept in Postgres (the in-app centre) and sent by email. The seam stays so a
     // provider can be added later without touching callers.
     { provide: PushAdapter, useClass: ConsolePushAdapter },

@@ -30,7 +30,7 @@ Every functional requirement (FR) and non-functional requirement (NFR) in the SR
 | ID | Status | Note |
 |---|---|---|
 | FR-AUTH-01 | Built | Register as buyer (individual or business), agent, supplier or logistics partner |
-| FR-AUTH-02 | Built | One-time code, 10-minute expiry, resend limited to 3 an hour |
+| FR-AUTH-02 | Built | One-time code by email, or by SMS once a provider key is set; 10-minute expiry, resend limited to 3 an hour |
 | FR-AUTH-03 | Built | Short-lived tokens, rotating refresh with reuse detection, logout |
 | FR-AUTH-04 | Built | Reset by single-use code; does not reveal whether an account exists |
 | FR-AUTH-05 | Built | Every endpoint has a role list; tested as a matrix |
@@ -174,7 +174,7 @@ Every functional requirement (FR) and non-functional requirement (NFR) in the SR
 | FR-NOT-01 | Built | In-app notification centre with read state |
 | FR-NOT-02 | Partly | No push when the app is closed (decision: no Firebase); in-app and email instead |
 | FR-NOT-03 | Built | Templated emails in English and Chinese |
-| FR-NOT-04 | Built, waits on outside | SMS adapter exists but sends nothing until an SMS provider is connected |
+| FR-NOT-04 | Built, waits on outside | Africa's Talking SMS adapter is built and tested; it sends once AT_USERNAME and AT_API_KEY are set on the host. Until then, in production, phone codes are not sent |
 | FR-NOT-05 | Built | Choose channels per category |
 | FR-NOT-06 | Built | Admin Messages page: every notification in English and Chinese can be reworded, and the original put back; changes audited |
 | FR-NOT-07 | Built | Delivery outcomes recorded; retried with back-off |
