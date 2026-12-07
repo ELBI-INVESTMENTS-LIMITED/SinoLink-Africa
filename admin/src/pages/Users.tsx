@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from 'react'
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { api } from '../lib/api'
+import { api, tokenStore } from '../lib/api'
 import { useAuth } from '../lib/auth'
 
 interface UserRow { id: string; email: string | null; phone: string | null; role: string; status: string; createdAt: string }
@@ -15,6 +15,17 @@ const ADMIN_ROLES = ROLES.filter((r) => r.startsWith('ADMIN_'))
 const STATUSES = ['PENDING_VERIFICATION', 'ACTIVE', 'SUSPENDED', 'DEACTIVATED']
 const label = (s: string) => s.replace(/_/g, ' ').toLowerCase()
 
+// The id of the account signed in here, read from the access token, so the panel can say "this is you".
+function myId(): string | null {
+  try {
+    const part = tokenStore.get()?.accessToken.split('.')[1]
+    if (!part) return null
+    return JSON.parse(atob(part.replace(/-/g, '+').replace(/_/g, '/'))).sub ?? null
+  } catch {
+    return null
+  }
+}
+
 function StatusPill({ status }: { status: string }) {
   return <span className={status === 'ACTIVE' ? 'pill' : status === 'PENDING_VERIFICATION' ? 'pill warn' : 'pill late'}>{label(status)}</span>
 }
@@ -24,7 +35,8 @@ function UserPanel({ id, onClose }: { id: string; onClose: () => void }) {
   const qc = useQueryClient()
   const { data, error } = useQuery({ queryKey: ['user', id], queryFn: () => api<UserDetail>(`/admin/users/${id}`) })
   const [reason, setReason] = useState('')
-  const canAct = role === 'ADMIN_SUPER' || role === 'ADMIN_SUPPORT'
+  const mine = id === myId()
+  const canAct = (role === 'ADMIN_SUPER' || role === 'ADMIN_SUPPORT') && !mine
   const ready = reason.trim().length >= 5
   const [done, setDone] = useState('')
   const [newRole, setNewRole] = useState('')
@@ -61,6 +73,7 @@ function UserPanel({ id, onClose }: { id: string; onClose: () => void }) {
           <p><StatusPill status={data.status} /> <span className="muted">{label(data.role)}</span></p>
           <p className="muted">Registered {new Date(data.createdAt).toLocaleString()} · {data.sessions.length} active session(s)</p>
 
+          {mine && <p className="muted"><strong>This is the account you are signed in with.</strong> You cannot suspend, deactivate or change the role of your own account. Sign in as another administrator to do that.</p>}
           {canAct && (
             <form onSubmit={(e) => e.preventDefault()}>
               <div className="field">
@@ -169,7 +182,7 @@ export default function Users() {
             <tbody>
               {rows.map((u) => (
                 <tr key={u.id} className="row" onClick={() => setSelected(u.id)} tabIndex={0} onKeyDown={(e) => e.key === 'Enter' && setSelected(u.id)}>
-                  <td>{u.email ?? u.phone}</td><td>{label(u.role)}</td><td><StatusPill status={u.status} /></td><td>{new Date(u.createdAt).toLocaleDateString()}</td>
+                  <td>{u.email ?? u.phone}{u.id === myId() ? <span className="muted"> (you)</span> : null}</td><td>{label(u.role)}</td><td><StatusPill status={u.status} /></td><td>{new Date(u.createdAt).toLocaleDateString()}</td>
                 </tr>
               ))}
               {!list.isLoading && rows.length === 0 && <tr><td colSpan={4} className="muted">No users match.</td></tr>}
