@@ -52,7 +52,7 @@ describe('AfricasTalkingSmsAdapter', () => {
 
   it('fails on an HTTP error without echoing the message text', async () => {
     global.fetch = jest.fn<(...a: any[]) => Promise<any>>().mockResolvedValue({ ok: false, status: 401, text: async () => 'The supplied authentication is invalid' }) as any;
-    const err = await new AfricasTalkingSmsAdapter(cfg({ AT_USERNAME: 'u', AT_API_KEY: 'bad' })).send({ to: '+256700000000', text: 'Code 999999' }).catch((e) => e as Error);
+    const err = (await new AfricasTalkingSmsAdapter(cfg({ AT_USERNAME: 'u', AT_API_KEY: 'bad' })).send({ to: '+256700000000', text: 'Code 999999' }).catch((e) => e)) as Error;
     expect(err.message).toContain('401');
     expect(err.message).not.toContain('999999');
   });
