@@ -937,5 +937,6 @@
   "offlineBanner": "当前离线。显示的是已加载的内容，重新联网后即可继续操作。",
   "chatWaitingToSend": "{n} 条消息等待发送",
   "@chatWaitingToSend": {"placeholders":{"n":{"type":"int"}}},
-  "draftKeptOffline": "当前无网络。您的需求已保存在手机上，联网后将自动存为草稿。照片不会保留，请联网后再添加。"
+  "draftKeptOffline": "当前无网络。您的需求已保存在手机上，联网后将自动存为草稿。照片不会保留，请联网后再添加。",
+  "cityOther": "其他城市"
 }

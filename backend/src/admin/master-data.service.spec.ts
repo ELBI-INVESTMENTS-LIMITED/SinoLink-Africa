@@ -22,6 +22,7 @@ function setup(o: { existing?: any; createError?: any } = {}) {
 describe('MasterDataService (FR-ADM-06)', () => {
   it('knows its resources', () => {
     expect(isResource('countries')).toBe(true);
+    expect(isResource('cities')).toBe(true);
     expect(isResource('users')).toBe(false);
   });
 

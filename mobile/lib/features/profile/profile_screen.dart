@@ -10,6 +10,7 @@ import '../../core/theme/app_theme.dart';
 import '../../core/theme/widgets.dart';
 import '../auth/auth_controller.dart';
 import '../logistics/logistics_repository.dart' show countryName;
+import 'city_field.dart';
 import '../orders/shipment_section.dart' show shipmentModeLabel;
 import 'profile_repository.dart';
 
@@ -318,7 +319,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                       validator: (v) => v == null ? l.required : null,
                     ),
                     const SizedBox(height: 12),
-                    TextFormField(controller: _city, decoration: InputDecoration(labelText: l.city)),
+                    CityField(countryCode: _country, controller: _city),
                     const SizedBox(height: 12),
                     TextFormField(controller: _bio, maxLines: 3, maxLength: 1000, decoration: InputDecoration(labelText: l.bio)),
                     const SizedBox(height: 4),

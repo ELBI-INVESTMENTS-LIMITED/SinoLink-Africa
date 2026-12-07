@@ -170,6 +170,13 @@ export class ProfilesService {
     return this.prisma.category.findMany({ where: { active: true }, orderBy: [{ sortOrder: 'asc' }, { nameEn: 'asc' }], select: { id: true, nameEn: true, nameZh: true, parentId: true } });
   }
 
+  // Cities offered for one country. Bigger cities first, then alphabetical; an unknown country simply has none.
+  cities(countryCode?: string) {
+    const code = (countryCode ?? '').trim().toUpperCase();
+    if (!/^[A-Z]{2}$/.test(code)) return Promise.resolve([] as { name: string }[]);
+    return this.prisma.city.findMany({ where: { countryCode: code, active: true }, orderBy: [{ sortOrder: 'asc' }, { name: 'asc' }], select: { name: true } });
+  }
+
   countries() {
     return this.prisma.country.findMany({ where: { active: true }, orderBy: { name: 'asc' }, select: { code: true, name: true, dialCode: true } });
   }
