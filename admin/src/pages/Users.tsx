@@ -39,6 +39,15 @@ function UserPanel({ id, onClose }: { id: string; onClose: () => void }) {
   const canAct = (role === 'ADMIN_SUPER' || role === 'ADMIN_SUPPORT') && !mine
   const ready = reason.trim().length >= 5
   const [done, setDone] = useState('')
+  const [problem, setProblem] = useState('') // what is missing, shown when a button is pressed too early
+  // A button never sits dead: if the reason is missing, or no new role is picked, it says so and points at the box.
+  const needReason = () => {
+    if (ready) return false
+    setDone('')
+    setProblem('Write a reason first, at least 5 characters. It is kept in the audit trail.')
+    document.getElementById('reason')?.focus()
+    return true
+  }
   const [newRole, setNewRole] = useState('')
   const isAdminUser = !!data && ADMIN_ROLES.includes(data.role)
   const reassign = useMutation({
@@ -79,12 +88,12 @@ function UserPanel({ id, onClose }: { id: string; onClose: () => void }) {
               <div className="field">
                 <label htmlFor="reason">Reason (required, recorded in the audit trail)</label>
                 <input id="reason" value={reason} onChange={(e) => setReason(e.target.value)} minLength={5} maxLength={500} placeholder="For example: repeated chargebacks" />
-                {!ready && <p className="muted" style={{ margin: '6px 0 0' }}>Write a reason of at least 5 characters to turn the buttons on.</p>}
+                {problem && <p className="error" role="alert" style={{ margin: '6px 0 0' }}>{problem}</p>}
               </div>
               <div className="actions">
-                {data.status !== 'ACTIVE' && <button className="btn" disabled={!ready || change.isPending} onClick={() => change.mutate('ACTIVE')}>Activate</button>}
-                {data.status !== 'SUSPENDED' && <button className="btn danger" disabled={!ready || change.isPending} onClick={() => change.mutate('SUSPENDED')}>Suspend</button>}
-                {data.status !== 'DEACTIVATED' && <button className="btn danger" disabled={!ready || change.isPending} onClick={() => change.mutate('DEACTIVATED')}>Deactivate</button>}
+                {data.status !== 'ACTIVE' && <button className="btn" disabled={change.isPending} onClick={() => { setProblem(''); if (!needReason()) change.mutate('ACTIVE') }}>Activate</button>}
+                {data.status !== 'SUSPENDED' && <button className="btn danger" disabled={change.isPending} onClick={() => { setProblem(''); if (!needReason()) change.mutate('SUSPENDED') }}>Suspend</button>}
+                {data.status !== 'DEACTIVATED' && <button className="btn danger" disabled={change.isPending} onClick={() => { setProblem(''); if (!needReason()) change.mutate('DEACTIVATED') }}>Deactivate</button>}
               </div>
               {change.error && <p className="error" role="alert">{change.error.message}</p>}
               {role === 'ADMIN_SUPER' && isAdminUser && (
@@ -94,7 +103,11 @@ function UserPanel({ id, onClose }: { id: string; onClose: () => void }) {
                     {ADMIN_ROLES.map((r) => <option key={r} value={r}>{label(r)}</option>)}
                   </select>
                   <div className="actions" style={{ marginTop: 8 }}>
-                    <button className="btn" disabled={!ready || !newRole || newRole === data.role || reassign.isPending} onClick={() => reassign.mutate(newRole)}>Change role</button>
+                    <button className="btn" disabled={reassign.isPending} onClick={() => {
+                      setProblem('')
+                      if (!newRole || newRole === data.role) { setDone(''); setProblem('Choose a different role in the list first.'); return }
+                      if (!needReason()) reassign.mutate(newRole)
+                    }}>Change role</button>
                   </div>
                   <p className="muted" style={{ margin: '6px 0 0' }}>Uses the reason above. The person is signed out and signs in again with the new role.</p>
                   {reassign.error && <p className="error" role="alert">{reassign.error.message}</p>}
