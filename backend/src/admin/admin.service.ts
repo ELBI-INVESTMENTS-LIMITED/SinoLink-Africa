@@ -8,7 +8,7 @@ import { ConfigStore } from '../config/config-store.module';
 import { OutboxService } from '../events/outbox.service';
 import { PrismaService } from '../prisma/prisma.module';
 import { RULES, TemplateOverrides } from '../notifications/event-notifications';
-import { ActivityListQuery, TemplateDto, AuditQuery, CreateAdminDto, ALL_ADMIN_ROLES, OrderListQuery, SetStatusDto, UserListQuery } from './admin.dto';
+import { ActivityListQuery, TemplateDto, AuditQuery, CreateAdminDto, ALL_ADMIN_ROLES, OrderListQuery, SetRoleDto, SetStatusDto, UserListQuery } from './admin.dto';
 
 export interface Actor {
   id: string;
@@ -234,6 +234,33 @@ export class AdminService {
         {
           actorId: actor.id, actorRole: actor.role, action: 'USER_STATUS_CHANGED', entityType: 'User', entityId: id,
           before: { status: target.status }, after: { status: dto.status, reason: dto.reason },
+          ip: actor.ip, correlationId: actor.correlationId,
+        },
+        tx,
+      );
+      return updated;
+    });
+  }
+
+  // A Super Administrator moves another administrator to a different administrator role. Only administrators are
+  // covered: buyers and providers keep the role they registered with. The change takes effect at once, because
+  // every call re-reads the live role, and the person's sessions are ended so they sign in again with the new role.
+  async setRole(actor: Actor, id: string, dto: SetRoleDto) {
+    if (id === actor.id) throw new AppError('SELF_CHANGE', 'You cannot change your own role.', 409);
+    const target = await this.prisma.user.findUnique({ where: { id }, select: USER_SELECT });
+    if (!target) throw new AppError('USER_NOT_FOUND', 'User not found.', 404);
+    if (!ALL_ADMIN_ROLES.includes(target.role)) throw new AppError('NOT_AN_ADMIN', 'Only administrator accounts can be given a different role here.', 409);
+    if (target.role === dto.role) return target;
+    return this.prisma.$transaction(async (tx) => {
+      // The platform must always keep a Super Administrator who can sign in.
+      if (target.role === 'ADMIN_SUPER' && (await tx.user.count({ where: { role: 'ADMIN_SUPER', status: 'ACTIVE', id: { not: id } } })) < 1)
+        throw new AppError('LAST_SUPER_ADMIN', 'There must be at least one other active Super Administrator before this one can be moved.', 409);
+      const updated = await tx.user.update({ where: { id }, data: { role: dto.role }, select: USER_SELECT });
+      await tx.session.updateMany({ where: { userId: id, revokedAt: null }, data: { revokedAt: new Date() } });
+      await this.audit.record(
+        {
+          actorId: actor.id, actorRole: actor.role, action: 'ADMIN_ROLE_CHANGED', entityType: 'User', entityId: id,
+          before: { role: target.role }, after: { role: dto.role, reason: dto.reason },
           ip: actor.ip, correlationId: actor.correlationId,
         },
         tx,

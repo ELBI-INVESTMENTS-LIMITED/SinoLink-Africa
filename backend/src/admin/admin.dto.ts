@@ -35,6 +35,11 @@ export class SetStatusDto {
   @IsString() @Length(5, 500) reason: string; // mandatory (FR-ADM-02)
 }
 
+export class SetRoleDto {
+  @IsIn(ADMIN_ROLES) role: (typeof ADMIN_ROLES)[number];
+  @IsString() @Length(5, 500) reason: string;
+}
+
 export class CreateAdminDto {
   @IsEmail() email: string;
   @IsIn(ADMIN_ROLES) role: (typeof ADMIN_ROLES)[number];
