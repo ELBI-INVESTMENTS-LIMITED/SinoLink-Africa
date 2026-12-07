@@ -282,7 +282,7 @@ Every functional requirement (FR) and non-functional requirement (NFR) in the SR
 |---|---|---|
 | NFR-USA-01 | Built | English for all; Chinese for agents, suppliers and logistics partners |
 | NFR-USA-02 | Built | Offline banner; chat messages and new requests written offline are kept on the phone and sent when it reconnects (requests as drafts, without photos); retry states on every list |
-| NFR-USA-03 | Not built | Admin site not audited for WCAG 2.1 AA |
+| NFR-USA-03 | Partly | Automated axe-core scan (WCAG 2.1 A and AA) of all 18 admin pages found one failing rule, the notification bell name, now fixed; the scan then passes on every page. Not yet done: keyboard-only and screen-reader walk-through, and a scan with real data |
 | NFR-USA-04 | Not built | Five-minute first request not user-tested |
 
 ### NFR-CMP: Compatibility

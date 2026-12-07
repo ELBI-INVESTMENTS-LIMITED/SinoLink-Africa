@@ -26,9 +26,10 @@ function Popover({ icon, name, badge, children }: { icon: ReactNode; name: strin
 
   return (
     <div className="pop" ref={ref}>
-      <button className="icon-btn" aria-haspopup="true" aria-expanded={open} aria-label={badge ? `${name} (${badge} new)` : name} onClick={() => setOpen((v) => !v)}>
+      <button className="icon-btn" aria-haspopup="true" aria-expanded={open} onClick={() => setOpen((v) => !v)}>
         {icon}
-        {!!badge && <span className="badge" aria-hidden="true">{badge > 9 ? '9+' : badge}</span>}
+        <span className="sr-only">{name}</span>
+        {!!badge && <><span className="badge">{badge > 9 ? '9+' : badge}</span><span className="sr-only"> new</span></>}
       </button>
       {open && <div className="pop-menu">{children(() => setOpen(false))}</div>}
     </div>
