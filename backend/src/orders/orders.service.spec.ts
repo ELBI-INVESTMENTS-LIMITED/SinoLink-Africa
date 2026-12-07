@@ -209,6 +209,24 @@ describe('OrdersService shipment record (FR-LOG-01/02/03)', () => {
     await s.svc.addTracking('p1', 'o1', { note: 'Left the warehouse' });
     expect(s.prisma.shipmentEvent.create.mock.calls[0][0].data.status).toBe('IN_TRANSIT');
   });
+  it('records the time a late update really happened (sent after the phone was offline)', async () => {
+    const s = setup({ order: shippedOrder(), shipment: { id: 's1', status: 'SHIPPED' } });
+    const at = new Date(Date.now() - 3 * 3_600_000).toISOString();
+    await s.svc.addTracking('p1', 'o1', { note: 'Left the depot', occurredAt: at });
+    expect(s.prisma.shipmentEvent.create.mock.calls[0][0].data.createdAt).toEqual(new Date(at));
+  });
+  it('refuses a step time in the future or older than a week', async () => {
+    const s = setup({ order: shippedOrder(), shipment: { id: 's1', status: 'SHIPPED' } });
+    await expect(s.svc.addTracking('p1', 'o1', { note: 'From the future', occurredAt: new Date(Date.now() + 3_600_000).toISOString() })).rejects.toMatchObject({ code: 'VALIDATION_FAILED' });
+    await expect(s.svc.addTracking('p1', 'o1', { note: 'Far too old', occurredAt: new Date(Date.now() - 8 * 86_400_000).toISOString() })).rejects.toMatchObject({ code: 'VALIDATION_FAILED' });
+    await expect(s.svc.addTracking('p1', 'o1', { note: 'Not a date', occurredAt: 'yesterday' })).rejects.toMatchObject({ code: 'VALIDATION_FAILED' });
+    expect(s.prisma.shipmentEvent.create).not.toHaveBeenCalled();
+  });
+  it('without a time, the step is stamped by the server as before', async () => {
+    const s = setup({ order: shippedOrder(), shipment: { id: 's1', status: 'SHIPPED' } });
+    await s.svc.addTracking('p1', 'o1', { note: 'Left the warehouse' });
+    expect(s.prisma.shipmentEvent.create.mock.calls[0][0].data).not.toHaveProperty('createdAt');
+  });
   it('never moves a shipment back to an earlier step', async () => {
     const s = setup({ order: shippedOrder(), shipment: { id: 's1', status: 'OUT_FOR_DELIVERY' } });
     await expect(s.svc.addTracking('p1', 'o1', { note: 'Back in customs', status: 'CUSTOMS' })).rejects.toMatchObject({ code: 'SHIPMENT_STATUS_BACKWARDS' });

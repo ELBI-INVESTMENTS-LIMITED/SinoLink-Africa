@@ -6,9 +6,11 @@ class _Net extends Interceptor {
   _Net(this.script);
   final List<String> script; // one outcome per POST: ok, offline or refused
   final posted = <Object?>[];
+  final paths = <String>[];
   @override
   void onRequest(RequestOptions o, RequestInterceptorHandler h) {
     posted.add(o.data);
+    paths.add(o.path);
     final outcome = script.removeAt(0);
     if (outcome == 'ok') return h.resolve(Response(requestOptions: o, statusCode: 200, data: {'id': 'r1'}));
     if (outcome == 'offline') return h.reject(DioException(requestOptions: o, type: DioExceptionType.connectionError));
@@ -59,5 +61,30 @@ void main() {
     await store.write('not json');
     expect(await q.count(), 0);
     expect(await q.flush(_dio(_Net([]))), 0);
+  });
+
+  test('a tracking step written offline goes to its own address with the time it happened, in order (NFR-USA-02)', () async {
+    final q = OfflineQueue(MemoryQueueStore());
+    await q.addTracking('/logistics/jobs/o1/tracking', {'note': 'Left the depot', 'status': 'IN_TRANSIT', 'occurredAt': '2026-12-07T08:00:00.000Z'});
+    await q.addRequestDraft({'title': 'a new request'});
+    await q.addTracking('/orders/o2/tracking', {'note': 'At customs', 'status': 'CUSTOMS', 'occurredAt': '2026-12-07T09:30:00.000Z'});
+    expect(await q.count(), 3);
+    final net = _Net(['ok', 'ok', 'ok']);
+    expect(await q.flush(_dio(net)), 3);
+    expect(net.paths, ['/logistics/jobs/o1/tracking', '/requests', '/orders/o2/tracking']);
+    expect((net.posted.first as Map)['occurredAt'], '2026-12-07T08:00:00.000Z');
+    expect((net.posted.last as Map)['status'], 'CUSTOMS');
+    expect(await q.count(), 0);
+  });
+
+  test('a tracking step stays queued while offline, and one the server refuses is dropped', () async {
+    final q = OfflineQueue(MemoryQueueStore());
+    await q.addTracking('/orders/o1/tracking', {'note': 'first', 'occurredAt': '2026-12-07T08:00:00.000Z'});
+    await q.addTracking('/orders/o1/tracking', {'note': 'second', 'occurredAt': '2026-12-07T09:00:00.000Z'});
+    expect(await q.flush(_dio(_Net(['offline']))), 0);
+    expect(await q.count(), 2);
+    // The server refuses the first (for example the shipment already moved on) and takes the second.
+    expect(await q.flush(_dio(_Net(['refused', 'ok']))), 1);
+    expect(await q.count(), 0);
   });
 }

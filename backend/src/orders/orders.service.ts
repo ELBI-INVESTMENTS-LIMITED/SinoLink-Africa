@@ -22,11 +22,16 @@ export const MAX_EVIDENCE_BYTES = 5 * 1024 * 1024;
 const EVIDENCE_EXT: Record<string, string> = { 'image/jpeg': 'jpg', 'image/png': 'png' };
 const ADDRESS_VISIBLE = ['PAID', 'SHIPPED', 'DELIVERED', 'COMPLETED', 'DISPUTED'];
 
+// An update written with no signal is sent later, so it carries the time it happened. The server accepts that time only
+// if it is not in the future and not older than this, so the timeline cannot be rewritten far into the past.
+export const MAX_TRACKING_BACKDATE_DAYS = 7;
+
 export interface TrackingInput {
   note: string;
   location?: string;
   status?: TrackingStatus;
   evidenceKey?: string;
+  occurredAt?: string; // ISO time the step happened, when it is sent late
 }
 
 export interface ShipInput {
@@ -337,15 +342,26 @@ export class OrdersService {
     const id = order.id;
     if (order.status !== 'SHIPPED') throw new AppError('ORDER_INVALID_STATE', 'Tracking updates apply to shipped orders.', 409);
     const status = input.status ?? 'IN_TRANSIT';
+    const happenedAt = this.trackingTime(input.occurredAt);
     if (input.evidenceKey) await this.checkedUpload(id, input.evidenceKey);
     await this.prisma.$transaction(async (tx) => {
       // Orders shipped before shipment records existed get theirs the first time they are updated.
       const shipment = (await tx.shipment.findUnique({ where: { orderId: id } })) ?? (await tx.shipment.create({ data: { orderId: id, createdBy: userId } }));
       if (!canAdvance(shipment.status, status)) throw new AppError('SHIPMENT_STATUS_BACKWARDS', 'A shipment cannot go back to an earlier step.', 409);
-      await tx.shipmentEvent.create({ data: { shipmentId: shipment.id, status, note: input.note, locationText: input.location ?? null, storageKey: input.evidenceKey ?? null, createdBy: userId } });
+      await tx.shipmentEvent.create({ data: { shipmentId: shipment.id, status, note: input.note, locationText: input.location ?? null, storageKey: input.evidenceKey ?? null, createdBy: userId, ...(happenedAt ? { createdAt: happenedAt } : {}) } });
       await tx.shipment.update({ where: { id: shipment.id }, data: { status } });
       await this.outbox.enqueue('order.tracking', { orderId: id, buyerId: order.buyerId }, tx);
     });
+  }
+
+  // The time a late tracking step really happened: none given means "now"; one in the future or too old is refused.
+  private trackingTime(occurredAt?: string): Date | null {
+    if (!occurredAt) return null;
+    const t = new Date(occurredAt).getTime();
+    const now = Date.now();
+    if (Number.isNaN(t) || t > now + 5 * 60_000 || t < now - MAX_TRACKING_BACKDATE_DAYS * 86_400_000)
+      throw new AppError('VALIDATION_FAILED', `The time of a tracking step must be in the last ${MAX_TRACKING_BACKDATE_DAYS} days and not in the future.`, 400, [{ field: 'occurredAt', issue: 'out_of_range' }]);
+    return new Date(t);
   }
 
   // Either side can confirm delivery; a provider must present the buyer's code, which proves the goods reached them.

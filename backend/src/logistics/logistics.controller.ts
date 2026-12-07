@@ -1,6 +1,6 @@
 import { Body, Controller, Get, HttpCode, Param, Post, Req, UseGuards } from '@nestjs/common';
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
-import { IsDateString, IsIn, IsInt, IsNumber, IsOptional, IsString, IsUUID, Length, Matches, Max, Min } from 'class-validator';
+import { IsDateString, IsIn, IsISO8601, IsInt, IsNumber, IsOptional, IsString, IsUUID, Length, Matches, Max, Min } from 'class-validator';
 import { JwtGuard, Roles } from '../auth/jwt.guard';
 import { Idempotent } from '../common/idempotency.interceptor';
 import { MAX_EVIDENCE_BYTES } from '../orders/orders.service';
@@ -34,6 +34,7 @@ class JobTrackingDto {
   @IsOptional() @IsString() @Length(1, 100) location?: string;
   @IsOptional() @IsIn(TRACKING_STATUSES) status?: TrackingStatus;
   @IsOptional() @IsString() evidenceKey?: string;
+  @IsOptional() @IsISO8601() occurredAt?: string;
 }
 
 class EvidenceUploadDto {

@@ -1,7 +1,7 @@
 import { Body, Controller, Get, HttpCode, Param, Post, Query, Req, Res, StreamableFile, UseGuards } from '@nestjs/common';
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 import type { Response } from 'express';
-import { ArrayMaxSize, ArrayMinSize, IsArray, IsDateString, IsIn, IsInt, IsNumber, IsOptional, IsString, IsUUID, Length, Matches, Max, Min } from 'class-validator';
+import { ArrayMaxSize, ArrayMinSize, IsArray, IsDateString, IsIn, IsISO8601, IsInt, IsNumber, IsOptional, IsString, IsUUID, Length, Matches, Max, Min } from 'class-validator';
 import { JwtGuard, Roles } from '../auth/jwt.guard';
 import { Idempotent } from '../common/idempotency.interceptor';
 import { PageQuery } from '../common/pagination';
@@ -44,6 +44,7 @@ class TrackingDto {
   @IsOptional() @IsString() @Length(1, 100) location?: string;
   @IsOptional() @IsIn(TRACKING_STATUSES) status?: TrackingStatus;
   @IsOptional() @IsString() evidenceKey?: string;
+  @IsOptional() @IsISO8601() occurredAt?: string;
 }
 
 class EvidenceUploadDto {

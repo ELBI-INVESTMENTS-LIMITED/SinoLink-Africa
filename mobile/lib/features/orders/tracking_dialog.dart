@@ -2,6 +2,7 @@ import 'package:dio/dio.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import '../../core/api/presigned_upload.dart';
+import '../../core/offline_queue.dart';
 import '../../core/theme/widgets.dart';
 import '../../l10n/app_localizations.dart';
 import 'shipment_section.dart';
@@ -67,6 +68,11 @@ Future<String?> uploadEvidencePhoto(Dio dio, String uploadUrlPath, PlatformFile?
   await uploadPresigned(upload: Map<String, dynamic>.from(r.data['upload'] as Map), bytes: f.bytes!, filename: f.name, contentType: type);
   return r.data['key'] as String;
 }
+
+/// With no signal, keeps a tracking step on the phone to be posted to [path] when it is back online. The time it
+/// happened goes with it; a photo does not (it can be added once online).
+Future<void> keepTrackingOffline(OfflineQueue queue, String path, TrackingDraft t) =>
+    queue.addTracking(path, {...trackingBody(t, null), 'occurredAt': DateTime.now().toUtc().toIso8601String()});
 
 /// The request body for a tracking step, with its photo already uploaded.
 Map<String, dynamic> trackingBody(TrackingDraft t, String? photoKey) => {

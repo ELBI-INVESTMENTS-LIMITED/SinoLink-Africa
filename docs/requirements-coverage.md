@@ -281,7 +281,7 @@ Every functional requirement (FR) and non-functional requirement (NFR) in the SR
 | ID | Status | Note |
 |---|---|---|
 | NFR-USA-01 | Built | English for all; Chinese for agents, suppliers and logistics partners |
-| NFR-USA-02 | Built | Offline banner; chat messages and new requests written offline are kept on the phone and sent when it reconnects (requests as drafts, without photos); retry states on every list |
+| NFR-USA-02 | Built | Offline banner; chat messages, new requests and shipment tracking updates written offline are kept on the phone and sent when it reconnects (requests as drafts, tracking updates with the time they happened; photos are not kept); retry states on every list |
 | NFR-USA-03 | Not built | Admin site not audited for WCAG 2.1 AA |
 | NFR-USA-04 | Not built | Five-minute first request not user-tested |
 
