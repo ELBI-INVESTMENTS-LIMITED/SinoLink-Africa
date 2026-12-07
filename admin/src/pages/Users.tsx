@@ -25,10 +25,14 @@ function UserPanel({ id, onClose }: { id: string; onClose: () => void }) {
   const { data, error } = useQuery({ queryKey: ['user', id], queryFn: () => api<UserDetail>(`/admin/users/${id}`) })
   const [reason, setReason] = useState('')
   const canAct = role === 'ADMIN_SUPER' || role === 'ADMIN_SUPPORT'
+  const ready = reason.trim().length >= 5
+  const [done, setDone] = useState('')
   const change = useMutation({
-    mutationFn: (status: string) => api(`/admin/users/${id}/status`, { method: 'POST', body: JSON.stringify({ status, reason }) }),
-    onSuccess: () => {
+    mutationFn: (status: string) => api(`/admin/users/${id}/status`, { method: 'POST', body: JSON.stringify({ status, reason: reason.trim() }) }),
+    onMutate: () => setDone(''),
+    onSuccess: (_d, status) => {
       setReason('')
+      setDone(`Account is now ${label(status)}.`)
       qc.invalidateQueries({ queryKey: ['user', id] })
       qc.invalidateQueries({ queryKey: ['users'] })
     },
@@ -48,14 +52,16 @@ function UserPanel({ id, onClose }: { id: string; onClose: () => void }) {
             <form onSubmit={(e) => e.preventDefault()}>
               <div className="field">
                 <label htmlFor="reason">Reason (required, recorded in the audit trail)</label>
-                <input id="reason" value={reason} onChange={(e) => setReason(e.target.value)} minLength={5} maxLength={500} />
+                <input id="reason" value={reason} onChange={(e) => setReason(e.target.value)} minLength={5} maxLength={500} placeholder="For example: repeated chargebacks" />
+                {!ready && <p className="muted" style={{ margin: '6px 0 0' }}>Write a reason of at least 5 characters to turn the buttons on.</p>}
               </div>
               <div className="actions">
-                {data.status !== 'ACTIVE' && <button className="btn" disabled={reason.length < 5 || change.isPending} onClick={() => change.mutate('ACTIVE')}>Activate</button>}
-                {data.status !== 'SUSPENDED' && <button className="btn danger" disabled={reason.length < 5 || change.isPending} onClick={() => change.mutate('SUSPENDED')}>Suspend</button>}
-                {data.status !== 'DEACTIVATED' && <button className="btn danger" disabled={reason.length < 5 || change.isPending} onClick={() => change.mutate('DEACTIVATED')}>Deactivate</button>}
+                {data.status !== 'ACTIVE' && <button className="btn" disabled={!ready || change.isPending} onClick={() => change.mutate('ACTIVE')}>Activate</button>}
+                {data.status !== 'SUSPENDED' && <button className="btn danger" disabled={!ready || change.isPending} onClick={() => change.mutate('SUSPENDED')}>Suspend</button>}
+                {data.status !== 'DEACTIVATED' && <button className="btn danger" disabled={!ready || change.isPending} onClick={() => change.mutate('DEACTIVATED')}>Deactivate</button>}
               </div>
               {change.error && <p className="error" role="alert">{change.error.message}</p>}
+              {done && !change.error && <p role="status" style={{ color: 'var(--ok, #15803d)' }}>{done}</p>}
             </form>
           )}
 
