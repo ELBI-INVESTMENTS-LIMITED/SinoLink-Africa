@@ -961,5 +961,7 @@
   "trackingKeptOffline": "No connection. Your update is kept on this phone and will be sent, with the time you made it, when you are back online. Photos are not kept; add one then.",
   "addAnotherLink": "Add another link",
   "rememberMe": "Remember me",
-  "rememberMeHint": "Stay signed in on this phone. Untick this on a shared phone."
+  "rememberMeHint": "Stay signed in on this phone. Untick this on a shared phone.",
+  "showPassword": "Show password",
+  "hidePassword": "Hide password"
 }

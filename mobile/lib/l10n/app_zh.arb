@@ -942,5 +942,7 @@
   "trackingKeptOffline": "当前无网络。您的物流更新已保存在手机上，联网后将连同您操作的时间一并发送。照片不会保留，请联网后再添加。",
   "addAnotherLink": "再添加一个链接",
   "rememberMe": "记住我",
-  "rememberMeHint": "在此手机上保持登录。共用手机请取消勾选。"
+  "rememberMeHint": "在此手机上保持登录。共用手机请取消勾选。",
+  "showPassword": "显示密码",
+  "hidePassword": "隐藏密码"
 }
