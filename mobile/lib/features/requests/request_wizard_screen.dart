@@ -252,7 +252,10 @@ class _RequestWizardScreenState extends ConsumerState<RequestWizardScreen> {
     final data = e.response?.data;
     final detail = (data is Map && data['error'] is Map) ? (data['error'] as Map)['message'] as String? : null;
     final status = e.response?.statusCode;
-    return detail != null ? '${l.submitFailed} ($detail)' : (status != null ? '${l.submitFailed} ($status)' : l.submitFailed);
+    // A server fault carries a reference; quoting it lets support find the exact entry in the server log.
+    final ref = (data is Map && data['error'] is Map) ? (data['error'] as Map)['correlation_id'] as String? : null;
+    final base = detail != null ? '${l.submitFailed} ($detail)' : (status != null ? '${l.submitFailed} ($status)' : l.submitFailed);
+    return (status != null && status >= 500 && ref != null) ? '$base Ref ${ref.substring(0, ref.length < 8 ? ref.length : 8)}' : base;
   }
 
   Future<void> _submit() async {

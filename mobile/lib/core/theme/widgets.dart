@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart' show TextInputFormatter;
 import 'app_theme.dart';
+import '../../l10n/app_localizations.dart';
 
 /// The two interlocking rings from the design, drawn rather than shipped as an image so they stay sharp at any size.
 class AppLogo extends StatelessWidget {
@@ -155,7 +156,7 @@ class Banner12 extends StatelessWidget {
 }
 
 /// The design's form field: the label sits above the box, in 14 / 600, and the box is 48 dp tall with a 12 radius.
-class LabeledField extends StatelessWidget {
+class LabeledField extends StatefulWidget {
   const LabeledField({
     super.key,
     required this.label,
@@ -197,27 +198,45 @@ class LabeledField extends StatelessWidget {
   final Widget? suffixIcon;
 
   @override
-  Widget build(BuildContext context) => Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Text(label, style: Theme.of(context).textTheme.labelMedium),
-        const SizedBox(height: 6),
-        TextFormField(
-          controller: controller,
-          keyboardType: keyboardType,
-          obscureText: obscure,
-          validator: validator,
-          autofillHints: autofillHints,
-          onFieldSubmitted: onSubmitted,
-          maxLength: maxLength,
-          maxLines: maxLines,
-          textAlign: textAlign,
-          style: style,
-          inputFormatters: inputFormatters,
-          autofocus: autofocus,
-          readOnly: readOnly,
-          onTap: onTap,
-          decoration: InputDecoration(hintText: hint, helperText: helper, suffixIcon: suffixIcon),
-        ),
-      ]);
+  State<LabeledField> createState() => _LabeledFieldState();
+}
+
+class _LabeledFieldState extends State<LabeledField> {
+  bool _hidden = true; // a password field starts hidden; the eye shows it
+
+  @override
+  Widget build(BuildContext context) {
+    final w = widget;
+    final l = AppLocalizations.of(context);
+    final eye = w.obscure
+        ? IconButton(
+            tooltip: _hidden ? l.showPassword : l.hidePassword,
+            icon: Icon(_hidden ? Icons.visibility_outlined : Icons.visibility_off_outlined),
+            onPressed: () => setState(() => _hidden = !_hidden),
+          )
+        : null;
+    return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      Text(w.label, style: Theme.of(context).textTheme.labelMedium),
+      const SizedBox(height: 6),
+      TextFormField(
+        controller: w.controller,
+        keyboardType: w.keyboardType,
+        obscureText: w.obscure && _hidden,
+        validator: w.validator,
+        autofillHints: w.autofillHints,
+        onFieldSubmitted: w.onSubmitted,
+        maxLength: w.maxLength,
+        maxLines: w.maxLines,
+        textAlign: w.textAlign,
+        style: w.style,
+        inputFormatters: w.inputFormatters,
+        autofocus: w.autofocus,
+        readOnly: w.readOnly,
+        onTap: w.onTap,
+        decoration: InputDecoration(hintText: w.hint, helperText: w.helper, suffixIcon: eye ?? w.suffixIcon),
+      ),
+    ]);
+  }
 }
 
 /// A rounded choice (design `opt` / `opt-on`): 44 dp tall, jade tint when chosen.
