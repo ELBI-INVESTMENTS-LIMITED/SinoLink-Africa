@@ -10,6 +10,18 @@ import { ErrorFilter } from './common/error.filter';
 import { RedisIoAdapter } from './messaging/redis-io.adapter';
 import { correlationMiddleware } from './common/correlation.middleware';
 
+// A command that was waiting on Redis when the connection dropped is rejected with this error. If nobody awaits that
+// command (the socket adapter, for one), Node ends the whole process. Redis is only a helper here, so say so in the log
+// and keep serving; anything else still stops the process as before.
+process.on('unhandledRejection', (reason) => {
+  const name = (reason as Error | undefined)?.name;
+  if (name === 'MaxRetriesPerRequestError' || name === 'ReplyError' || name === 'ConnectionError') {
+    console.warn(`[Redis] ignored a failed command while Redis is unreachable: ${(reason as Error).message}`);
+    return;
+  }
+  throw reason;
+});
+
 async function bootstrap() {
   const app = await NestFactory.create<NestExpressApplication>(AppModule, { rawBody: true });
   // Behind a load balancer every request arrives from the balancer's address, so rate limits and audit IPs would be
