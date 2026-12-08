@@ -48,7 +48,7 @@ button, input { font: inherit; }
 .sr-only { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
 .shell { display: grid; grid-template-columns: 240px 1fr; min-height: 100vh; }
 .sidebar { background: #fff; border-right: 1px solid var(--border); color: var(--text); padding: 20px 12px; display: flex; flex-direction: column; gap: 4px; position: sticky; top: 0; align-self: start; height: 100vh; overflow-y: auto; }
-.sidebar h1 { font-size: 18px; margin: 0 4px 20px; }
+.sidebar h1 { font-size: 18px; margin: -20px -12px 8px; padding: 20px 16px 12px; position: sticky; top: -20px; z-index: 2; background: #fff; } /* the logo stays put while the menu scrolls under it */
 .sidebar h1 img { display: block; width: 100%; height: auto; }
 .sidebar a { color: var(--text-2); text-decoration: none; padding: 10px 12px; border-radius: 8px; }
 .sidebar a:hover { background: var(--surface); color: var(--primary-dark); }
@@ -257,6 +257,8 @@ blockquote { margin: 8px 0; padding: 8px 12px; border-left: 3px solid var(--ambe
 
 .stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 16px; margin-bottom: 20px; }
 .stat { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; background: #fff; border: 1px solid var(--border); border-radius: 16px; padding: 18px; }
+a.stat-link { color: inherit; text-decoration: none; transition: box-shadow 0.15s, border-color 0.15s, transform 0.15s; }
+a.stat-link:hover { border-color: var(--primary); box-shadow: 0 4px 14px rgba(15, 31, 51, 0.1); transform: translateY(-1px); }
 .stat-l { font-size: 11px; font-weight: 700; letter-spacing: 1px; text-transform: uppercase; color: var(--muted); }
 .stat-v { font-size: 32px; font-weight: 700; letter-spacing: -0.5px; margin-top: 4px; color: var(--primary-dark); }
 .stat-h { font-size: 13px; color: var(--muted); margin-top: 2px; }
