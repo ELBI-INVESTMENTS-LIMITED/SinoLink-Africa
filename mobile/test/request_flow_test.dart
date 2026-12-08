@@ -326,7 +326,7 @@ void main() {
       await tester.pumpAndSettle();
       await completeAsBusiness(tester);
       await _next(tester);
-      expect(find.text('Could not submit the request. Your details are kept. Try again.'), findsOneWidget);
+      expect(find.textContaining('Could not submit the request. Your details are kept. Try again.'), findsOneWidget);
       expect(find.text('Step 4 of 4'), findsOneWidget);
 
       server.status.remove('POST /requests/r1/publish');

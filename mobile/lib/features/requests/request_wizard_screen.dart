@@ -141,7 +141,11 @@ class _RequestWizardScreenState extends ConsumerState<RequestWizardScreen> {
 
   String? _opt(TextEditingController c) => c.text.trim().isEmpty ? null : c.text.trim();
   String? get _requiredByText => _requiredBy?.toIso8601String().substring(0, 10);
-  List<String> get _linkValues => [for (final c in _links) if (c.text.trim().isNotEmpty) c.text.trim()];
+  // A link typed without http(s) ("www.shop.com/item") is given https://, because the server accepts web addresses only.
+  List<String> get _linkValues => [
+        for (final c in _links)
+          if (c.text.trim().isNotEmpty) c.text.trim().contains('://') ? c.text.trim() : 'https://${c.text.trim()}',
+      ];
   bool get _dirty => _title.text.isNotEmpty || _desc.text.isNotEmpty || _photos.isNotEmpty || _budget.text.isNotEmpty;
 
   Future<void> _pickDate() async {
@@ -187,7 +191,7 @@ class _RequestWizardScreenState extends ConsumerState<RequestWizardScreen> {
       Navigator.of(context).pop(false);
     } on DioException catch (e) {
       if (isOffline(e) && _id == null) return _keepOffline(body);
-      if (mounted) setState(() => _message = l.submitFailed);
+      if (mounted) setState(() => _message = _failure(l, e));
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -242,6 +246,15 @@ class _RequestWizardScreenState extends ConsumerState<RequestWizardScreen> {
     }
   }
 
+  /// Says what the server refused (e.g. an unsupported currency), with the status when there is no message, so the
+  /// buyer and support can act on it.
+  String _failure(AppLocalizations l, DioException e) {
+    final data = e.response?.data;
+    final detail = (data is Map && data['error'] is Map) ? (data['error'] as Map)['message'] as String? : null;
+    final status = e.response?.statusCode;
+    return detail != null ? '${l.submitFailed} ($detail)' : (status != null ? '${l.submitFailed} ($status)' : l.submitFailed);
+  }
+
   Future<void> _submit() async {
     final l = AppLocalizations.of(context);
     final body = _body();
@@ -261,9 +274,7 @@ class _RequestWizardScreenState extends ConsumerState<RequestWizardScreen> {
       if (mounted) Navigator.of(context).pop(true);
     } on DioException catch (e) {
       if (isOffline(e) && _id == null) return _keepOffline(body);
-      // Say what the server refused (e.g. an unsupported currency) so the user and support can act on it.
-      final detail = (e.response?.data is Map && (e.response!.data as Map)['error'] is Map) ? ((e.response!.data as Map)['error'] as Map)['message'] as String? : null;
-      if (mounted) setState(() => _message = detail == null ? l.submitFailed : '${l.submitFailed} ($detail)');
+      if (mounted) setState(() => _message = _failure(l, e));
     } finally {
       if (mounted) setState(() => _busy = false);
     }
