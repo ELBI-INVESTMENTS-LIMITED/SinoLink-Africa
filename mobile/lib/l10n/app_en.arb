@@ -958,5 +958,6 @@
   "@chatWaitingToSend": {"placeholders":{"n":{"type":"int"}}},
   "draftKeptOffline": "No connection. Your request is kept on this phone and will be saved as a draft when you are back online. Photos are not kept; add them then.",
   "cityOther": "Other city",
-  "trackingKeptOffline": "No connection. Your update is kept on this phone and will be sent, with the time you made it, when you are back online. Photos are not kept; add one then."
+  "trackingKeptOffline": "No connection. Your update is kept on this phone and will be sent, with the time you made it, when you are back online. Photos are not kept; add one then.",
+  "addAnotherLink": "Add another link"
 }

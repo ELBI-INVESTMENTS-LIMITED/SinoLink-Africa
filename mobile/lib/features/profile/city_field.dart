@@ -9,8 +9,9 @@ const _other = '\u0000other';
 /// listed, which opens a text box. With no country yet, or a country that has no list, it is a plain text box.
 /// The chosen name is written to [controller], which is what the form sends, so a profile still stores a plain string.
 class CityField extends ConsumerStatefulWidget {
-  const CityField({super.key, required this.countryCode, required this.controller});
+  const CityField({super.key, required this.countryCode, required this.controller, this.label});
   final String? countryCode;
+  final String? label; // defaults to "City"
   final TextEditingController controller;
 
   @override
@@ -37,7 +38,7 @@ class _CityFieldState extends ConsumerState<CityField> {
     final code = widget.countryCode;
     final cities = code == null ? const <String>[] : ref.watch(citiesProvider(code)).valueOrNull ?? const <String>[];
     if (cities.isEmpty) {
-      return TextFormField(controller: widget.controller, maxLength: 80, decoration: InputDecoration(labelText: l.city, counterText: ''));
+      return TextFormField(controller: widget.controller, maxLength: 80, decoration: InputDecoration(labelText: widget.label ?? l.city, counterText: ''));
     }
     final current = widget.controller.text.trim();
     final listed = cities.contains(current);
@@ -50,7 +51,7 @@ class _CityFieldState extends ConsumerState<CityField> {
           key: ValueKey('city-$code-$typing'),
           initialValue: typing ? _other : (listed ? current : null),
           isExpanded: true,
-          decoration: InputDecoration(labelText: l.city),
+          decoration: InputDecoration(labelText: widget.label ?? l.city),
           items: [
             for (final c in cities) DropdownMenuItem(value: c, child: Text(c)),
             DropdownMenuItem(value: _other, child: Text(l.cityOther)),
