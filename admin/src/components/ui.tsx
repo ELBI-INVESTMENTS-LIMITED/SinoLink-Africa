@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react'
+import { Link } from 'react-router-dom'
 
 // Small shared pieces for the admin site: line icons, a statistic card, a navy highlight panel and a coloured chip.
 // Colours come from the approved admin screens (navy, orange, tinted blues) and live in index.css.
@@ -36,17 +37,19 @@ export function Icon({ name, size = 20 }: { name: keyof typeof PATHS | string; s
 export type Tone = 'blue' | 'orange' | 'green' | 'red' | 'violet'
 
 // A statistic: small label, big figure, a hint line, and a coloured icon tile.
-export function Stat({ label, value, hint, icon, tone = 'blue' }: { label: string; value: ReactNode; hint?: ReactNode; icon: string; tone?: Tone }) {
-  return (
-    <div className="stat">
+// With `to`, the whole card is a link to the page that holds the detail behind the figure.
+export function Stat({ label, value, hint, icon, tone = 'blue', to }: { label: string; value: ReactNode; hint?: ReactNode; icon: string; tone?: Tone; to?: string }) {
+  const inner = (
+    <>
       <div>
         <div className="stat-l">{label}</div>
         <div className="stat-v">{value}</div>
         {hint && <div className="stat-h">{hint}</div>}
       </div>
       <span className={`tile ${tone}`}><Icon name={icon} size={22} /></span>
-    </div>
+    </>
   )
+  return to ? <Link to={to} className="stat stat-link">{inner}</Link> : <div className="stat">{inner}</div>
 }
 
 // The navy panel for the figure or promise that matters most on a page.

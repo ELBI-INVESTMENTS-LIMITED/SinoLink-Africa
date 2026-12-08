@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { useSearchParams } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
 import { api } from '../lib/api'
 import { Chip, PageHead } from '../components/ui'
@@ -16,7 +17,8 @@ const COLUMNS: Record<Tab, { key: string; label: string }[]> = {
 // FR-ADM-03: read-only monitoring of requests, quotations and shipments. Names only, no contact details.
 export default function Activity() {
   const [tab, setTab] = useState<Tab>('requests')
-  const [status, setStatus] = useState('')
+  const [params] = useSearchParams()
+  const [status, setStatus] = useState((params.get('status') ?? '').toUpperCase()) // the dashboard cards link here with ?status=OPEN
   const [picked, setPicked] = useState<string | null>(null)
   const { data, error, isLoading } = useQuery({ queryKey: ['activity', tab, status], queryFn: () => api<{ items: Row[] }>(`/admin/${tab}?limit=50${status ? `&status=${status}` : ''}`) })
   const items = data?.items ?? []

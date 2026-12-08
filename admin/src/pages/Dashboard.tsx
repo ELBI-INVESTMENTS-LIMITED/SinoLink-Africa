@@ -4,14 +4,14 @@ import type { Metrics } from '../lib/types'
 import { PageHead, Stat, type Tone } from '../components/ui'
 
 // FR-ADM-01 KPIs, served by GET /admin/metrics.
-const KPIS: { key: keyof Metrics['kpis']; label: string; icon: string; tone: Tone }[] = [
-  { key: 'registeredUsers', label: 'Registered users', icon: 'users', tone: 'blue' },
-  { key: 'pendingKyc', label: 'Pending KYC', icon: 'shield', tone: 'orange' },
-  { key: 'activeRequests', label: 'Active requests', icon: 'file', tone: 'violet' },
-  { key: 'activeOrders', label: 'Active orders', icon: 'box', tone: 'blue' },
-  { key: 'paymentsToday', label: 'Payments today', icon: 'wallet', tone: 'green' },
-  { key: 'openDisputes', label: 'Open disputes', icon: 'scale', tone: 'red' },
-  { key: 'unroutedRequests', label: 'Requests with no provider', icon: 'file', tone: 'orange' },
+const KPIS: { key: keyof Metrics['kpis']; label: string; icon: string; tone: Tone; to: string }[] = [
+  { key: 'registeredUsers', label: 'Registered users', icon: 'users', tone: 'blue', to: '/users' },
+  { key: 'pendingKyc', label: 'Pending KYC', icon: 'shield', tone: 'orange', to: '/kyc' },
+  { key: 'activeRequests', label: 'Active requests', icon: 'file', tone: 'violet', to: '/activity?status=OPEN' },
+  { key: 'activeOrders', label: 'Active orders', icon: 'box', tone: 'blue', to: '/orders' },
+  { key: 'paymentsToday', label: 'Payments today', icon: 'wallet', tone: 'green', to: '/payments' },
+  { key: 'openDisputes', label: 'Open disputes', icon: 'scale', tone: 'red', to: '/disputes' },
+  { key: 'unroutedRequests', label: 'Requests with no provider', icon: 'file', tone: 'orange', to: '/activity?status=OPEN' },
 ]
 
 function OrdersChart({ data }: { data: Metrics['daily'] }) {
@@ -45,7 +45,7 @@ export default function Dashboard() {
       {error && <p className="error" role="alert">Could not load metrics: {error.message}</p>}
       <div className="stats">
         {KPIS.map((k) => (
-          <Stat key={k.key} label={k.label} value={isLoading || !data ? '—' : (data.kpis[k.key] ?? 0).toLocaleString()} icon={k.icon} tone={k.tone} />
+          <Stat key={k.key} label={k.label} value={isLoading || !data ? '—' : (data.kpis[k.key] ?? 0).toLocaleString()} icon={k.icon} tone={k.tone} to={k.to} />
         ))}
       </div>
 
