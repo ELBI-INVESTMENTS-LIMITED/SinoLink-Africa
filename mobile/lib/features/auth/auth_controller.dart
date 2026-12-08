@@ -41,12 +41,20 @@ class AuthController extends Notifier<AuthState> {
   }
 
   Future<void> _restore() async {
-    final t = await ref.read(tokenStoreProvider).read();
+    final store = ref.read(tokenStoreProvider);
+    // Signed in without "Remember me": the session ends when the app is closed, so a restart starts signed out.
+    if (await store.sessionOnly()) {
+      await store.clear();
+      await ref.read(offlineQueueProvider).clear();
+      state = const AuthState(loading: false);
+      return;
+    }
+    final t = await store.read();
     state = AuthState(role: Role.parse(t?.role), loading: false);
   }
 
   /// Throws if credentials are wrong, the account is not verified yet, or it is not a mobile-app role (admins).
-  Future<void> signIn(String identifier, String password) async {
+  Future<void> signIn(String identifier, String password, {bool remember = true}) async {
     final store = ref.read(tokenStoreProvider);
     final res = await ref.read(dioProvider).post('/auth/login', data: {
       'identifier': identifier,
@@ -60,6 +68,11 @@ class AuthController extends Notifier<AuthState> {
       refresh: res.data['refreshToken'] as String,
       role: res.data['role'] as String,
     ));
+    try {
+      await store.setRemember(remember, identifier);
+    } catch (_) {
+      // The preference could not be saved; the person is still signed in.
+    }
     state = AuthState(role: role, loading: false, epoch: state.epoch + 1);
   }
 

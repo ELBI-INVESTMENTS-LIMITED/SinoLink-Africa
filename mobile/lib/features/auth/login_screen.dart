@@ -1,3 +1,4 @@
+import 'dart:async' show unawaited;
 import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -20,8 +21,25 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
   final _id = TextEditingController();
   final _pw = TextEditingController();
   bool _busy = false;
+  bool _remember = true;
   bool _failed = false;
   bool _locked = false; // too many wrong tries: the server refuses further attempts for a while (FR-AUTH-06)
+
+  @override
+  void initState() {
+    super.initState();
+    unawaited(_loadSaved());
+  }
+
+  /// Offers the email or phone the person asked to be remembered last time.
+  Future<void> _loadSaved() async {
+    try {
+      final saved = await ref.read(tokenStoreProvider).readLastLogin();
+      if (saved != null && saved.isNotEmpty && mounted && _id.text.isEmpty) _id.text = saved;
+    } catch (_) {
+      // Storage unavailable: nothing to prefill.
+    }
+  }
 
   @override
   void dispose() {
@@ -38,7 +56,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
       _locked = false;
     });
     try {
-      await ref.read(authProvider.notifier).signIn(_id.text.trim(), _pw.text);
+      await ref.read(authProvider.notifier).signIn(_id.text.trim(), _pw.text, remember: _remember);
       // Signing in swaps the home screen for the person's own view; close this screen and the ones under it.
       nav.popUntil((r) => r.isFirst);
     } catch (e) {
@@ -69,6 +87,15 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                 LabeledField(label: l.emailOrPhone, controller: _id, keyboardType: TextInputType.emailAddress, autofillHints: const [AutofillHints.username]),
                 const SizedBox(height: 14),
                 LabeledField(label: l.password, controller: _pw, obscure: true, autofillHints: const [AutofillHints.password], onSubmitted: (_) => _submit()),
+                CheckboxListTile(
+                  value: _remember,
+                  onChanged: _busy ? null : (v) => setState(() => _remember = v ?? true),
+                  title: Text(l.rememberMe),
+                  subtitle: Text(l.rememberMeHint, style: const TextStyle(fontSize: 12)),
+                  controlAffinity: ListTileControlAffinity.leading,
+                  contentPadding: EdgeInsets.zero,
+                  dense: true,
+                ),
                 if (_locked) ...[
                   const SizedBox(height: 12),
                   Text(l.signInLocked, style: const TextStyle(color: AppColors.error, fontSize: 14, fontWeight: FontWeight.w600)),
