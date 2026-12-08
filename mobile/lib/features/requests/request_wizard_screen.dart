@@ -69,6 +69,8 @@ class _RequestWizardScreenState extends ConsumerState<RequestWizardScreen> {
   String? _id; // set once the draft exists on the server, so a retry updates it instead of creating another
   int _step = 0;
   bool _busy = false;
+  Future<void>? _autosaving; // a quiet draft save that may still be running
+  bool _autosaved = false;
   String? _message;
   bool _choiceMissing = false;
   String? _pendingBudgetMinor; // a draft's amounts are turned into text once the currency's decimals are known
@@ -171,9 +173,30 @@ class _RequestWizardScreenState extends ConsumerState<RequestWizardScreen> {
     });
   }
 
+  /// "Draft saved automatically": when the buyer reaches the review step everything the server needs is known, so the
+  /// form is stored as a draft without asking. A failure is ignored; Submit and Save as draft still work and say why.
+  Future<void> _autosave() {
+    return _autosaving ??= () async {
+      try {
+        final body = _body();
+        if (body == null) return;
+        final dio = ref.read(dioProvider);
+        final r = _id == null ? await dio.post('/requests', data: body) : await dio.put('/requests/$_id', data: body);
+        _id = r.data['id'] as String;
+        ref.invalidate(myRequestsProvider);
+        if (mounted) setState(() => _autosaved = true);
+      } catch (_) {
+        // Quiet by design.
+      } finally {
+        _autosaving = null;
+      }
+    }();
+  }
+
   /// Saves the form as a draft the buyer can come back to (FR-REQ-10): created or updated, photos attached, never published.
   Future<void> _saveDraft() async {
     final l = AppLocalizations.of(context);
+    await _autosaving; // never two creates at once
     final body = _body();
     if (body == null) return;
     setState(() {
@@ -260,6 +283,7 @@ class _RequestWizardScreenState extends ConsumerState<RequestWizardScreen> {
 
   Future<void> _submit() async {
     final l = AppLocalizations.of(context);
+    await _autosaving; // never two creates at once
     final body = _body();
     if (body == null) return;
     setState(() {
@@ -292,6 +316,7 @@ class _RequestWizardScreenState extends ConsumerState<RequestWizardScreen> {
     if (_step == 1 && _currency == null) return setState(() => _choiceMissing = true);
     if (_step == 2 && _country == null) return setState(() => _choiceMissing = true);
     if (_step == _steps - 1) return unawaited(_submit());
+    if (_step == _steps - 2) unawaited(_autosave());
     setState(() => _step++);
   }
 
@@ -501,6 +526,7 @@ class _RequestWizardScreenState extends ConsumerState<RequestWizardScreen> {
         ),
         const SizedBox(height: 12),
         Text(l.requestPrivacyNote, style: const TextStyle(fontSize: 14, height: 1.45, color: AppColors.text2)),
+        if (_autosaved) Padding(padding: const EdgeInsets.only(top: 8), child: Text(l.draftAutosaved, style: const TextStyle(fontSize: 13, color: AppColors.muted))),
       ]),
     ];
 

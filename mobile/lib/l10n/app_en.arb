@@ -641,7 +641,7 @@
   "actionConfirmReceipt": "Confirm receipt",
   "actionRelease": "Confirm to release payment",
   "escrowProvider": "Funds are held in escrow and paid out after the buyer confirms delivery.",
-  "repExplain": "Ratings come from buyers after completed orders. A rating is shown once you have 3 reviews.",
+  "repExplain": "Ratings come from buyers after completed orders. A rating is shown once you have 3 reviews, and it is smoothed towards a neutral 3.5 so that one review cannot swing it.",
   "languageChinese": "简体中文",
   "noOrdersYetProvider": "Orders appear here once a buyer accepts a quotation.",
   "reviewsCountLine": "{count, plural, =1{1 review} other{{count} reviews}}",
@@ -963,5 +963,13 @@
   "rememberMe": "Remember me",
   "rememberMeHint": "Stay signed in on this phone. Untick this on a shared phone.",
   "showPassword": "Show password",
-  "hidePassword": "Hide password"
+  "hidePassword": "Hide password",
+  "startConversation": "Start a conversation",
+  "noConversationsHint": "A conversation is about one request. Start one from a request or a quotation.",
+  "newChatPickRequest": "Choose a request",
+  "newChatPickProvider": "Choose a provider who quoted",
+  "newChatNoRequests": "You have no requests yet. Create a request first; you can message a provider once they send a quotation.",
+  "newChatNoInbox": "No requests have been sent to you yet. When one arrives you can message the buyer from here.",
+  "newChatNoQuotes": "No provider has quoted this request yet. You can message a provider once they send a quotation.",
+  "draftAutosaved": "Draft saved automatically. Find it under My requests."
 }

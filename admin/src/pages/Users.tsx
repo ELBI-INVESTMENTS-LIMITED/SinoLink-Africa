@@ -61,6 +61,15 @@ function UserPanel({ id, onClose }: { id: string; onClose: () => void }) {
       qc.invalidateQueries({ queryKey: ['users'] })
     },
   })
+  const resetMfa = useMutation({
+    mutationFn: () => api(`/admin/users/${id}/reset-mfa`, { method: 'POST', body: JSON.stringify({ reason: reason.trim() }) }),
+    onMutate: () => setDone(''),
+    onSuccess: () => {
+      setReason('')
+      setDone('Authenticator removed. They are signed out and set up a new one the next time they sign in.')
+      qc.invalidateQueries({ queryKey: ['user', id] })
+    },
+  })
   const change = useMutation({
     mutationFn: (status: string) => api(`/admin/users/${id}/status`, { method: 'POST', body: JSON.stringify({ status, reason: reason.trim() }) }),
     onMutate: () => setDone(''),
@@ -111,6 +120,16 @@ function UserPanel({ id, onClose }: { id: string; onClose: () => void }) {
                   </div>
                   <p className="muted" style={{ margin: '6px 0 0' }}>Uses the reason above. The person is signed out and signs in again with the new role.</p>
                   {reassign.error && <p className="error" role="alert">{reassign.error.message}</p>}
+                </div>
+              )}
+              {role === 'ADMIN_SUPER' && isAdminUser && (
+                <div className="field" style={{ marginTop: 16 }}>
+                  <label>Lost authenticator</label>
+                  <div className="actions" style={{ marginTop: 8 }}>
+                    <button className="btn" disabled={resetMfa.isPending} onClick={() => { setProblem(''); if (!needReason()) resetMfa.mutate() }}>Reset authenticator (MFA)</button>
+                  </div>
+                  <p className="muted" style={{ margin: '6px 0 0' }}>Uses the reason above. Removes their authenticator and signs them out; they set up a new one at next sign-in.</p>
+                  {resetMfa.error && <p className="error" role="alert">{resetMfa.error.message}</p>}
                 </div>
               )}
               {done && !change.error && <p role="status" style={{ color: 'var(--ok, #15803d)' }}>{done}</p>}

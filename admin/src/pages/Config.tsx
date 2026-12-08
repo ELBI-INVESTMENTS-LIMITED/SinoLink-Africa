@@ -18,6 +18,12 @@ export default function Config() {
     onSuccess: () => qc.invalidateQueries({ queryKey: ['config'] }),
   })
 
+  const [sample, setSample] = useState('100000')
+  const [simCat, setSimCat] = useState('')
+  const sim = useMutation({
+    mutationFn: () => api<{ source: string; bps: number; minMinor: string; maxMinor: string | null; subtotalMinor: string; feeMinor: string; totalMinor: string }>('/admin/fees/simulate', { method: 'POST', body: JSON.stringify({ subtotalMinor: sample.trim(), ...(simCat.trim() ? { categoryId: simCat.trim() } : {}) }) }),
+  })
+
   function submit(e: FormEvent) {
     e.preventDefault()
     try {
@@ -67,6 +73,17 @@ export default function Config() {
         <div className="field"><label htmlFor="prov">Providers each request is sent to</label><input id="prov" name="providers" type="number" min="1" max="100" required defaultValue={routing?.max ?? 10} /></div>
         <button className="btn" disabled={save.isPending}>Save rules</button>
       </form>
+      <section className="card" style={{ marginBottom: 16 }} aria-label="Fee simulator">
+        <h3 style={{ marginTop: 0 }}>Try a platform fee</h3>
+        <p className="muted">Shows the fee a quotation would carry today, using the saved rules. Change a rule, save it, then try again.</p>
+        <div className="field"><label htmlFor="simamt">Sample subtotal (minor units, for example cents)</label><input id="simamt" inputMode="numeric" pattern="[0-9]{1,15}" value={sample} onChange={(e) => setSample(e.target.value)} /></div>
+        <div className="field"><label htmlFor="simcat">Category id (optional, to try a category rule)</label><input id="simcat" value={simCat} onChange={(e) => setSimCat(e.target.value)} /></div>
+        <button className="btn" type="button" disabled={sim.isPending || !/^[0-9]{1,15}$/.test(sample.trim())} onClick={() => sim.mutate()}>Calculate</button>
+        {sim.error && <p className="error" role="alert">{sim.error.message}</p>}
+        {sim.data && (
+          <p role="status">Fee {sim.data.feeMinor} on {sim.data.subtotalMinor}, total {sim.data.totalMinor}. Rule: {sim.data.bps / 100}%{sim.data.minMinor !== '0' ? `, minimum ${sim.data.minMinor}` : ''}{sim.data.maxMinor ? `, maximum ${sim.data.maxMinor}` : ''} ({sim.data.source === 'tier' ? 'a category or provider-type tier' : sim.data.source === 'base' ? 'the base rule' : 'the built-in default, nothing saved yet'}).</p>
+        )}
+      </section>
       <form className="card" onSubmit={submit}>
         <p className="muted">Large payouts need a second finance administrator. Set the amounts, in each currency's smallest unit, under the key <code>payout.dualApproval</code>, for example <code>{'{ "USD": 500000, "default": 2000000 }'}</code>. A currency with no figure and no default is paid on one approval. Until you set it, USD from 5,000 and CNY from 35,000 need two.</p>
         <div className="field"><label htmlFor="ck">Key</label><input id="ck" required pattern="[a-z0-9._-]+" title="lowercase letters, digits, . _ -" value={key} onChange={(e) => setKey(e.target.value)} /></div>

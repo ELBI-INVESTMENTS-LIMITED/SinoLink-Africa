@@ -36,7 +36,7 @@ class _Server extends Interceptor {
         ? {'key': 'requests/r1/x.png', 'upload': {'url': 'http://localhost/up', 'fields': <String, String>{}}}
         : options.path.endsWith('/images')
             ? {'id': 'img-${calls.length}'}
-            : {'id': 'r1', 'status': 'OPEN'};
+            : {'id': options.method == 'PUT' ? options.path.split('/').last : 'r1', 'status': 'OPEN'}; // a PUT answers with the id it updated
     final r = Response(requestOptions: options, statusCode: code, data: data);
     if (code >= 400) {
       handler.reject(DioException(requestOptions: options, response: r, type: DioExceptionType.badResponse));
@@ -257,10 +257,11 @@ void main() {
       expect(find.text('LED solar lanterns'), findsOneWidget);
       expect(find.text('Electronics'), findsOneWidget);
       expect(find.text('Kampala, Uganda'), findsOneWidget);
-      expect(server.calls, isEmpty, reason: 'nothing is sent before the buyer submits');
+      expect([for (final c in server.calls) '${c.method} ${c.path}'], ['POST /requests'], reason: 'only a draft is stored by itself; nothing is published before the buyer submits');
+      expect(find.textContaining('Draft saved automatically'), findsOneWidget);
 
       await _next(tester);
-      expect([for (final c in server.calls) '${c.method} ${c.path}'], ['POST /requests', 'POST /requests/r1/publish']);
+      expect([for (final c in server.calls) '${c.method} ${c.path}'], ['POST /requests', 'PUT /requests/r1', 'POST /requests/r1/publish'], reason: 'the draft is stored by itself on reaching the review step, then Submit updates and publishes it');
       final body = server.calls.first.data as Map;
       expect(body, {
         'title': 'LED solar lanterns',
@@ -285,7 +286,7 @@ void main() {
       await completeAsBusiness(tester);
       await tester.tap(find.text('Save as draft'));
       await tester.pumpAndSettle();
-      expect([for (final c in server.calls) '${c.method} ${c.path}'], ['POST /requests'], reason: 'created, never published');
+      expect([for (final c in server.calls) '${c.method} ${c.path}'], ['POST /requests', 'PUT /requests/r1'], reason: 'stored by itself on the review step, then updated by Save as draft; never published');
     });
 
     testWidgets('a saved draft opens with what was typed, and saving updates that same draft', (tester) async {
@@ -315,7 +316,7 @@ void main() {
       expect(find.text('Step 4 of 4'), findsOneWidget);
       await tester.tap(find.text('Save as draft'));
       await tester.pumpAndSettle();
-      expect([for (final c in server.calls) '${c.method} ${c.path}'], ['PUT /requests/r9']);
+      expect([for (final c in server.calls) '${c.method} ${c.path}'], ['PUT /requests/r9', 'PUT /requests/r9'], reason: 'autosaved on the review step, then saved again; always the same draft');
       expect((server.calls.first.data as Map)['targetBudgetMinor'], '90000000');
     });
 
@@ -332,7 +333,7 @@ void main() {
       server.status.remove('POST /requests/r1/publish');
       await _next(tester);
       expect(server.to('POST', '/requests'), hasLength(1), reason: 'the draft was created once');
-      expect(server.to('PUT', '/requests/r1'), hasLength(1), reason: 'the retry updated it');
+      expect(server.to('PUT', '/requests/r1'), hasLength(2), reason: 'the first submit and the retry both updated it');
       expect(server.to('POST', '/requests/r1/publish'), hasLength(2));
     });
 

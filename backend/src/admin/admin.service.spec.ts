@@ -149,3 +149,42 @@ describe('AdminService.retentionReport (FR-ADM-09, FR-AUD-05)', () => {
     expect(new Date().getUTCFullYear() - cutoff.getUTCFullYear()).toBe(7);
   });
 });
+
+describe('AdminService.resetMfa', () => {
+  const asSuper = { id: 'a', role: 'ADMIN_SUPER' };
+  it('refuses to reset your own authenticator', async () => {
+    await expect(mk(null).svc.resetMfa(asSuper, 'a', 'lost phone')).rejects.toMatchObject({ code: 'SELF_CHANGE' });
+  });
+  it('is for administrator accounts only', async () => {
+    await expect(mk({ role: 'BUYER_INDIVIDUAL', status: 'ACTIVE' }).svc.resetMfa(asSuper, 't', 'lost phone')).rejects.toMatchObject({ code: 'NOT_AN_ADMIN' });
+  });
+  it('clears the authenticator, ends the sessions and audits it with the reason', async () => {
+    const { svc, tx, audit } = mk({ role: 'ADMIN_FINANCE', status: 'ACTIVE' });
+    await svc.resetMfa(asSuper, 't', 'lost phone');
+    expect(tx.user.update.mock.calls[0][0]).toMatchObject({ where: { id: 't' }, data: { totpSecret: null, totpEnabledAt: null } });
+    expect(tx.session.updateMany).toHaveBeenCalled();
+    expect(audit.record).toHaveBeenCalledWith(expect.objectContaining({ action: 'ADMIN_MFA_RESET', after: { mfaEnabled: false, reason: 'lost phone' } }), tx);
+  });
+});
+
+describe('AdminService.simulateFee', () => {
+  const fn = <T,>(v: T) => jest.fn<(...a: any[]) => Promise<any>>().mockResolvedValue(v);
+  const withConfig = (cfg: Record<string, unknown>) =>
+    new AdminService({} as any, {} as any, { get: jest.fn<(...a: any[]) => Promise<any>>().mockImplementation(async (k: string, fb: unknown) => (k in cfg ? cfg[k] : fb)) } as any, {} as any);
+
+  it('falls back to 3% when nothing is configured', async () => {
+    const r = await withConfig({}).simulateFee({ subtotalMinor: '100000' });
+    expect(r).toMatchObject({ source: 'default', bps: 300, feeMinor: '3000', totalMinor: '103000' });
+  });
+  it('uses the base rule, with its floor and cap', async () => {
+    const svc = withConfig({ 'fee.quotation': { bps: 100, minMinor: 2000, maxMinor: 5000 } });
+    expect((await svc.simulateFee({ subtotalMinor: '100000' })).feeMinor).toBe('2000');
+    expect((await svc.simulateFee({ subtotalMinor: '900000' })).feeMinor).toBe('5000');
+    expect((await svc.simulateFee({ subtotalMinor: '300000' })).source).toBe('base');
+  });
+  it('prefers a tier for the category over the base rule', async () => {
+    const svc = withConfig({ 'fee.quotation': { bps: 300 }, 'fee.tiers': { tiers: [{ categoryId: 'c1', bps: 150 }] } });
+    expect(await svc.simulateFee({ subtotalMinor: '100000', categoryId: 'c1' })).toMatchObject({ source: 'tier', bps: 150, feeMinor: '1500' });
+    expect(await svc.simulateFee({ subtotalMinor: '100000', categoryId: 'other' })).toMatchObject({ source: 'base', bps: 300 });
+  });
+});

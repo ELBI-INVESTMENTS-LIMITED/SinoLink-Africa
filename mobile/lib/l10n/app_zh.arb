@@ -622,7 +622,7 @@
   "actionConfirmReceipt": "确认收货",
   "actionRelease": "确认后放款",
   "escrowProvider": "资金由托管保管，买家确认收货后付给您。",
-  "repExplain": "评分来自买家在订单完成后的评价。累计 3 条评价后才会显示评分。",
+  "repExplain": "评分来自买家在订单完成后的评价。累计 3 条评价后才会显示评分，并向中性分 3.5 平滑，单条评价不会大幅影响评分。",
   "languageChinese": "简体中文",
   "noOrdersYetProvider": "买家接受报价后，订单会显示在这里。",
   "reviewsCountLine": "{count} 条评价",
@@ -944,5 +944,13 @@
   "rememberMe": "记住我",
   "rememberMeHint": "在此手机上保持登录。共用手机请取消勾选。",
   "showPassword": "显示密码",
-  "hidePassword": "隐藏密码"
+  "hidePassword": "隐藏密码",
+  "startConversation": "发起对话",
+  "noConversationsHint": "对话围绕某个需求展开。请从需求或报价发起。",
+  "newChatPickRequest": "选择需求",
+  "newChatPickProvider": "选择已报价的服务商",
+  "newChatNoRequests": "您还没有需求。请先发布需求；服务商报价后即可联系。",
+  "newChatNoInbox": "暂时没有发给您的需求。收到后可在此联系买家。",
+  "newChatNoQuotes": "该需求暂无服务商报价。服务商报价后即可联系。",
+  "draftAutosaved": "草稿已自动保存，可在“我的需求”中找到。"
 }

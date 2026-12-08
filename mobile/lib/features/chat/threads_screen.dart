@@ -3,7 +3,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/theme/widgets.dart';
 import '../../l10n/app_localizations.dart';
+import '../auth/auth_controller.dart';
 import '../requests/requests_repository.dart';
+import 'new_chat_screen.dart';
 import 'chat_screen.dart';
 import 'chat_socket.dart';
 
@@ -19,14 +21,35 @@ class ThreadsScreen extends ConsumerWidget {
       if (next.valueOrNull?['typing'] != true) ref.invalidate(threadsProvider);
     });
     final threads = ref.watch(threadsProvider);
+    // A conversation is about one request, so it starts from a request: the button leads there.
+    final start = canStartChat(ref.watch(authProvider).role)
+        ? Padding(
+            padding: const EdgeInsets.only(bottom: 12),
+            child: OutlinedButton.icon(
+              onPressed: () async {
+                await Navigator.of(context).push(MaterialPageRoute(builder: (_) => const NewChatScreen()));
+                ref.invalidate(threadsProvider);
+              },
+              icon: const Icon(Icons.add_comment_outlined),
+              label: Text(l.startConversation),
+            ),
+          )
+        : const SizedBox.shrink();
     return threads.when(
       loading: () => const Center(child: CircularProgressIndicator()),
       error: (_, __) => Center(child: TextButton(onPressed: () => ref.invalidate(threadsProvider), child: Text(l.retry))),
       data: (list) => list.isEmpty
-          ? Center(child: Padding(padding: const EdgeInsets.all(24), child: Text(l.noConversations, textAlign: TextAlign.center, style: const TextStyle(color: AppColors.muted))))
+          ? Center(child: Padding(padding: const EdgeInsets.all(24), child: Column(mainAxisSize: MainAxisSize.min, children: [
+              Text(l.noConversations, textAlign: TextAlign.center, style: const TextStyle(color: AppColors.muted)),
+              const SizedBox(height: 6),
+              Text(l.noConversationsHint, textAlign: TextAlign.center, style: const TextStyle(color: AppColors.muted, fontSize: 13)),
+              const SizedBox(height: 16),
+              start,
+            ])))
           : RefreshIndicator(
               onRefresh: () async => ref.invalidate(threadsProvider),
               child: ListView(padding: const EdgeInsets.all(16), children: [
+                start,
                 for (final t in list) ...[
                   PCard(
                     onTap: () async {
