@@ -1,5 +1,8 @@
+import { jest } from '@jest/globals';
 import ExcelJS from 'exceljs';
 import { minorToDecimal, ReportResult, safeCell, toCsv, toPdf, toXlsx } from './report-format';
+
+jest.setTimeout(30_000); // ExcelJS is slow when the whole suite runs in parallel with coverage on
 
 const result = (rows: ReportResult['rows'], over: Partial<ReportResult> = {}): ReportResult => ({
   title: 'Sales',
