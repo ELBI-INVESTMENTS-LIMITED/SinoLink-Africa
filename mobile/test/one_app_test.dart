@@ -16,6 +16,12 @@ class _Mem extends TokenStore {
   Future<void> write(Tokens t) async => saved = t;
   @override
   Future<void> clear() async => saved = null;
+  @override
+  Future<bool> sessionOnly() async => false;
+  @override
+  Future<void> setRemember(bool remember, String identifier) async {}
+  @override
+  Future<String?> readLastLogin() async => null;
 }
 
 class _LoginAs extends Interceptor {
