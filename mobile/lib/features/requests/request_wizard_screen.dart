@@ -255,7 +255,10 @@ class _RequestWizardScreenState extends ConsumerState<RequestWizardScreen> {
     // A server fault carries a reference; quoting it lets support find the exact entry in the server log.
     final ref = (data is Map && data['error'] is Map) ? (data['error'] as Map)['correlation_id'] as String? : null;
     final base = detail != null ? '${l.submitFailed} ($detail)' : (status != null ? '${l.submitFailed} ($status)' : l.submitFailed);
-    return (status != null && status >= 500 && ref != null) ? '$base Ref ${ref.substring(0, ref.length < 8 ? ref.length : 8)}' : base;
+    if (status == null || status < 500 || ref == null) return base;
+    // Which call failed (ids removed), so a fault can be traced to saving, a photo or publishing.
+    final call = '${e.requestOptions.method} ${e.requestOptions.path.replaceAll(RegExp(r'/[0-9a-fA-F-]{8,}'), '/:id')}';
+    return '$base Ref ${ref.substring(0, ref.length < 8 ? ref.length : 8)} [$call]';
   }
 
   Future<void> _submit() async {
