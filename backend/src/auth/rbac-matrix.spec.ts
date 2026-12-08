@@ -57,6 +57,8 @@ describe('role-by-endpoint matrix', () => {
       'GET /admin/orders/:id': ['ADMIN_SUPER', 'ADMIN_SUPPORT', 'ADMIN_FINANCE', 'ADMIN_ANALYST'],
       'POST /admin/users/:id/status': ['ADMIN_SUPER', 'ADMIN_SUPPORT'],
       'POST /admin/users/:id/role': SUPER,
+      'POST /admin/users/:id/reset-mfa': SUPER,
+      'POST /admin/fees/simulate': ['ADMIN_SUPER', 'ADMIN_FINANCE'],
       'PUT /admin/users/:id/buyer-type': ['ADMIN_SUPER', 'ADMIN_SUPPORT'],
       'POST /admin/admins': SUPER,
       'GET /admin/audit': REVIEW,

@@ -8,7 +8,7 @@ import { Actor, AdminService } from './admin.service';
 import { KycAdminService } from './kyc-admin.service';
 import { isResource, MasterDataService } from './master-data.service';
 import { KycDecisionDto, KycListQuery } from './kyc.dto';
-import { TemplateDto, ActivityListQuery, ALL_ADMIN_ROLES, AuditQuery, CreateAdminDto, OrderListQuery, SetConfigDto, SetRoleDto, SetStatusDto, UserListQuery } from './admin.dto';
+import { TemplateDto, ActivityListQuery, ALL_ADMIN_ROLES, AuditQuery, CreateAdminDto, FeeSimulateDto, OrderListQuery, ResetMfaDto, SetConfigDto, SetRoleDto, SetStatusDto, UserListQuery } from './admin.dto';
 
 const actor = (req: any): Actor => ({
   id: req.user.sub,
@@ -85,6 +85,20 @@ export class AdminController {
   @Roles('ADMIN_SUPER')
   setRole(@Req() req: any, @Param('id') id: string, @Body() dto: SetRoleDto) {
     return this.admin.setRole(actor(req), id, dto);
+  }
+
+  @Post('users/:id/reset-mfa')
+  @HttpCode(200)
+  @Roles('ADMIN_SUPER')
+  resetMfa(@Req() req: any, @Param('id') id: string, @Body() dto: ResetMfaDto) {
+    return this.admin.resetMfa(actor(req), id, dto.reason);
+  }
+
+  @Post('fees/simulate')
+  @HttpCode(200)
+  @Roles('ADMIN_SUPER', 'ADMIN_FINANCE')
+  simulateFee(@Body() dto: FeeSimulateDto) {
+    return this.admin.simulateFee(dto);
   }
 
   // FR-PRF-02: after a first order only an administrator can change a buyer's type.

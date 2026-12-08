@@ -8,7 +8,8 @@ import { ConfigStore } from '../config/config-store.module';
 import { OutboxService } from '../events/outbox.service';
 import { PrismaService } from '../prisma/prisma.module';
 import { RULES, TemplateOverrides } from '../notifications/event-notifications';
-import { ActivityListQuery, TemplateDto, AuditQuery, CreateAdminDto, ALL_ADMIN_ROLES, OrderListQuery, SetRoleDto, SetStatusDto, UserListQuery } from './admin.dto';
+import { computeFee, DEFAULT_FEE_RULE, FeeRule, FeeTier, pickFeeTier, tierToRule } from '../quotations/quotation-calc';
+import { ActivityListQuery, FeeSimulateDto, TemplateDto, AuditQuery, CreateAdminDto, ALL_ADMIN_ROLES, OrderListQuery, SetRoleDto, SetStatusDto, UserListQuery } from './admin.dto';
 
 export interface Actor {
   id: string;
@@ -28,7 +29,7 @@ export class AdminService {
     private outbox: OutboxService,
   ) {}
 
-  // FR-ADM-01. Only figures backed by existing tables are real; the rest are 0 until their modules land.
+  // FR-ADM-01. Counts and the 7-day orders series are live.
   async metrics() {
     const [byRole, pending, outboxBacklog, failedOutbox, kycCases, pendingKyc] = await Promise.all([
       this.prisma.user.groupBy({ by: ['role'], _count: { _all: true } }),
@@ -54,6 +55,23 @@ export class AdminService {
     // FR-ADM-08: things that need a person, beyond the event queue.
     const stuckSince = new Date(Date.now() - 30 * 60_000);
     const lateSince = new Date(Date.now() - 24 * 3_600_000);
+    const startOfDay = new Date(new Date().toISOString().slice(0, 10) + 'T00:00:00Z');
+    const weekAgo = new Date(startOfDay.getTime() - 6 * 86_400_000);
+    const recentOrders = await this.prisma.order.findMany({ where: { createdAt: { gte: weekAgo } }, select: { createdAt: true }, take: 20_000 });
+    const perDay = new Map<string, number>();
+    for (const o of recentOrders) perDay.set(o.createdAt.toISOString().slice(0, 10), (perDay.get(o.createdAt.toISOString().slice(0, 10)) ?? 0) + 1);
+    const daily = Array.from({ length: 7 }, (_, i) => {
+      const day = new Date(weekAgo.getTime() + i * 86_400_000).toISOString().slice(0, 10);
+      return { day: day.slice(5), orders: perDay.get(day) ?? 0, gmv: 0 };
+    });
+    const [activeRequests, activeOrders, paymentsToday, openDisputes, unroutedRequests] = await Promise.all([
+      this.prisma.sourcingRequest.count({ where: { status: 'OPEN' } }),
+      this.prisma.order.count({ where: { status: { in: ['AWAITING_PAYMENT', 'PAID', 'SHIPPED', 'DELIVERED'] } } }),
+      this.prisma.payment.count({ where: { status: 'CAPTURED', createdAt: { gte: startOfDay } } }),
+      this.prisma.dispute.count({ where: { status: { in: ['OPEN', 'UNDER_REVIEW', 'AWAITING_INFO'] } } }),
+      // Open requests that reached no provider (none approved, available and matching): nobody will ever quote them.
+      this.prisma.sourcingRequest.count({ where: { status: 'OPEN', recipients: { none: {} } } }),
+    ]);
     const [stuckPayments, openExceptions, lateDisputes] = await Promise.all([
       this.prisma.payment.count({ where: { status: 'INITIATED', createdAt: { lte: stuckSince } } }),
       this.prisma.opsException.count({ where: { status: 'OPEN' } }),
@@ -62,19 +80,21 @@ export class AdminService {
     if (stuckPayments) alerts.push({ id: 'payments-stuck', level: 'warn', text: `${stuckPayments} payments have waited over 30 minutes for the gateway to confirm`, at: now });
     if (openExceptions) alerts.push({ id: 'ops-exceptions', level: 'error', text: `${openExceptions} payment or audit differences need a decision (see Exceptions)`, at: now });
     if (lateDisputes) alerts.push({ id: 'disputes-late', level: 'warn', text: `${lateDisputes} disputes have had no response from us for over 24 hours`, at: now });
+    if (unroutedRequests) alerts.push({ id: 'requests-unrouted', level: 'warn', text: `${unroutedRequests} open requests reached no provider (none approved, available and matching); see Activity`, at: now });
     if (outboxBacklog > 100) alerts.push({ id: 'outbox-backlog', level: 'warn', text: `Event queue backlog: ${outboxBacklog} unpublished`, at: now });
     return {
       kpis: {
         registeredUsers: byRole.reduce((n, r) => n + r._count._all, 0),
         pendingKyc,
-        activeRequests: 0,
-        activeOrders: 0,
-        paymentsToday: 0,
-        openDisputes: 0,
+        activeRequests,
+        activeOrders,
+        paymentsToday,
+        openDisputes,
+        unroutedRequests,
       },
       usersByRole,
       unverifiedUsers: pending,
-      daily: [] as { day: string; orders: number; gmv: number }[],
+      daily, // orders per day, last 7 days (gmv is not summed: orders are in several currencies)
       kyc: kycCases.map((c) => ({
         id: c.id,
         name: who.get(c.userId)?.email ?? who.get(c.userId)?.phone ?? 'Unknown',
@@ -132,12 +152,13 @@ export class AdminService {
     const after = decodeCursor(q.cursor);
     const rows = await this.prisma.sourcingRequest.findMany({
       where: q.status ? { status: q.status as never } : {},
-      select: { id: true, title: true, status: true, quantity: true, destinationCountry: true, buyerId: true, createdAt: true, _count: { select: { quotations: true } } },
+      select: { id: true, title: true, status: true, quantity: true, destinationCountry: true, buyerId: true, createdAt: true, _count: { select: { quotations: true, recipients: true } } },
       orderBy: [{ createdAt: 'desc' }, { id: 'desc' }], take: limit + 1, ...(after ? { cursor: { id: after }, skip: 1 } : {}),
     });
     const page = toPage(rows, limit);
     const n = await this.displayNames(page.items.map((r) => r.buyerId));
-    return { ...page, items: page.items.map(({ _count, buyerId, ...r }) => ({ ...r, buyer: n(buyerId), quotations: _count.quotations })) };
+    // `providers` is how many providers were sent the request; an open request with none is flagged so it is not left waiting.
+    return { ...page, items: page.items.map(({ _count, buyerId, ...r }) => ({ ...r, buyer: n(buyerId), quotations: _count.quotations, providers: _count.recipients, noProvider: r.status === 'OPEN' && _count.recipients === 0 })) };
   }
 
   async listQuotations(q: ActivityListQuery) {
@@ -267,6 +288,58 @@ export class AdminService {
       );
       return updated;
     });
+  }
+
+  // An administrator lost their authenticator: clear it, end their sessions, and they enrol a new one at next sign-in.
+  async resetMfa(actor: Actor, id: string, reason: string) {
+    if (id === actor.id) throw new AppError('SELF_CHANGE', 'You cannot reset your own authenticator; ask another Super Administrator.', 409);
+    const target = await this.prisma.user.findUnique({ where: { id }, select: { ...USER_SELECT, totpEnabledAt: true } });
+    if (!target) throw new AppError('USER_NOT_FOUND', 'User not found.', 404);
+    if (!ALL_ADMIN_ROLES.includes(target.role)) throw new AppError('NOT_AN_ADMIN', 'Only administrator accounts have an authenticator to reset.', 409);
+    return this.prisma.$transaction(async (tx) => {
+      await tx.user.update({ where: { id }, data: { totpSecret: null, totpEnabledAt: null } });
+      await tx.session.updateMany({ where: { userId: id, revokedAt: null }, data: { revokedAt: new Date() } });
+      await this.audit.record(
+        {
+          actorId: actor.id, actorRole: actor.role, action: 'ADMIN_MFA_RESET', entityType: 'User', entityId: id,
+          before: { mfaEnabled: !!target.totpEnabledAt }, after: { mfaEnabled: false, reason },
+          ip: actor.ip, correlationId: actor.correlationId,
+        },
+        tx,
+      );
+      return { id, mfaEnabled: false };
+    });
+  }
+
+  // Shows which fee rule applies to a sample amount, using the same lookup and arithmetic as a real quotation.
+  async simulateFee(dto: FeeSimulateDto) {
+    const stored = await this.configStore.get<{ tiers?: FeeTier[] } | FeeTier[]>('fee.tiers', { tiers: [] });
+    const list = Array.isArray(stored) ? stored : stored?.tiers;
+    const tier = Array.isArray(list) ? pickFeeTier(list, { categoryId: dto.categoryId ?? null, providerRole: dto.providerRole ?? null }) : null;
+    let rule: FeeRule = DEFAULT_FEE_RULE;
+    let source = 'default';
+    if (tier) {
+      rule = tierToRule(tier);
+      source = 'tier';
+    } else {
+      const r = await this.configStore.get<{ bps: number; minMinor?: string | number; maxMinor?: string | number } | null>('fee.quotation', null);
+      if (r) {
+        rule = { bps: r.bps, minMinor: BigInt(r.minMinor ?? 0), maxMinor: r.maxMinor === undefined ? undefined : BigInt(r.maxMinor) };
+        source = 'base';
+      }
+    }
+    const subtotal = BigInt(dto.subtotalMinor);
+    const fee = computeFee(subtotal, rule);
+    return {
+      source, // tier, base or default
+      effectiveFrom: tier?.effectiveFrom ?? null,
+      bps: rule.bps,
+      minMinor: rule.minMinor.toString(),
+      maxMinor: rule.maxMinor?.toString() ?? null,
+      subtotalMinor: subtotal.toString(),
+      feeMinor: fee.toString(),
+      totalMinor: (subtotal + fee).toString(),
+    };
   }
 
   // FR-AUTH-08: administrators are only ever created by a Super Administrator.

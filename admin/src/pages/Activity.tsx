@@ -8,7 +8,7 @@ type Tab = 'requests' | 'quotations' | 'shipments'
 type Row = Record<string, string | number | null>
 
 const COLUMNS: Record<Tab, { key: string; label: string }[]> = {
-  requests: [{ key: 'title', label: 'Request' }, { key: 'buyer', label: 'Buyer' }, { key: 'quantity', label: 'Qty' }, { key: 'destinationCountry', label: 'To' }, { key: 'quotations', label: 'Quotes' }, { key: 'status', label: 'Status' }, { key: 'createdAt', label: 'Created' }],
+  requests: [{ key: 'title', label: 'Request' }, { key: 'buyer', label: 'Buyer' }, { key: 'quantity', label: 'Qty' }, { key: 'destinationCountry', label: 'To' }, { key: 'providers', label: 'Sent to' }, { key: 'quotations', label: 'Quotes' }, { key: 'status', label: 'Status' }, { key: 'createdAt', label: 'Created' }],
   quotations: [{ key: 'requestTitle', label: 'Request' }, { key: 'provider', label: 'Provider' }, { key: 'currentVersion', label: 'Version' }, { key: 'status', label: 'Status' }, { key: 'createdAt', label: 'Created' }],
   shipments: [{ key: 'orderReference', label: 'Order' }, { key: 'carrier', label: 'Carrier' }, { key: 'mode', label: 'Mode' }, { key: 'trackingRef', label: 'Tracking' }, { key: 'partner', label: 'Logistics partner' }, { key: 'status', label: 'Status' }, { key: 'eta', label: 'ETA' }],
 }
@@ -22,7 +22,9 @@ export default function Activity() {
   const items = data?.items ?? []
   const cell = (r: Row, k: string) => {
     const v = r[k]
+    if (k === 'providers' && r.noProvider) return <Chip tone="orange">No provider</Chip>
     if (v === null || v === undefined || v === '') return '—'
+    if (k === 'providers') return `${v} providers`
     if (k === 'status') return <Chip tone="blue">{String(v).replace(/_/g, ' ').toLowerCase()}</Chip>
     if (k === 'createdAt' || k === 'eta') return String(v).slice(0, 10)
     return String(v)

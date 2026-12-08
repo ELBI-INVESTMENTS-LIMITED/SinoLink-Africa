@@ -1,4 +1,4 @@
-import { IsBoolean, IsEmail, IsIn, IsObject, IsOptional, IsString, Length, MinLength } from 'class-validator';
+import { IsBoolean, IsEmail, IsIn, IsObject, IsOptional, IsString, Length, Matches, MinLength } from 'class-validator';
 import { PageQuery } from '../common/pagination';
 
 export const ADMIN_ROLES = ['ADMIN_SUPER', 'ADMIN_SUPPORT', 'ADMIN_FINANCE', 'ADMIN_COMPLIANCE', 'ADMIN_ANALYST'] as const;
@@ -38,6 +38,18 @@ export class SetStatusDto {
 export class SetRoleDto {
   @IsIn(ADMIN_ROLES) role: (typeof ADMIN_ROLES)[number];
   @IsString() @Length(5, 500) reason: string;
+}
+
+// An administrator who lost their authenticator is let back in by a Super Administrator, who must say why.
+export class ResetMfaDto {
+  @IsString() @Length(5, 500) reason: string;
+}
+
+// Try a platform fee on a sample amount before changing a rule.
+export class FeeSimulateDto {
+  @Matches(/^\d{1,15}$/) subtotalMinor: string; // minor units of the quotation currency
+  @IsOptional() @IsString() categoryId?: string;
+  @IsOptional() @IsString() providerRole?: string;
 }
 
 export class CreateAdminDto {

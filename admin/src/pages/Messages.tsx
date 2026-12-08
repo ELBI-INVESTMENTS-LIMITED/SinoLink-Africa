@@ -38,6 +38,12 @@ export default function Messages() {
             <>
               <div className="field"><label htmlFor={`t-${id(t)}`}>Title</label><input id={`t-${id(t)}`} value={title} onChange={(e) => setTitle(e.target.value)} maxLength={120} /></div>
               <div className="field"><label htmlFor={`b-${id(t)}`}>Message</label><input id={`b-${id(t)}`} value={body} onChange={(e) => setBody(e.target.value)} maxLength={500} /></div>
+              <p className="muted" style={{ margin: '4px 0' }}>Preview, as it appears in the app</p>
+              <div className="card" role="group" aria-label="Preview" style={{ background: 'var(--surface-2, #f4f6f8)', maxWidth: 420 }}>
+                <p style={{ margin: 0 }}><strong>{title || '(no title)'}</strong></p>
+                <p style={{ margin: '4px 0 0' }}>{body || '(no message)'}</p>
+                <p className="muted" style={{ margin: '6px 0 0', fontSize: 12 }}>now · {title.length}/120 · {body.length}/500</p>
+              </div>
               <div className="actions">
                 <button className="btn accent" disabled={!title.trim() || !body.trim() || save.isPending} onClick={() => save.mutate({ t })}>Save</button>
                 <button className="btn ghost" onClick={() => setEditing(null)}>Cancel</button>
