@@ -28,6 +28,8 @@ class _Server extends Interceptor {
   final calls = <RequestOptions>[];
   @override
   void onRequest(RequestOptions options, RequestInterceptorHandler handler) {
+    // The city list is a lookup, not something the buyer submits; no cities known here means a plain text box.
+    if (options.method == 'GET' && options.path == '/cities') return handler.resolve(Response(requestOptions: options, statusCode: 200, data: <dynamic>[]));
     calls.add(options);
     final code = status['${options.method} ${options.path}'] ?? 200;
     final data = options.path.endsWith('/images/upload-url')
@@ -73,6 +75,14 @@ void _phone(WidgetTester tester) {
   tester.view.physicalSize = const Size(900, 2600);
   tester.view.devicePixelRatio = 2;
   addTearDown(tester.view.reset);
+}
+
+/// Opens a drop-down by its label and chooses an option.
+Future<void> _pick(WidgetTester tester, String label, String option) async {
+  await tester.tap(find.widgetWithText(DropdownButtonFormField<String>, label));
+  await tester.pumpAndSettle();
+  await tester.tap(find.text(option).last);
+  await tester.pumpAndSettle();
 }
 
 Future<void> _next(WidgetTester tester) async {
@@ -161,7 +171,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('Step 1 of 4'), findsOneWidget);
       expect(find.text('What do you need?'), findsOneWidget);
-      expect(find.text('Lighting'), findsOneWidget, reason: 'categories are choices');
+      expect(find.widgetWithText(DropdownButtonFormField<String>, 'Category'), findsOneWidget, reason: 'categories are a drop-down');
       await _fillStep1(tester);
       await _next(tester);
       expect(find.text('Step 2 of 4'), findsOneWidget);
@@ -218,8 +228,7 @@ void main() {
 
     Future<void> completeAsBusiness(WidgetTester tester) async {
       await _fillStep1(tester);
-      await tester.tap(find.text('Electronics'));
-      await tester.pump();
+      await _pick(tester, 'Category', 'Electronics');
       await _next(tester);
       final fields = find.byType(TextFormField);
       await tester.enterText(fields.at(0), '500');
@@ -232,8 +241,7 @@ void main() {
       await tester.tap(find.text('FOB'));
       await tester.pump();
       await _next(tester);
-      await tester.tap(find.text('Uganda'));
-      await tester.pump();
+      await _pick(tester, 'Deliver to', 'Uganda');
       await tester.enterText(find.byType(TextFormField).first, 'Kampala');
       await _next(tester);
     }
@@ -343,8 +351,7 @@ void main() {
       await tester.pumpAndSettle();
       await tester.enterText(fields.at(1), 'abc');
       await _next(tester);
-      await tester.tap(find.text('Kenya'));
-      await tester.pump();
+      await _pick(tester, 'Deliver to', 'Kenya');
       await _next(tester);
       await _next(tester);
       expect(find.text('Enter a valid amount.'), findsOneWidget);

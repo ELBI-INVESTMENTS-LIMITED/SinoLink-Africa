@@ -11,6 +11,7 @@ import '../../core/theme/app_theme.dart';
 import '../../core/theme/widgets.dart';
 import '../../l10n/app_localizations.dart';
 import '../auth/auth_controller.dart';
+import '../profile/city_field.dart';
 import '../profile/profile_repository.dart';
 import 'request_facts.dart';
 import '../../core/api/api_client.dart' show isOffline;
@@ -60,6 +61,7 @@ class _RequestWizardScreenState extends ConsumerState<RequestWizardScreen> {
   final _links = List.generate(_maxLinks, (_) => TextEditingController());
   final List<StagedPhoto> _photos = [];
   String? _categoryId;
+  int _linksShown = 1; // product link boxes on screen; the buyer adds more with a button
   String? _currency;
   String? _country;
   String? _terms;
@@ -108,6 +110,7 @@ class _RequestWizardScreenState extends ConsumerState<RequestWizardScreen> {
       for (var i = 0; i < links.length && i < _maxLinks; i++) {
         _links[i].text = links[i];
       }
+      _linksShown = links.isEmpty ? 1 : links.length.clamp(1, _maxLinks);
     }
   }
 
@@ -345,11 +348,15 @@ class _RequestWizardScreenState extends ConsumerState<RequestWizardScreen> {
           LabeledField(label: l.describeNeed, controller: _desc, maxLines: 4, maxLength: 4000, validator: (v) => (v ?? '').trim().length < 10 ? l.tooShort : null),
           if (categories.isNotEmpty) ...[
             const SizedBox(height: 6),
-            Text(l.categoryLabel, style: Theme.of(context).textTheme.labelMedium),
-            const SizedBox(height: 8),
-            Wrap(spacing: 8, runSpacing: 8, children: [
-              for (final c in categories) Pill(label: categoryName(c), selected: _categoryId == c['id'], onTap: () => setState(() => _categoryId = _categoryId == c['id'] ? null : c['id'] as String)),
-            ]),
+            DropdownButtonFormField<String>(
+              initialValue: categories.any((c) => c['id'] == _categoryId) ? _categoryId : null,
+              isExpanded: true,
+              decoration: InputDecoration(labelText: l.categoryLabel),
+              items: [
+                for (final c in categories) DropdownMenuItem(value: c['id'] as String, child: Text(categoryName(c), overflow: TextOverflow.ellipsis)),
+              ],
+              onChanged: (v) => setState(() => _categoryId = v),
+            ),
           ],
           const SizedBox(height: 16),
           _DashedBox(
@@ -380,10 +387,12 @@ class _RequestWizardScreenState extends ConsumerState<RequestWizardScreen> {
           const SizedBox(height: 16),
           Text(l.productLinksOptional, style: Theme.of(context).textTheme.labelMedium),
           const SizedBox(height: 8),
-          for (var i = 0; i < _maxLinks; i++) ...[
+          for (var i = 0; i < _linksShown; i++) ...[
             TextFormField(controller: _links[i], keyboardType: TextInputType.url, decoration: InputDecoration(hintText: '${l.productLink} ${i + 1}')),
             const SizedBox(height: 8),
           ],
+          if (_linksShown < _maxLinks)
+            Align(alignment: AlignmentDirectional.centerStart, child: TextButton.icon(onPressed: () => setState(() => _linksShown++), icon: const Icon(Icons.add), label: Text(l.addAnotherLink))),
         ]),
       ),
       // 2. How many, and by when?
@@ -444,15 +453,19 @@ class _RequestWizardScreenState extends ConsumerState<RequestWizardScreen> {
         child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
           _heading(l.stepWhere),
           const SizedBox(height: 8),
-          Wrap(spacing: 8, runSpacing: 8, children: [
-            for (final c in countries) Pill(label: c['name'] as String, selected: _country == c['code'], onTap: () => setState(() {
-                  _country = c['code'] as String;
-                  _choiceMissing = false;
-                })),
-          ]),
+          DropdownButtonFormField<String>(
+            initialValue: countries.any((c) => c['code'] == _country) ? _country : null,
+            isExpanded: true,
+            decoration: InputDecoration(labelText: l.deliverTo),
+            items: [for (final c in countries) DropdownMenuItem(value: c['code'] as String, child: Text(c['name'] as String, overflow: TextOverflow.ellipsis))],
+            onChanged: (v) => setState(() {
+              _country = v;
+              _choiceMissing = false;
+            }),
+          ),
           if (_choiceMissing && _country == null) _error(l.chooseDestination),
           const SizedBox(height: 14),
-          LabeledField(label: l.destinationCity, controller: _city, maxLength: 80),
+          CityField(countryCode: _country, controller: _city, label: l.destinationCity),
         ]),
       ),
       // 4. Review and submit
