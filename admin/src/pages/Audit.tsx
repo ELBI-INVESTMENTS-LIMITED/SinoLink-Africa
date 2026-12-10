@@ -6,10 +6,13 @@ import { Hero, Icon, PageHead, Stat } from '../components/ui'
 interface Entry { seq: string; ts: string; actorId: string | null; actorRole: string | null; action: string; entityType: string; entityId: string | null; correlationId: string | null }
 interface Page { items: Entry[]; next_cursor: string | null }
 
-const sentence = (code: string) => { const t = code.toLowerCase().replace(/_/g, ' '); return t.charAt(0).toUpperCase() + t.slice(1) }
+const sentence = (code: string) => {
+  const t = code.toLowerCase().replace(/_/g, ' ').replace(/\b(ai|mfa|kyc|otp)\b/g, (w) => w.toUpperCase()) // keep acronyms in capitals
+  return t.charAt(0).toUpperCase() + t.slice(1)
+}
 const words = (name: string) => { const t = name.replace(/([a-z])([A-Z])/g, '$1 $2').toLowerCase(); return t.charAt(0).toUpperCase() + t.slice(1) }
 
-// What the action means at a glance: an icon and colour by kind, a plain sentence, the code kept small underneath.
+// What the action means at a glance: an icon and colour by kind, a plain sentence (the raw code shows on hover).
 function kind(action: string): { icon: string; tone: 'red' | 'green' | 'blue' | 'violet' | 'orange' } {
   if (/(EXPORT|DOWNLOAD)/.test(action)) return { icon: 'file', tone: 'violet' }
   if (/^AI_/.test(action)) return { icon: 'sliders', tone: 'violet' }
@@ -100,7 +103,7 @@ export default function Audit() {
                 <td>
                   <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
                     <span className={`tile ${kind(r.action).tone}`} style={{ width: 32, height: 32 }} aria-hidden="true"><Icon name={kind(r.action).icon} size={16} /></span>
-                    <span><strong>{sentence(r.action)}</strong><br /><span className="muted" style={{ fontSize: 12 }}>{r.action}</span></span>
+                    <strong title={r.action}>{sentence(r.action)}</strong>
                   </div>
                 </td>
                 <td>{words(r.entityType)}{r.entityId ? ` · ${r.entityId.slice(0, 8)}` : ''}</td>
