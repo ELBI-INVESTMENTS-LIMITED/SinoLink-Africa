@@ -188,3 +188,34 @@ describe('AdminService.simulateFee', () => {
     expect(await svc.simulateFee({ subtotalMinor: '100000', categoryId: 'other' })).toMatchObject({ source: 'base', bps: 300 });
   });
 });
+
+describe('AdminService.metrics paid value', () => {
+  it('sums the value paid per currency and never across currencies', async () => {
+    const n = (v: number) => jest.fn<(...a: any[]) => Promise<any>>().mockResolvedValue(v);
+    const prisma: any = {
+      user: { groupBy: jest.fn<(...a: any[]) => Promise<any>>().mockResolvedValue([]), count: n(0), findMany: jest.fn<(...a: any[]) => Promise<any>>().mockResolvedValue([]) },
+      outboxEvent: { count: n(0) },
+      kycCase: { findMany: jest.fn<(...a: any[]) => Promise<any>>().mockResolvedValue([]), count: n(0) },
+      sourcingRequest: { count: n(0) },
+      payment: { count: n(0) },
+      dispute: { count: n(0) },
+      opsException: { count: n(0) },
+      order: {
+        count: n(0),
+        findMany: jest.fn<(...a: any[]) => Promise<any>>().mockResolvedValue([]),
+        groupBy: jest.fn<(...a: any[]) => Promise<any>>().mockResolvedValue([
+          { buyerCurrency: 'KES', _sum: { buyerTotalMinor: 2_500_000n }, _count: { _all: 1 } },
+          { buyerCurrency: 'USD', _sum: { buyerTotalMinor: 123_456n }, _count: { _all: 3 } },
+        ]),
+      },
+    };
+    const svc = new AdminService(prisma, {} as any, {} as any, {} as any);
+    const m = await svc.metrics();
+    expect(m.paidValue).toEqual([
+      { currency: 'USD', totalMinor: '123456', orders: 3 },
+      { currency: 'KES', totalMinor: '2500000', orders: 1 },
+    ]);
+    expect(m.daily).toHaveLength(7);
+    expect(m.daily[0]).not.toHaveProperty('gmv');
+  });
+});

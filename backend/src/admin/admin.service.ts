@@ -62,8 +62,14 @@ export class AdminService {
     for (const o of recentOrders) perDay.set(o.createdAt.toISOString().slice(0, 10), (perDay.get(o.createdAt.toISOString().slice(0, 10)) ?? 0) + 1);
     const daily = Array.from({ length: 7 }, (_, i) => {
       const day = new Date(weekAgo.getTime() + i * 86_400_000).toISOString().slice(0, 10);
-      return { day: day.slice(5), orders: perDay.get(day) ?? 0, gmv: 0 };
+      return { day: day.slice(5), orders: perDay.get(day) ?? 0 };
     });
+    // Value paid in the last 7 days. Orders are in several currencies, so it is kept per currency, never added across them
+    // (same basis as the "Sales by day" report: the buyer's total of orders that have been paid).
+    const paidGroups = await this.prisma.order.groupBy({ by: ['buyerCurrency'], where: { paidAt: { gte: weekAgo } }, _sum: { buyerTotalMinor: true }, _count: { _all: true } });
+    const paidValue = paidGroups
+      .map((g) => ({ currency: g.buyerCurrency, totalMinor: String(g._sum.buyerTotalMinor ?? 0n), orders: g._count._all }))
+      .sort((a, b) => b.orders - a.orders);
     const [activeRequests, activeOrders, paymentsToday, openDisputes, unroutedRequests] = await Promise.all([
       this.prisma.sourcingRequest.count({ where: { status: 'OPEN' } }),
       this.prisma.order.count({ where: { status: { in: ['AWAITING_PAYMENT', 'PAID', 'SHIPPED', 'DELIVERED'] } } }),
@@ -94,7 +100,8 @@ export class AdminService {
       },
       usersByRole,
       unverifiedUsers: pending,
-      daily, // orders per day, last 7 days (gmv is not summed: orders are in several currencies)
+      daily, // orders per day, last 7 days
+      paidValue,
       kyc: kycCases.map((c) => ({
         id: c.id,
         name: who.get(c.userId)?.email ?? who.get(c.userId)?.phone ?? 'Unknown',

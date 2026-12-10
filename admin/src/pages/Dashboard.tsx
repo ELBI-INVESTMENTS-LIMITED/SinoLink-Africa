@@ -2,6 +2,7 @@ import { useQuery } from '@tanstack/react-query'
 import { api } from '../lib/api'
 import type { Metrics } from '../lib/types'
 import { PageHead, Stat, type Tone } from '../components/ui'
+import { useMoney } from '../lib/money'
 
 // FR-ADM-01 KPIs, served by GET /admin/metrics.
 const KPIS: { key: keyof Metrics['kpis']; label: string; icon: string; tone: Tone; to: string }[] = [
@@ -38,6 +39,7 @@ function OrdersChart({ data }: { data: Metrics['daily'] }) {
 
 export default function Dashboard() {
   const { data, isLoading, error } = useQuery({ queryKey: ['metrics'], queryFn: () => api<Metrics>('/admin/metrics') })
+  const money = useMoney()
 
   return (
     <>
@@ -54,6 +56,17 @@ export default function Dashboard() {
           <section className="card">
             <h3>Orders, last 7 days</h3>
             <OrdersChart data={data.daily} />
+          </section>
+
+          <section className="card">
+            <h3>Value paid, last 7 days</h3>
+            {(data.paidValue ?? []).length === 0 && <p className="muted">No payments in the last 7 days.</p>}
+            <ul className="alerts">
+              {(data.paidValue ?? []).map((p) => (
+                <li key={p.currency} className="info"><span className="dot" aria-hidden /><span><strong>{money(p.totalMinor, p.currency)}</strong> from {p.orders} {p.orders === 1 ? 'order' : 'orders'}</span><span /></li>
+              ))}
+            </ul>
+            <p className="muted">Kept per currency; amounts in different currencies are not added together.</p>
           </section>
 
           <section className="card">
