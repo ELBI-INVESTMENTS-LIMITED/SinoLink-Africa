@@ -49,7 +49,7 @@ export function Stat({ label, value, hint, icon, tone = 'blue', to }: { label: s
       <span className={`tile ${tone}`}><Icon name={icon} size={22} /></span>
     </>
   )
-  return to ? <Link to={to} className="stat stat-link">{inner}</Link> : <div className="stat">{inner}</div>
+  return to ? <Link to={to} className={`stat stat-link tone-${tone}`}>{inner}</Link> : <div className={`stat tone-${tone}`}>{inner}</div>
 }
 
 // The navy panel for the figure or promise that matters most on a page.

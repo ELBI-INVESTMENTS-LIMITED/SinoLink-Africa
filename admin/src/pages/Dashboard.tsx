@@ -16,15 +16,30 @@ const KPIS: { key: keyof Metrics['kpis']; label: string; icon: string; tone: Ton
   { key: 'unroutedRequests', label: 'Requests with no provider', icon: 'file', tone: 'orange', to: '/activity?status=OPEN' },
 ]
 
+const greeting = () => { const h = new Date().getHours(); return h < 12 ? 'Good morning' : h < 18 ? 'Good afternoon' : 'Good evening' }
+
 export default function Dashboard() {
   const { data, isLoading, error } = useQuery({ queryKey: ['metrics'], queryFn: () => api<Metrics>('/admin/metrics') })
   const money = useMoney()
 
   return (
     <>
-      <PageHead title="Dashboard" lede="What needs attention across buyers, providers, orders and money." />
+      <section className="dash-banner" aria-label="Summary">
+        <div>
+          <p className="dash-hello">{greeting()}</p>
+          <h2>Dashboard</h2>
+          <p className="dash-sub">What needs attention across buyers, providers, orders and money.</p>
+        </div>
+        {data && (
+          <ul className="dash-chips">
+            <li><strong>{data.kpis.pendingKyc ?? 0}</strong> KYC waiting</li>
+            <li><strong>{data.kpis.openDisputes ?? 0}</strong> open disputes</li>
+            <li><strong>{data.alerts.length}</strong> {data.alerts.length === 1 ? 'alert' : 'alerts'}</li>
+          </ul>
+        )}
+      </section>
       {error && <p className="error" role="alert">Could not load metrics: {error.message}</p>}
-      <div className="stats">
+      <div className="stats colorful">
         {KPIS.map((k) => (
           <Stat key={k.key} label={k.label} value={isLoading || !data ? '—' : (data.kpis[k.key] ?? 0).toLocaleString()} icon={k.icon} tone={k.tone} to={k.to} />
         ))}
@@ -32,7 +47,7 @@ export default function Dashboard() {
 
       {data && (
         <div className="dash-grid">
-          <section className="card dash-chart">
+          <section className="card dash-chart c-blue">
             <h3>Orders, last 7 days</h3>
             <p className="muted" style={{ margin: '0 0 8px' }}>Orders placed and orders paid each day.</p>
             <LineChart
@@ -47,7 +62,7 @@ export default function Dashboard() {
           </section>
 
           <div className="dash-side">
-            <section className="card">
+            <section className="card c-green">
               <h3>Value paid, last 7 days</h3>
               {(data.paidValue ?? []).length === 0 && <p className="muted">No payments in the last 7 days.</p>}
               <ul className="paidlist">
@@ -58,7 +73,7 @@ export default function Dashboard() {
               {(data.paidValue ?? []).length > 1 && <p className="muted" style={{ marginBottom: 0 }}>Kept per currency; currencies are not added together.</p>}
             </section>
 
-            <section className="card">
+            <section className={`card ${data.alerts.some((a) => a.level === 'error') ? 'c-red' : data.alerts.length ? 'c-orange' : 'c-green'}`}>
               <h3>Needs attention</h3>
               <ul className="alerts">
                 {data.alerts.length === 0 && <li className="info"><span className="dot" aria-hidden /><span>Nothing needs attention</span><span /></li>}
@@ -73,7 +88,7 @@ export default function Dashboard() {
             </section>
           </div>
 
-          <section className="card dash-wide table-card">
+          <section className="card dash-wide table-card c-violet">
             <h3 style={{ padding: '4px 4px 0' }}>KYC queue</h3>
             <table>
               <thead>
