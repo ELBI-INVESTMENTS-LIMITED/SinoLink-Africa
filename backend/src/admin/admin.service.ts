@@ -60,9 +60,12 @@ export class AdminService {
     const recentOrders = await this.prisma.order.findMany({ where: { createdAt: { gte: weekAgo } }, select: { createdAt: true }, take: 20_000 });
     const perDay = new Map<string, number>();
     for (const o of recentOrders) perDay.set(o.createdAt.toISOString().slice(0, 10), (perDay.get(o.createdAt.toISOString().slice(0, 10)) ?? 0) + 1);
+    const paidOrders = await this.prisma.order.findMany({ where: { paidAt: { gte: weekAgo } }, select: { paidAt: true }, take: 20_000 });
+    const paidPerDay = new Map<string, number>();
+    for (const o of paidOrders) if (o.paidAt) { const d = o.paidAt.toISOString().slice(0, 10); paidPerDay.set(d, (paidPerDay.get(d) ?? 0) + 1); }
     const daily = Array.from({ length: 7 }, (_, i) => {
       const day = new Date(weekAgo.getTime() + i * 86_400_000).toISOString().slice(0, 10);
-      return { day: day.slice(5), orders: perDay.get(day) ?? 0 };
+      return { day: day.slice(5), orders: perDay.get(day) ?? 0, paid: paidPerDay.get(day) ?? 0 };
     });
     // Value paid in the last 7 days. Orders are in several currencies, so it is kept per currency, never added across them
     // (same basis as the "Sales by day" report: the buyer's total of orders that have been paid).

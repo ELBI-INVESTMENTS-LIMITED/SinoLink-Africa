@@ -202,7 +202,7 @@ describe('AdminService.metrics paid value', () => {
       opsException: { count: n(0) },
       order: {
         count: n(0),
-        findMany: jest.fn<(...a: any[]) => Promise<any>>().mockResolvedValue([]),
+        findMany: jest.fn<(...a: any[]) => Promise<any>>().mockResolvedValueOnce([{ createdAt: new Date() }, { createdAt: new Date() }]).mockResolvedValueOnce([{ paidAt: new Date() }]),
         groupBy: jest.fn<(...a: any[]) => Promise<any>>().mockResolvedValue([
           { buyerCurrency: 'KES', _sum: { buyerTotalMinor: 2_500_000n }, _count: { _all: 1 } },
           { buyerCurrency: 'USD', _sum: { buyerTotalMinor: 123_456n }, _count: { _all: 3 } },
@@ -217,5 +217,7 @@ describe('AdminService.metrics paid value', () => {
     ]);
     expect(m.daily).toHaveLength(7);
     expect(m.daily[0]).not.toHaveProperty('gmv');
+    expect(m.daily.reduce((n, d) => n + d.orders, 0)).toBe(2);
+    expect(m.daily.reduce((n, d) => n + d.paid, 0)).toBe(1);
   });
 });
