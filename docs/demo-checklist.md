@@ -4,14 +4,14 @@ A walk-through for presenting the **Buyer** and **Logistics partner** journeys o
 administrator appear only as *supporting actions* (marked **[support]**): an order cannot move without someone quoting
 and shipping, so those steps are kept to one line each and are best prepared beforehand.
 
-Nothing here has been run end to end against the live server yet, so do a **dry run** first.
+Nothing here has been run end to end against the live Railway server yet, so do a **dry run** first. The automated scripts in `backend/test/e2e` need a database connection and are not part of the GitHub checks.
 
 ## Before the day
 
 | Do this | Why |
 |---|---|
-| On Render, set `DEMO_PAYMENTS` to `true` on `sinolink-api`, let it redeploy | No real payment gateway exists yet. In demo mode the payment is confirmed at once and no money moves. Set it back to `false` afterwards |
-| Open `https://sinolink-api.onrender.com/api/v1/health` a few minutes before | The free plan sleeps when idle; the first request can take a minute |
+| On Railway, open the `sinolink-api` service, Variables, set `DEMO_PAYMENTS` to `true`, let it redeploy | No real payment gateway exists yet. In demo mode the payment is confirmed at once and no money moves. Set it back to `false` afterwards |
+| Open `https://sinolink-api-production-6859fff2.up.railway.app/api/v1/health` a few minutes before | Confirms the API is up and the database answers |
 | Charge the phone and keep it plugged in | |
 | Install the one **SinoLink** app on the phone | Buyers and logistics partners use the same app; the role they register with decides the screens. For two roles on one phone, sign out and in again |
 
@@ -79,13 +79,13 @@ accepted.
 
 | Symptom | Most likely cause | What to do |
 |---|---|---|
-| App sits on a spinner | Render is waking up | Wait a minute, pull down to refresh |
+| App sits on a spinner | The API is restarting or busy | Wait a minute, pull down to refresh; check the health address above |
 | Pay now stays grey | No address, no method, or a number without a country code | Pick all three; number like `+256700000000` |
-| Pay opens a blank "stub-gateway" page | `DEMO_PAYMENTS` is not `true` | Set it on Render, wait for the redeploy |
+| Pay opens a blank "stub-gateway" page | `DEMO_PAYMENTS` is not `true` | Set it on Railway, wait for the redeploy |
 | Partner sees no shipment request | Not approved, or lanes/modes do not match | Check **service lanes** and approval |
 | Carrier quote cannot be accepted | Currency differs from the order, or freight exceeds the supplier's share | Re-quote in the order's currency, lower |
 | Earnings stay empty after the order completes | Freight is paid out when the order is **Completed**, and shows as pending until finance marks it paid | Complete the order, refresh |
-| Photo upload fails | Storage (R2) not reachable | Check the `S3_*` settings on Render |
+| Photo upload fails | Storage (R2) not reachable | Check the `S3_*` settings on Railway |
 | Sign-in "paused for a while" | Too many wrong passwords | Wait about 15 minutes or reset the password |
 | Nothing arrives when the app is closed | No background push, by decision | Open the app; the bell refreshes every minute |
 
