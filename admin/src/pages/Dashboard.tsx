@@ -1,7 +1,7 @@
 import { useQuery } from '@tanstack/react-query'
 import { api } from '../lib/api'
 import type { Metrics } from '../lib/types'
-import { PageHead, Stat, type Tone } from '../components/ui'
+import { Stat, type Tone } from '../components/ui'
 import { useMoney } from '../lib/money'
 import LineChart from '../components/LineChart'
 
