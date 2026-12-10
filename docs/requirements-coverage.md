@@ -11,7 +11,7 @@ Every functional requirement (FR) and non-functional requirement (NFR) in the SR
 
 | | Total | Built | Waiting on outside | Partly | Not built |
 |---|---|---|---|---|---|
-| Functional (FR) | 135 | 124 | 4 | 5 | 2 |
+| Functional (FR) | 136 | 126 | 4 | 4 | 2 |
 | Non-functional (NFR) | 32 | 13 | 2 | 13 | 4 |
 
 ## User groups
@@ -128,7 +128,7 @@ Every functional requirement (FR) and non-functional requirement (NFR) in the SR
 | ID | Status | Note |
 |---|---|---|
 | FR-ORD-01 | Built | Every order gets SLA-YYYYMM-NNNNNN from a database sequence; shown in the app, admin site and receipts |
-| FR-ORD-02 | Partly | Purchased and Inspection are now steps inside the paid stage (recorded by the provider, not forced before shipping). Request stages, then in transit, customs and out for delivery, live in the request and shipment timelines, not in one 14-step list |
+| FR-ORD-02 | Built | Two levels, as the requirement now reads: the order has eight statuses (Purchased and Inspection are steps recorded inside paid); the request stages live on the request; in transit, customs and out for delivery live in the shipment timeline the buyer sees on the order |
 | FR-ORD-03 | Built | State machine with roles per action |
 | FR-ORD-04 | Built | Every change recorded with actor, time and note; not editable |
 | FR-ORD-05 | Built | A note or photo is required at Purchased, Inspection and Shipped; delivery needs the buyer code |
@@ -215,6 +215,7 @@ Every functional requirement (FR) and non-functional requirement (NFR) in the SR
 | FR-ADM-08 | Built | Dashboard alerts for failed events, queue backlog, payments waiting over 30 minutes, open payment/audit exceptions and disputes unanswered over 24 hours |
 | FR-ADM-09 | Built | Retention periods are the config key retention (default 7 years); the Configuration page shows what is past it. Nothing is deleted automatically; the default is pending legal confirmation |
 | FR-ADM-10 | Built | Governed framework: every suggestion is advisory, stored with the facts behind it, audited, and needs a person to accept or dismiss it. Three tasks: dispute summary, KYC pre-screen (from the record, not the pictures) and request category suggestion; rule-based, with an optional external model behind AI_ADVISOR_URL |
+| FR-ADM-11 | Built | A Super Administrator changes another administrator's role with a reason; sessions end, it is audited; refused for yourself, for non-administrators and for the last active Super Administrator |
 
 ### RPT: Reporting
 
