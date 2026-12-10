@@ -1,10 +1,26 @@
 import { useState } from 'react'
 import { useInfiniteQuery, useMutation } from '@tanstack/react-query'
 import { api, download } from '../lib/api'
-import { Chip, Hero, PageHead, Stat } from '../components/ui'
+import { Hero, Icon, PageHead, Stat } from '../components/ui'
 
 interface Entry { seq: string; ts: string; actorId: string | null; actorRole: string | null; action: string; entityType: string; entityId: string | null; correlationId: string | null }
 interface Page { items: Entry[]; next_cursor: string | null }
+
+const sentence = (code: string) => { const t = code.toLowerCase().replace(/_/g, ' '); return t.charAt(0).toUpperCase() + t.slice(1) }
+const words = (name: string) => { const t = name.replace(/([a-z])([A-Z])/g, '$1 $2').toLowerCase(); return t.charAt(0).toUpperCase() + t.slice(1) }
+
+// What the action means at a glance: an icon and colour by kind, a plain sentence, the code kept small underneath.
+function kind(action: string): { icon: string; tone: 'red' | 'green' | 'blue' | 'violet' | 'orange' } {
+  if (/(EXPORT|DOWNLOAD)/.test(action)) return { icon: 'file', tone: 'violet' }
+  if (/^AI_/.test(action)) return { icon: 'sliders', tone: 'violet' }
+  if (/(LOGIN|LOGOUT|MFA|PASSWORD|SESSION|OTP)/.test(action)) return { icon: 'lock', tone: 'blue' }
+  if (/(REFUND|RELEASE|PAID|PAYOUT|PAYMENT|ESCROW|FEE)/.test(action)) return { icon: 'wallet', tone: 'red' }
+  if (/(FROZEN|SUSPEND|DEACTIVATE|REJECT|EXPIRED|DELETED|REMOVED|BLOCK)/.test(action)) return { icon: 'alert', tone: 'red' }
+  if (/(APPROVE|COMPLETED|VERIFIED|ACCEPTED)/.test(action)) return { icon: 'check', tone: 'green' }
+  if (/(CREATED|ADDED|SUBMITTED|PLACED)/.test(action)) return { icon: 'file', tone: 'green' }
+  if (/DISPUTE/.test(action)) return { icon: 'scale', tone: 'orange' }
+  return { icon: 'history', tone: 'blue' }
+}
 
 export default function Audit() {
   const [action, setAction] = useState('')
@@ -37,7 +53,6 @@ export default function Audit() {
   const rows = list.data?.pages.flatMap((p) => p.items) ?? []
 
   const system = rows.filter((r) => !r.actorRole).length
-  const tone = (action: string) => (/(REFUND|RELEASE|PAID|FROZEN|SUSPEND|DEACTIVATE|REJECT|EXPIRED)/.test(action) ? 'red' : /(APPROVE|CREATED|COMPLETED)/.test(action) ? 'green' : 'blue') as 'red' | 'green' | 'blue'
 
   return (
     <>
@@ -82,8 +97,13 @@ export default function Audit() {
               <tr key={r.seq}>
                 <td>{new Date(r.ts).toLocaleString()}</td>
                 <td>{r.actorRole?.replace(/_/g, ' ').toLowerCase() ?? 'system'}</td>
-                <td><Chip tone={tone(r.action)}>{r.action}</Chip></td>
-                <td>{r.entityType}{r.entityId ? ` · ${r.entityId.slice(0, 8)}` : ''}</td>
+                <td>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                    <span className={`tile ${kind(r.action).tone}`} style={{ width: 32, height: 32 }} aria-hidden="true"><Icon name={kind(r.action).icon} size={16} /></span>
+                    <span><strong>{sentence(r.action)}</strong><br /><span className="muted" style={{ fontSize: 12 }}>{r.action}</span></span>
+                  </div>
+                </td>
+                <td>{words(r.entityType)}{r.entityId ? ` · ${r.entityId.slice(0, 8)}` : ''}</td>
               </tr>
             ))}
             {!list.isLoading && rows.length === 0 && <tr><td colSpan={4} className="muted">No entries.</td></tr>}

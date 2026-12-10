@@ -34,6 +34,7 @@ export default function App() {
               <Route index element={<Dashboard />} />
               <Route path="orders" element={<Orders />} />
               <Route path="reports" element={<Reports />} />
+              <Route path="reports/:id" element={<Reports />} />
               <Route path="payments" element={<Payments />} />
               <Route path="exceptions" element={<Exceptions />} />
               <Route path="reviews" element={<Reviews />} />
