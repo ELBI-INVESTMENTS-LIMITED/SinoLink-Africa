@@ -341,3 +341,30 @@ a.stat-link:hover { border-color: var(--primary); box-shadow: 0 4px 14px rgba(15
 .lc-tip { position: absolute; top: 4px; pointer-events: none; background: #fff; border: 1px solid var(--border); border-radius: 10px; padding: 8px 12px; box-shadow: 0 6px 18px rgba(15, 41, 74, 0.14); font-size: 13px; color: var(--text); display: grid; gap: 4px; white-space: nowrap; }
 .lc-tip i { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 6px; }
 .lc-table { width: 100%; }
+
+
+/* Dashboard colour: each card carries the colour of what it is about */
+.dash-banner { display: flex; justify-content: space-between; align-items: center; gap: 16px; flex-wrap: wrap; padding: 22px 26px; margin-bottom: 20px; border-radius: 18px; color: #fff; background: linear-gradient(120deg, #0f294a 0%, #1b4f86 62%, #0a7249 120%); }
+.dash-banner h2 { margin: 2px 0 4px; font-size: 28px; color: #fff; }
+.dash-banner p { margin: 0; }
+.dash-hello { font-size: 14px; color: #cfe0f5; font-weight: 600; letter-spacing: 0.02em; }
+.dash-sub { color: #e6eefa; font-size: 15px; }
+.dash-chips { list-style: none; margin: 0; padding: 0; display: flex; gap: 10px; flex-wrap: wrap; }
+.dash-chips li { background: rgba(255, 255, 255, 0.14); border: 1px solid rgba(255, 255, 255, 0.28); border-radius: 999px; padding: 8px 16px; font-size: 14px; }
+.dash-chips strong { font-size: 18px; margin-right: 4px; }
+.stats.colorful .stat { border-top: 4px solid var(--c); background: linear-gradient(180deg, var(--t) 0%, #fff 78%); }
+.stats.colorful .tone-blue { --c: var(--info); --t: var(--primary-tint); }
+.stats.colorful .tone-orange { --c: var(--orange); --t: var(--orange-tint); }
+.stats.colorful .tone-green { --c: var(--green); --t: var(--green-tint); }
+.stats.colorful .tone-violet { --c: var(--violet); --t: var(--violet-tint); }
+.stats.colorful .tone-red { --c: var(--error); --t: var(--red-tint); }
+.dash-grid .card { border-top: 4px solid var(--c); background: linear-gradient(180deg, var(--t) 0%, #fff 90px); }
+.dash-grid .c-blue { --c: var(--info); --t: var(--primary-tint); }
+.dash-grid .c-green { --c: var(--green); --t: var(--green-tint); }
+.dash-grid .c-orange { --c: var(--orange); --t: var(--orange-tint); }
+.dash-grid .c-red { --c: var(--error); --t: var(--red-tint); }
+.dash-grid .c-violet { --c: var(--violet); --t: var(--violet-tint); }
+.dash-grid .c-green h3 { color: var(--green); }
+.dash-grid .c-red h3 { color: var(--error); }
+.dash-grid .c-orange h3 { color: var(--orange-text); }
+.paidlist strong { color: var(--green); }
