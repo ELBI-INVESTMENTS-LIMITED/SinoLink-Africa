@@ -368,3 +368,14 @@ a.stat-link:hover { border-color: var(--primary); box-shadow: 0 4px 14px rgba(15
 .dash-grid .c-red h3 { color: var(--error); }
 .dash-grid .c-orange h3 { color: var(--orange-text); }
 .paidlist strong { color: var(--green); }
+
+/* Compact summary boxes: the banner and the stat cards take less room so the table starts higher. */
+.hero { gap: 12px; padding: 10px 16px; border-radius: 12px; margin-bottom: 14px; }
+.hero .tile { width: 34px; height: 34px; border-radius: 10px; }
+.hero .tile svg { width: 18px; height: 18px; }
+.hero h3 { margin: 0; font-size: 16px; }
+.hero p { font-size: 13px; line-height: 1.35; }
+.hero-aside .big { font-size: 22px; }
+.stats:not(.colorful) { gap: 12px; margin-bottom: 14px; }
+.stats:not(.colorful) .stat { padding: 12px 14px; border-radius: 12px; }
+.page-head { margin-bottom: 14px; }
