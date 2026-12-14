@@ -5,6 +5,7 @@ import { AppError } from '../common/app-error';
 import { OutboxService } from '../events/outbox.service';
 import { PrismaService } from '../prisma/prisma.module';
 import { ScannerAdapter, StorageAdapter } from '../storage/storage.module';
+import { KycAutoService } from './kyc-auto.service';
 import { canSubmit, KycStatus } from './kyc-state';
 
 export const MAX_DOC_BYTES = 10 * 1024 * 1024; // FR-KYC-02
@@ -25,6 +26,7 @@ export class KycService {
     private scanner: ScannerAdapter,
     private audit: AuditService,
     private outbox: OutboxService,
+    private auto?: KycAutoService,
   ) {}
 
   private async role(userId: string) {
@@ -102,12 +104,16 @@ export class KycService {
     const missing = checklist.filter((i) => i.required && !present.has(i.docType)).map((i) => i.docType);
     if (missing.length) throw new AppError('KYC_INCOMPLETE', 'Required documents are missing or failed the scan.', 422, missing.map((m) => ({ field: m, issue: 'missing' })));
 
-    return this.prisma.$transaction(async (tx) => {
+    const submitted = await this.prisma.$transaction(async (tx) => {
       const updated = await tx.kycCase.update({ where: { id: kycCase.id }, data: { status: 'SUBMITTED', submittedAt: new Date() } });
       await this.audit.record({ actorId: userId, action: 'KYC_SUBMITTED', entityType: 'KycCase', entityId: kycCase.id, after: { status: 'SUBMITTED' } }, tx);
       await this.outbox.enqueue('kyc.submitted', { caseId: kycCase.id, userId }, tx);
       return updated;
     });
+    // FR-KYC-06: the optional automatic check runs once the case is saved and never blocks the submission.
+    if (!this.auto?.enabled) return submitted;
+    await this.auto.run(kycCase.id);
+    return (await this.prisma.kycCase.findUnique({ where: { id: kycCase.id } })) ?? submitted;
   }
 
   // BRL-02 / FR-KYC-05 gate, used by the approval guard.

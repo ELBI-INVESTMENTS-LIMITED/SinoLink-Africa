@@ -54,7 +54,18 @@ export class KycAdminService {
       : [];
     // storageKey never leaves the server; documents are fetched through viewDocument.
     const documents = c.documents.map(({ storageKey: _k, ...d }) => d);
-    return { ...c, documents, applicant, checklist };
+    return { ...c, documents, applicant, checklist, autoCheck: await this.autoCheck(id) };
+  }
+
+  // FR-KYC-06: the latest automatic check, read from the audit trail; null when none ran (the feature is off by default).
+  private async autoCheck(caseId: string) {
+    const row = await this.prisma.auditLog.findFirst({
+      where: { action: 'KYC_AUTO_CHECK', entityType: 'KycCase', entityId: caseId },
+      orderBy: { seq: 'desc' },
+      select: { ts: true, payload: true },
+    });
+    const a = (row?.payload as { after?: { vendor?: string; outcome?: string; reasons?: string[]; decides?: boolean } } | undefined)?.after;
+    return row && a ? { at: row.ts, vendor: a.vendor ?? null, outcome: a.outcome ?? 'REVIEW', reasons: a.reasons ?? [], decided: !!a.decides && a.outcome !== 'REVIEW' } : null;
   }
 
   // FR-KYC-07: every document view is audited before a five-minute signed URL is issued.
