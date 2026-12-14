@@ -13,6 +13,7 @@ interface CaseDetail {
   applicant: { email: string | null; phone: string | null; role: string } | null
   documents: { id: string; docType: string; scanStatus: string; expiryDate: string | null; uploadedAt: string }[]
   checklist: { id: string; docType: string; required: boolean }[]
+  autoCheck: { at: string; vendor: string | null; outcome: 'PASS' | 'FAIL' | 'REVIEW'; reasons: string[]; decided: boolean } | null
 }
 
 const label = (s: string) => s.replace(/_/g, ' ').toLowerCase()
@@ -60,6 +61,22 @@ function CasePanel({ id }: { id: string }) {
             </div>
             {data.decisionReason && <p className="muted">Last decision: {data.decisionReason}</p>}
           </section>
+
+          {data.autoCheck && (
+            <section className="card" aria-label="Automatic check">
+              <div className="page-head" style={{ marginBottom: 8 }}>
+                <h3 style={{ margin: 0 }}>Automatic check</h3>
+                <Chip tone={data.autoCheck.outcome === 'PASS' ? 'green' : data.autoCheck.outcome === 'FAIL' ? 'red' : 'orange'}>
+                  {data.autoCheck.outcome === 'PASS' ? 'Looks fine' : data.autoCheck.outcome === 'FAIL' ? 'Problem found' : 'Needs a person'}
+                </Chip>
+              </div>
+              <ul style={{ margin: '0 0 8px', paddingLeft: 18 }}>{data.autoCheck.reasons.map((r) => <li key={r}>{r}</li>)}</ul>
+              <p className="muted" style={{ margin: 0 }}>
+                {data.autoCheck.vendor ?? 'Verifier'}, {new Date(data.autoCheck.at).toLocaleString()}.{' '}
+                {data.autoCheck.decided ? 'This result decided the case automatically.' : 'Advice only: you make the decision.'}
+              </p>
+            </section>
+          )}
 
           <AiAssist title="Pre-screen" hint="A check of the record: what is missing, unscanned, duplicated or expiring. It does not read the documents; you decide." button="Pre-screen this case" endpoint={`/admin/ai/kyc-prescreen/${id}`} entityType="KycCase" entityId={id} />
 

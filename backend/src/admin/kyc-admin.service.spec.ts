@@ -4,7 +4,7 @@ import { KycAdminService } from './kyc-admin.service';
 type Fn = (...a: any[]) => Promise<any>;
 const actor = { id: 'rev1', role: 'ADMIN_COMPLIANCE', ip: '1.2.3.4' };
 
-function setup(o: { kase?: any; unclean?: number; role?: string } = {}) {
+function setup(o: { kase?: any; unclean?: number; role?: string; auto?: any } = {}) {
   const kase = o.kase === undefined ? { id: 'k1', userId: 'u1', status: 'SUBMITTED', reviewerId: null, version: 1 } : o.kase;
   const prisma: any = {
     kycCase: {
@@ -17,6 +17,7 @@ function setup(o: { kase?: any; unclean?: number; role?: string } = {}) {
       findUnique: jest.fn<Fn>().mockResolvedValue({ id: 'u1', email: 'a@x.com', phone: null, role: o.role ?? 'SUPPLIER' }),
     },
     kycChecklistItem: { findMany: jest.fn<Fn>().mockResolvedValue([{ docType: 'government_id', required: true }]) },
+    auditLog: { findFirst: jest.fn<Fn>().mockResolvedValue(o.auto ?? null) },
     kycDocument: {
       findFirst: jest.fn<Fn>().mockResolvedValue({ id: 'd1', docType: 'government_id', scanStatus: 'CLEAN', checksum: 'abc', storageKey: 'kyc/secret.jpg' }),
       count: jest.fn<Fn>().mockResolvedValue(o.unclean ?? 0),
@@ -45,6 +46,11 @@ describe('KycAdminService queue and case view', () => {
     const r = await setup().svc.get('k1');
     expect(r.checklist).toHaveLength(1);
     expect(JSON.stringify(r)).not.toContain('kyc/secret.jpg');
+  });
+  it('shows the automatic check when one ran, and null when none did', async () => {
+    expect((await setup().svc.get('k1')).autoCheck).toBeNull();
+    const auto = { ts: new Date('2026-12-14'), payload: { after: { vendor: 'fake', outcome: 'PASS', reasons: ['ok'], decides: false } } };
+    expect((await setup({ auto }).svc.get('k1')).autoCheck).toMatchObject({ vendor: 'fake', outcome: 'PASS', reasons: ['ok'], decided: false });
   });
   it('refuses an unknown case', async () => {
     await expect(setup({ kase: null }).svc.get('nope')).rejects.toMatchObject({ code: 'KYC_CASE_NOT_FOUND' });
